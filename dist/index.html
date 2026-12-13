@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101223">
+<meta name="description" content="Explore TMR Lands, a 3D festival island with a reimagining of the Consciencia MainStage, four more venues, original music and a three-day lineup planner.">
+<title>TMR Lands — Festival Island</title>
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="preload" href="vendor/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/cinzel.woff2" as="font" type="font/woff2" crossorigin>
+<script type="module" src="preview.js"></script>
+<link rel="modulepreload" href="app.js">
+<link rel="modulepreload" href="vendor/three.js">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="map">
+<main id="app">
+  <div id="backdrop" aria-hidden="true"></div>
+  <canvas id="island" tabindex="0" aria-label="Interactive festival island. Drag to rotate, scroll to zoom, or select a stage. Use the arrow keys to orbit."></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+  <div id="markers" class="on-map" aria-label="Festival stages" role="group"></div>
+
+  <header>
+    <button id="home" class="brand on-map" title="Reset island view" aria-label="TMR Lands home"><img src="mark.svg" alt=""><span>TMR LANDS</span></button>
+    <div class="on-stage stage-head">
+      <button id="back" class="surface capsule"><i data-i="map"></i>Map</button>
+      <button id="venue" class="surface capsule" aria-label="Switch stage" aria-expanded="false"></button>
+    </div>
+    <nav class="surface on-map" aria-label="Festival">
+      <button data-tab="map" aria-pressed="true"><i data-i="map"></i>Map</button>
+      <button data-tab="lineup" aria-pressed="false"><i data-i="lineup"></i>Lineup</button>
+      <button data-tab="plan" aria-pressed="false"><i data-i="plan"></i>My Plan<span id="count" hidden></span></button>
+    </nav>
+    <div class="actions">
+      <button id="theme" class="circle surface" aria-label="Switch to daylight" title="Switch to daylight"><i data-i="sun"></i></button>
+      <button id="full" class="circle surface" title="Full screen" aria-label="Full screen"><i data-i="expand"></i></button>
+      <button id="help" class="circle surface" title="Settings and guide" aria-label="Settings and guide"><i data-i="settings"></i></button>
+    </div>
+  </header>
+
+  <div id="mapTools" class="on-map" role="group" aria-label="Map controls">
+    <button id="north" class="surface" title="Face north" aria-label="Face north">
+      <span>N</span>
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M16 1 9 19l7-3 7 3Z" fill="#ff766f"/><path d="M16 1v15l7 3Z" fill="#e55154"/>
+        <path d="m16 31 7-12-7-3-7 3Z" fill="#fff9ea"/><path d="m16 31 7-12-7-3Z" fill="#b8baca"/>
+      </svg>
+    </button>
+    <div class="surface zoom"><button title="Zoom in" aria-label="Zoom in" id="more"><i data-i="plus"></i></button><button title="Zoom out" aria-label="Zoom out" id="less"><i data-i="minus"></i></button></div>
+    <button class="circle surface" id="fit" aria-label="Reset view" title="Reset view"><i data-i="fit"></i></button>
+  </div>
+  <div class="on-stage" id="showTools" role="group" aria-label="Stage controls">
+    <button id="program" class="surface capsule"><i data-i="lineup"></i>Lineup</button>
+    <button id="camera" class="surface capsule" aria-expanded="false"><i data-i="camera"></i><span>Front</span><i data-i="down"></i></button>
+    <button id="clean" class="surface circle" aria-label="Hide controls" title="Hide controls (H)"><i data-i="hide"></i></button>
+  </div>
+  <button id="restore" class="surface circle" aria-label="Show controls" title="Show controls (H)" hidden><i data-i="eye"></i></button>
+  <div id="radio" class="surface" role="group" aria-label="Island Radio">
+    <button id="tune" title="Island Radio tracks" aria-label="Island Radio tracks" aria-expanded="false">
+      <div class="album"><img id="cover" alt="" src="assets/record.webp"></div>
+      <span class="track"><span class="station"><i id="bars" aria-hidden="true"><b></b><b></b><b></b><b></b></i>Island Radio</span><strong id="song" aria-live="polite">Golden Hour</strong></span>
+    </button>
+    <div class="controls">
+      <button id="prev" aria-label="Previous track" title="Previous track"><i data-i="prev"></i></button>
+      <button id="toggle" class="circle" aria-label="Play" title="Play"><i data-i="play"></i></button>
+      <button id="next" aria-label="Next track" title="Next track"><i data-i="next"></i></button>
+    </div>
+    <div id="seekBar"><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Track position"></div>
+  </div>
+  <div id="hint" class="on-map"><span><i data-i="hand"></i>Drag to rotate</span><b></b><span><i data-i="mouse"></i>Scroll to zoom</span></div>
+  <div id="scrim" hidden></div>
+  <section id="panel" class="surface" role="dialog" aria-label="Festival details" tabindex="-1" hidden></section>
+  <section id="pop" class="surface" role="dialog" tabindex="-1" hidden></section>
+  <div id="toast" role="status"></div>
+  <div id="loading" role="status" aria-live="polite"><span></span>Loading 3D view</div>
+  <noscript>This experience needs JavaScript to render the festival.</noscript>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
