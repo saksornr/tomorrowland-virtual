@@ -565,7 +565,7 @@ export function awning(U){
         v=position-cameraPosition;N=normal;
         gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
       }`,
-    fragmentShader:`uniform float night,cue,thump,theater,fx;`+rayShader+triangleShader+`
+    fragmentShader:`uniform float night,cue,thump,theater,fx,nightfall;uniform vec3 sunKey;`+rayShader+triangleShader+`
       varying vec3 v,N;
       void main(){
         vec3 n=normalize(N),a=normalize(v);

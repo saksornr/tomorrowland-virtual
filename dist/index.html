@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101223">
-<meta name="description" content="Explore TMR Lands, a 3D festival island with a reimagining of the Consciencia MainStage, four more venues, original music and a three-day lineup planner.">
+<meta name="description" content="Explore TMR Lands on foot or by boat. Join the crowd at five stages, hear original music, race around the islands and plan your festival weekend.">
 <title>TMR Lands — Festival Island</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="preload" href="vendor/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -29,9 +29,14 @@
     </div>
     <nav class="surface on-map" aria-label="Festival">
       <button data-tab="map" aria-pressed="true"><i data-i="map"></i>Map</button>
+      <button id="roam" title="Explore on foot (R)" hidden><i data-i="boot"></i>Free Roam</button>
       <button data-tab="lineup" aria-pressed="false"><i data-i="lineup"></i>Lineup</button>
       <button data-tab="plan" aria-pressed="false"><i data-i="plan"></i>My Plan<span id="count" hidden></span></button>
     </nav>
+    <div class="on-foot roam-head">
+      <button id="exitRoam" class="surface capsule" title="Return to the island map"><i data-i="map"></i>Map</button>
+      <button id="passport" class="surface capsule" aria-label="Festival passport and fast travel" title="Passport and fast travel (M)"><i data-i="passport"></i><span id="passportCount">0 / 16</span></button>
+    </div>
     <div class="actions">
       <button id="theme" class="circle surface" aria-label="Switch to daylight" title="Switch to daylight"><i data-i="sun"></i></button>
       <button id="full" class="circle surface" title="Full screen" aria-label="Full screen"><i data-i="expand"></i></button>
@@ -56,6 +61,40 @@
     <button id="clean" class="surface circle" aria-label="Hide controls" title="Hide controls (H)"><i data-i="hide"></i></button>
   </div>
   <button id="restore" class="surface circle" aria-label="Show controls" title="Show controls (H)" hidden><i data-i="eye"></i></button>
+  <div id="lightDesk" class="surface" role="group" aria-label="MainStage light desk">
+    <div class="groove" hidden aria-hidden="true"></div>
+    <button title="Amber lights (1)" aria-pressed="false"><i data-i="sun"></i>Amber</button>
+    <button title="Blue lights (2)" aria-pressed="false"><i data-i="moon"></i>Blue</button>
+    <button title="Crowd wave (3)"><i data-i="hand"></i>Wave</button>
+    <button title="Launch fireworks (4)"><i data-i="burst"></i>Pyro</button>
+    <button title="Record a 16-beat loop (L)" aria-pressed="false"><i data-i="loop"></i>Loop</button>
+  </div>
+  <div id="roamHud" class="on-foot">
+    <button class="surface" id="radar" aria-label="Open passport and destinations" title="Open destinations (M)">
+      <canvas id="radarMap" width="336" height="336" aria-hidden="true"></canvas>
+    </button>
+    <div id="location"><strong id="district"></strong><span id="route"></span></div>
+    <div id="trial" class="surface" hidden>
+      <i data-i="radar"></i><div><b id="split"></b><span id="gate"></span></div>
+    </div>
+    <div id="freeTips" role="status"></div>
+    <button id="interact" class="primary capsule" hidden><kbd>E</kbd><span></span></button>
+    <div id="roamTools">
+      <button id="leap" class="surface circle" title="Jump (Space)" aria-label="Jump"><i data-i="jump"></i></button>
+      <button id="dance" class="surface circle" title="Dance (G)" aria-pressed="false" aria-label="Dance"><i data-i="dance"></i></button>
+      <button id="eyes" class="surface circle" title="First person (C)" aria-pressed="false" aria-label="First person"><i data-i="eye"></i></button>
+      <button id="photo" class="surface circle" title="Save photo (P)" aria-label="Save photo"><i data-i="camera"></i></button>
+      <button id="islandSounds" class="surface circle" title="Island sounds (V)" aria-label="Island sounds" aria-pressed="false"><i data-i="mute"></i></button>
+      <button id="cinema" class="surface circle" title="Hide controls (H)" aria-label="Hide controls"><i data-i="hide"></i></button>
+    </div>
+  </div>
+  <div id="walkPad" aria-hidden="true"><div></div></div>
+  <div id="walkHint" role="status"></div>
+  <div id="floorTools" role="group" aria-label="Attendee actions">
+    <button id="floorSounds" class="surface circle" title="Island sounds (V)" aria-label="Island sounds" aria-pressed="false"><i data-i="mute"></i></button>
+    <button id="floorPhoto" class="surface circle" title="Save photo (P)" aria-label="Save photo"><i data-i="camera"></i></button>
+    <button id="cheer" class="surface circle" aria-pressed="false" aria-label="Raise hands" title="Raise hands (G)"><i data-i="dance"></i></button>
+  </div>
   <div id="radio" class="surface" role="group" aria-label="Island Radio">
     <button id="tune" title="Island Radio tracks" aria-label="Island Radio tracks" aria-expanded="false">
       <div class="album"><img id="cover" alt="" src="assets/record.webp"></div>

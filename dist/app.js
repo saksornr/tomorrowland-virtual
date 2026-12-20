@@ -1,9 +1,15 @@
-import {stages} from './data.js';
+import {stages,cameraList,POV,DESK} from './data.js';
+import {lightDesk} from './show.js';
+import {savePhoto} from './journal.js';
+import {media} from './media.js';
 import {routes,scenes,lighting,preview,preset} from './preview.js';
 import {Radio} from './radio.js';
+import {soundscape} from './soundscape.js';
 import {icon} from './icons.js';
 import {schedule} from './schedule.js';
-import {gestures,markerLayout,mapTap} from './controls.js';
+import {gestures,markerLayout,mapTap,firstPersonControls} from './controls.js';
+import {gamepad} from './gamepad.js';
+import {displayTime,minuteOf,nearestLight,readTime,timeLink} from './daylight.js';
 
 const $=id=>document.getElementById(id);
 const doc=document,body=doc.body,canvas=$('island'),panel=$('panel'),pop=$('pop'),seek=$('seek');
@@ -19,18 +25,59 @@ const config={
   tracing:inRange(storage.get('tracing'),[true,false],true),
   motion:inRange(storage.get('motion'),[true,false],!reducedMedia.matches),
   labels:inRange(storage.get('labels'),[true,false],true),
+  ambient:inRange(storage.get('ambient'),[true,false],false),
   sync:inRange(storage.get('sync'),[true,false],true)
 };
 const stageIcons=['sun','leaf','wave','petal','gem'];
-const shotNames=['Front','Crowd','Wide','Aerial'];
-const shotIcons=['camera','person','wide','aerial'];
-let {stage,shot,light}=preset(config.dusk);
+const requested=preset(config.dusk);
+let {stage,shot,light,roaming,facingCrowd}=requested;
+let eyesOnly=requested.first,roamHud,returnToField=false,arrival=-1;
 let view=null,still=false;
-const poster=()=>preview(stage,shot,light,pins);
+const canExplore=()=>!still&&(!view||!!view.journey);
+const closeView=()=>shot===POV||shot===DESK;
+const walking=firstPersonControls($('walkPad'),
+  ()=>(closeView()||roaming)&&view&&!still&&panel.hidden&&pop.hidden,()=>view,()=>roaming);
+let walkHintTimer,walkHintSeen=false;
+function hideWalkHint(){
+  clearTimeout(walkHintTimer);
+  $('walkHint').textContent='';
+}
+function showWalkHint(){
+  if(shot!==POV||still||walkHintSeen||!body.classList.contains('ready'))return;
+  walkHintSeen=true;
+  $('walkHint').textContent=matchMedia('(pointer: coarse)').matches?
+    'Stick to walk · Drag to look · POV menu to turn around':'Drag to look · WASD to walk · Q to turn around · G to cheer';
+  walkHintTimer=setTimeout(hideWalkHint,4800);
+}
+function showCamera(){
+  walking.stop();hideWalkHint();
+  if(!closeView()&&doc.pointerLockElement)doc.exitPointerLock();
+  press($('cheer'),false);
+  controls.show(!still&&shot===DESK);
+  surroundings.focus(!still&&closeView());
+  const camera=cameraList(stage)[shot];
+  body.dataset.camera=camera.id;
+  tag($('camera').firstElementChild,camera.icon);
+  $('camera').querySelector('span').textContent=camera.name;
+  const stageHelp=shot===DESK?'Light desk. Press 1 for amber, 2 for blue, 3 for a crowd wave, 4 for fireworks and L for a loop.':
+    shot===POV?'Attendee point of view. Drag to look around. Press Q to turn around. Use W A S D or two fingers to walk.':'Drag to orbit or scroll to zoom.';
+  canvas.setAttribute('aria-label',stage<0?'Interactive festival island. Drag to rotate, scroll to zoom or select a stage.':
+    stages[stage].name+'. '+stageHelp+' Press Escape to return to the island.');
+  showWalkHint();
+}
+const poster=()=>preview(stage,shot,light,pins,facingCrowd);
 function shareView(){
-  if(stage<0)return;
-  const time=Object.keys(lighting).find(k=>lighting[k]===light);
-  history.replaceState({},'','#'+routes[stage]+'/'+time+(shot?'/'+scenes[shot]:''));
+  const time=Object.keys(lighting).find(k=>lighting[k]===light)??light;
+  if(roaming){
+    const stop=typeof arrival==='string'?'/'+arrival:'';
+    history.replaceState({},'','#roam/'+time+(eyesOnly?'/eyes':'')+stop);
+    return;
+  }
+  if(stage<0){
+    if(location.hash.startsWith('#island/'))history.replaceState({},'','#island/'+time);
+    return;
+  }
+  history.replaceState({},'','#'+routes[stage]+'/'+time+(shot?'/'+scenes[shot]:'')+(facingCrowd?'/people':''));
 }
 let lastFocus,menuFocus,toastId,hideId,dragging=false,mutedVolume=.72;
 const clicks=(id,handle)=>$(id).addEventListener('click',handle);
@@ -57,9 +104,10 @@ function showLoader(on){
 function activate(){
   if(still)return;
   body.classList.add('ready');
-  showLoader(false);
+  showLoader(false);showWalkHint();
 }
 function explored(){
+  hideWalkHint();
   body.classList.add('explored');
 }
 function wake(){
@@ -68,7 +116,7 @@ function wake(){
   hideId=setTimeout(()=>body.classList.add('inactive'),1700);
 }
 function clean(enable){
-  dismiss();closeMenu();
+  dismiss();closeMenu();hideWalkHint();
   body.classList.toggle('clean',enable);
   $('restore').hidden=!enable;
   wake();
@@ -79,8 +127,22 @@ function tag(el,name){
 }
 decorate();
 const radio=new Radio({onChange:playback});
+const controls=lightDesk({radio,view:()=>view,toast,play,motion:()=>config.motion});
+const surroundings=soundscape();
 const lastVolume=storage.get('volume');
 if(Number.isFinite(lastVolume))radio.volume=lastVolume;
+surroundings.volume(radio.volume);
+function ambient(){
+  for(const id of ['islandSounds','floorSounds']){
+    press($(id),config.ambient);
+    tag($(id),config.ambient?'volume':'mute');
+  }
+  surroundings.enable(config.ambient);
+}
+ambient();
+for(const key of ['keydown','pointerdown','click'])doc.addEventListener(key,e=>{
+  if(e.isTrusted&&config.ambient&&!e.repeat&&surroundings.unlock())view?.refresh();
+});
 const book=schedule({panel,storage,toast,visit,tab,radio,play});
 const markerButtons=stages.map((s,i)=>{
   const b=doc.createElement('button');
@@ -94,11 +156,12 @@ const markerButtons=stages.map((s,i)=>{
 });
 for(const b of [...markerButtons,...$('mapTools').querySelectorAll('button')])mapTap(b);
 const pins=markerLayout(markerButtons,$('north').querySelector('svg'));
-const album=i=>i===0?'assets/record.webp':'assets/album-'+i+'.webp';
+const album=i=>media(i===0?'record.webp':'album-'+i+'.webp');
 
 function cover(i){return '<div class="album"><img src="'+album(i)+'" alt=""></div>'}
 function playback(){
   const active=radio.playing,ready=!!radio.active;
+  surroundings.radio(active);
   const title=stages[radio.index].track;
   body.classList.toggle('playing',ready);
   body.classList.toggle('busy',active&&!ready);
@@ -114,6 +177,8 @@ function playback(){
     b.querySelector('i').innerHTML=i===radio.index?icon(active?'pause':'play',17):'';
   }
   progress();
+  // With reduced motion a track start or pause still changes the rig.
+  view?.refresh();
 }
 function skipError(err){
   console.warn('Island Radio',err);
@@ -135,6 +200,7 @@ function duration(s){
 }
 function setVolume(v){
   radio.volume=v;storage.set('volume',v);
+  surroundings.volume(v);
   const input=$('volume');
   if(!input)return;
   input.value=v*100;input.style.setProperty('--progress',v*100+'%');
@@ -155,24 +221,62 @@ clicks('toggle',()=>play());
 clicks('next',()=>radio.next().catch(skipError));
 clicks('prev',()=>radio.previous().catch(skipError));
 function lamp(mode,remember=false){
+  if(still||stage<0&&!roaming)mode=nearestLight(mode);
+  if(stage<0&&!roaming&&mode==='blue')mode='gold';
   light=mode;
+  const preset=nearestLight(mode);
   if(remember){
-    config.dusk=mode!=='day';
+    config.dusk=preset!=='day';
     storage.set('dusk',config.dusk);
   }
   poster();
-  view?.dusk(mode!=='day');
+  view?.festivalTime?.(mode);
+  view?.dusk(preset!=='day');
   view?.cue(mode==='blue'?'blue':config.sync&&mode!=='day'?'music':'gold');
-  const b=$('theme'),multiple=stage===0;
-  label(b,multiple?'Stage lighting':mode==='day'?'Switch to dusk':'Switch to daylight');
-  tag(b,multiple?(mode==='day'?'sun':mode==='gold'?'sunset':'moon'):mode==='day'?'moon':'sun');
+  const b=$('theme'),multiple=stage>=0||roaming;
+  label(b,roaming?'Island lighting':multiple?'Stage lighting':mode==='day'?'Switch to dusk':'Switch to daylight');
+  tag(b,readTime(mode)?'clock':multiple?(mode==='day'?'sun':mode==='gold'?'sunset':'moon'):mode==='day'?'moon':'sun');
   if(multiple)b.setAttribute('aria-expanded',pop.dataset.open==='theme'?'true':'false');
   else b.removeAttribute('aria-expanded');
-  body.classList.toggle('day',mode==='day');
+  body.classList.toggle('day',preset==='day');
+}
+function refreshClock(minute){
+  const slider=$('hour');
+  if(!slider)return;
+  const time=displayTime(minute);
+  slider.value=Math.floor(minute);
+  slider.setAttribute('aria-valuetext',time);
+  $('clockFace').textContent=time;
+}
+function clockControls(){
+  const play=$('cycle');
+  const redraw=()=>{
+    const running=!!readTime(light)?.run;
+    label(play,running?'Pause the day cycle':'Play the day cycle');
+    tag(play,running?'pause':'play');
+    refreshClock(view.minute??minuteOf(light));
+  };
+  function change(minute,run){
+    lamp(timeLink(minute,run));
+    for(const button of pop.querySelectorAll('.opt[aria-pressed=true]')){
+      press(button,false);
+      button.lastElementChild.remove();
+    }
+    redraw();
+  }
+  play.onclick=()=>{
+    change(view.minute??minuteOf(light),!readTime(light)?.run);
+    shareView();
+  };
+  const slider=$('hour');
+  slider.oninput=()=>change(slider.valueAsNumber,false);
+  slider.onchange=shareView;
+  redraw();
 }
 function setOption(key,val){
   config[key]=val;storage.set(key,val);
   if(key==='motion'){
+    if(!val)controls.stop();
     view?.motion(val);
     body.classList.toggle('reduced',!val);
   }
@@ -180,23 +284,85 @@ function setOption(key,val){
   if(key==='tracing'){view?.tracing(val);traceStatus(val?canvas.dataset.tracing==='on'?'on':'loading':'off')}
   if(key==='quality')view?.quality(val);
   if(key==='sync'){view?.sync(val);lamp(light)}
+  if(key==='ambient'){
+    ambient();
+    if(val){surroundings.unlock();view?.refresh()}
+  }
 }
-function visit(i=-1,update=true,pov=0,mode=config.dusk?'gold':'day'){
+function viewChange(destination){
+  if(!roaming||!view?.journey)return;
+  const j=view.journey;
+  if(destination)arrival=destination;
+  if(arrival==='coastal-run'&&!j.trial)arrival=-1;
+  eyesOnly=j.walkingView;
+  body.dataset.camera=eyesOnly?'eyes':'follow';
+  shareView();
+}
+function activity(event){
+  if(event.type==='concert'){
+    visit(event.stage,true,POV,light,true);shareView();
+    return;
+  }
+  if(event.type==='dance'){
+    if(!radio.playing)play(event.stage);
+    return;
+  }
+  if(event.type==='finish'){
+    storage.set('passport',view.journey.data);
+    viewChange();
+    toast((event.record?'New personal best':'Coastal Run complete')+' · '+event.time);
+    return;
+  }
+  if(event.type!=='activity')return;
+  storage.set('passport',view.journey.data);
+  if(event.finish)toast('Passport complete · Headliner outfit unlocked');
+  else if(event.note||event.fresh)toast((event.note||event.spot.name)+(event.fresh?' · Stamp earned':''));
+}
+function explore(update=true,from=-1,first=eyesOnly,mode=light){
+  if(!canExplore()){
+    if(!update){
+      if(stage>=0)shareView();
+      else history.replaceState({},'',location.pathname+location.search);
+    }
+    toast('Free Roam needs the 3D island');return;
+  }
+  dismiss();closeMenu();walking.stop();clean(false);
+  if(update&&!roaming)history.pushState({},'','#roam');
+  // Keep only the requested venue or stop while the navigation mesh loads.
+  // Resolving it here would import the whole renderer before the poster.
+  arrival=from;
+  if(shot===DESK)controls.show(false);
+  roaming=true;stage=-1;shot=0;facingCrowd=false;eyesOnly=first;returnToField=false;
+  body.dataset.view='roam';
+  surroundings.focus(true);
+  body.dataset.camera=first?'eyes':'follow';
+  canvas.style.cursor='';
+  canvas.setAttribute('aria-label','Explore the island. Use WASD to walk, Shift to sprint, E to interact, C for first person and M for destinations.');
+  doc.title='TMR Lands — Free Roam';
+  roamHud?.start(from,first);
+  lamp(mode);
+  if(update)shareView();
+}
+function visit(i=-1,update=true,pov=0,mode=config.dusk?'gold':'day',fromField=false,reverse=false){
+  const wasRoaming=roaming;
+  if(wasRoaming){walking.stop();roamHud?.end()}
+  roaming=false;
+  returnToField=fromField;
+  $('back').innerHTML=icon(fromField?'boot':'map')+(fromField?'Return':'Map');
   closeMenu();
   dismiss();
   clean(false);
-  const changed=stage!==i;
-  if(i!==stage&&update){
+  const changed=stage!==i||wasRoaming;
+  if(changed&&update){
     const to=i===-1?location.pathname+location.search:'#'+routes[i];
     history.pushState({},'',to);
   }
-  stage=i;shot=pov;
+  stage=i;shot=pov;facingCrowd=reverse&&pov===POV;
   const st=stages[i];
   body.dataset.view=st?'stage':'map';
   doc.title='TMR Lands — '+(st?st.name:'Festival Island');
-  canvas.setAttribute('aria-label',st?st.name+'. Drag to orbit or scroll to zoom. Press Escape to return to the island.':'Interactive festival island. Drag to rotate, scroll to zoom or select a stage.');
   canvas.style.cursor='';
-  $('camera').querySelector('span').textContent=shotNames[shot];
+  showCamera();
   if(st){
     $('venue').style.setProperty('--c',st.hue);
     $('venue').innerHTML=icon(stageIcons[i],19)+'<span>'+st.name+'</span>'+icon('down',16);
@@ -205,15 +371,31 @@ function visit(i=-1,update=true,pov=0,mode=config.dusk?'gold':'day'){
     label($('program'),st.name+' lineup');
   }
   view?.focus(i,shot);
+  if(facingCrowd)view?.faceCrowd?.(true,true);
   lamp(mode);
   if(update&&changed&&doc.activeElement.matches(':focus-visible'))(st?$('back'):markerButtons[0]).focus({preventScroll:true});
 }
-const back=()=>visit(-1);
+const back=()=>returnToField?explore(true,-1,eyesOnly,light):visit(-1);
 function camera(index){
-  shot=index;
+  shot=index;facingCrowd=false;
   view?.focus(stage,index);
   poster();shareView();
-  $('camera').querySelector('span').textContent=shotNames[index];
+  showCamera();
+}
+function turnAround(){
+  if(shot!==POV)return;
+  hideWalkHint();
+  facingCrowd=!(view?.facingCrowd??facingCrowd);
+  view?.faceCrowd?.(facingCrowd);
+  poster();shareView();
+}
+function resetView(){
+  view?.reset();
+  if(facingCrowd){facingCrowd=false;poster();shareView()}
+}
+function runDesk(){
+  visit(0,true,DESK,light,true);
+  shareView();
 }
 const rayNotes={
   on:'Live reflections and stage shadows. Turn off for smoother movement.',
@@ -228,7 +410,7 @@ function traceStatus(state){
 function settings(){
   const choices=['Auto','Lite','High','Ultra'];
   const variant=['auto','0','1','2'];
-  const descriptions=['Adapts to your display and frame rate.','Caches scenery for smoother movement.','Adds contact shadows and glow on supported displays.','Sharpest image and the most detailed crowd.'];
+  const descriptions=['Adapts to your display and frame rate.','Caches scenery for smoother movement.','Adds HDR lighting, depth of field and soft light shafts where supported.','Highest resolution, detailed crowds and the full lighting effects.'];
   const toggle=(k,name,text)=>`<button role="switch" aria-checked="${config[k]}" data-pref="${k}" class="setting"><span><b>${name}</b><small>${text}</small></span><i></i></button>`;
   const touch=matchMedia('(pointer: coarse)').matches;
   panel.insertAdjacentHTML('beforeend',`
@@ -239,14 +421,22 @@ function settings(){
       ${still?'':toggle('motion','Motion','Animate the crowd, water and stage effects.')}
       ${still?'':toggle('labels','Stage labels','Show stage names on the island map.')}
       ${still?'':toggle('sync','Music sync','Follow the beat and lighting cues on MainStage.')}
+      ${still?'':toggle('ambient','Island sounds','Hear the crowd, footsteps, sea and nearby stages. Playing Island Radio replaces the stage music. The radio slider controls both.')}
       <div class="guide sect">
         <h3>${icon('compass',19)}Island guide</h3>
         <dl>
           <div><dt>Visit a stage</dt><dd>${touch?'Tap':'Click'} its name</dd></div>
           ${still?'':'<div><dt>Orbit</dt><dd>'+(touch?'Drag with one finger':'Drag or use arrow keys')+'</dd></div><div><dt>Zoom</dt><dd>'+(touch?'Pinch':'Scroll or use + / −')+'</dd></div><div><dt>Pan</dt><dd>'+(touch?'Drag with two fingers':'Shift + drag or W A S D')+'</dd></div>'}
-          <div><dt>Switch view</dt><dd>${touch?'Camera menu':'1–4 while at a stage'}</dd></div>
+          <div><dt>Switch view</dt><dd>${touch?'Camera menu':'1–5 while at a stage'}</dd></div>
+          ${still?'':'<div><dt>Light desk</dt><dd>Choose the desk in the passport or '+(touch?'the MainStage camera menu. Tap a cue.':'press 6 at MainStage. Use 1–4 to fire cues and L to loop.')+' Loop records 16 beats with the radio. Tap Loop again to clear.</dd></div>'}
+          ${still?'':'<div><dt>Attendee POV</dt><dd>'+(touch?'Drag to look. Use the stick or slide two fingers to walk. Choose Turn around in the camera menu to face the crowd. Tap the dancer to cheer and the camera to take a photo.':'Press 5. Drag or double-click to look. Walk with W A S D, turn around with Q, raise hands with G, take a photo with P and reset with Home.')+'</dd></div>'}
+          ${still?'':'<div><dt>Free Roam</dt><dd>'+(touch?'Move with the stick. Push to the edge to run. Tap the compass for travel.':'R enters or leaves. Drag to look, or double-click for mouse look. WASD to walk, Shift to sprint, Space to jump.')+'</dd></div><div><dt>On the island</dt><dd>'+(touch?'Use the gold action button at destinations. Switch camera with the eye button.':'E to interact, C for first person, G to dance, P for a photo and M for destinations.')+'</dd></div>'}
           <div><dt>Hide controls</dt><dd>${touch?'Eye button':'H'}</dd></div>
-          <div><dt>Play or pause</dt><dd>${touch?'Radio button':'Space'}</dd></div>
+          <div><dt>Play or pause</dt><dd>${touch?'Radio button':'Radio button or Space outside Free Roam'}</dd></div>
+          ${still||touch?'':'<div><dt>Island sounds</dt><dd>V in Free Roam or Attendee POV</dd></div>'}
+          ${still?'':'<div><dt>Coastal Run</dt><dd>Start in the passport. Steer between the gold buoys. '+(touch?'Push the stick to the edge for full throttle.':'W or S for throttle, A or D to turn. Hold Shift for full speed.')+'</dd></div>'}
+          ${still?'':'<div><dt>Island album</dt><dd>Open the passport and choose Island album. '+(touch?'Tap the camera button':'Press P')+' during each of the six activities to unlock a souvenir print.</dd></div>'}
+          ${still?'':'<div><dt>Gamepad</dt><dd>Use the left stick to move and the right to look. A jumps, X interacts, Y switches view and B goes back. Use RT to sprint or accelerate, LT to reverse, RB to dance and Menu for the passport.</dd></div>'}
           <div><dt>Save a set</dt><dd>Heart in Lineup</dd></div>
         </dl>
       </div>
@@ -275,6 +465,7 @@ function tabs(current){
 }
 function dismiss(){
   if(panel.hidden)return;
+  if(roaming)view?.pause(false);
   hideToast();
   delete body.dataset.panel;
   panel.hidden=$('scrim').hidden=true;
@@ -284,22 +475,28 @@ function dismiss(){
   lastFocus=null;
 }
 function tab(name){
-  hideToast();closeMenu();
+  walking.stop();hideWalkHint();hideToast();closeMenu();
   if(name==='map'||body.dataset.panel===name){dismiss();return}
+  if(doc.pointerLockElement)doc.exitPointerLock();
+  if(roaming)view?.pause(true);
   const st=name==='lineup'&&stage>=0?stages[stage]:null;
-  const title=st?st.name:name==='plan'?'My Plan':name==='guide'?'Settings':'Lineup';
-  const graphic=st?stageIcons[stage]:name==='guide'?'settings':name;
+  const title=name==='album'?'Island album':name==='destinations'?'Festival passport':st?st.name:name==='plan'?'My Plan':name==='guide'?'Settings':'Lineup';
+  const graphic=name==='album'?'camera':name==='destinations'?'passport':st?stageIcons[stage]:name==='guide'?'settings':name;
   if(panel.hidden)lastFocus=doc.activeElement;
   panel.setAttribute('aria-label',title);
   panel.style.setProperty('--accent',st?.hue||'var(--gold)');
   panel.innerHTML='<div class="headline"><div>'+icon(graphic,23)+'<h2>'+title+'</h2></div><button id="dismiss" aria-label="Close panel" class="dismiss">'+icon('close',19)+'</button></div>';
   body.dataset.panel=name;
-  if(name==='guide')settings();
+  if(name==='destinations')roamHud.destinations(panel);
+  else if(name==='album')roamHud.memories(panel);
+  else if(name==='guide')settings();
   else book.setup(name,st?stage:-1);
   clicks('dismiss',dismiss);
   panel.hidden=$('scrim').hidden=false;
   tabs(name==='guide'?null:name);
-  panel.focus({preventScroll:true});
+  if(name==='destinations'&&body.classList.contains('gamepad'))$('course').focus({preventScroll:true});
+  else if(name==='album'&&body.classList.contains('gamepad'))$('passportBack').focus({preventScroll:true});
+  else panel.focus({preventScroll:true});
 }
 function closeMenu(focus=false){
   if(pop.hidden)return;
@@ -312,7 +509,7 @@ function closeMenu(focus=false){
   }
 }
 function menu(key,title,markup){
-  hideToast();
+  walking.stop();hideWalkHint();hideToast();
   if(pop.dataset.open===key){closeMenu(true);return false}
   dismiss();closeMenu();
   menuFocus=$(key);menuFocus.setAttribute('aria-expanded','true');
@@ -339,10 +536,19 @@ clicks('tune',()=>{
   });
 });
 clicks('venue',()=>menu('venue','Visit a stage',stages.map((s,i)=>option(stageIcons[i],s.name,i,stage===i,s.hue)).join('')));
-clicks('camera',()=>menu('camera','Camera view',shotNames.map((s,i)=>option(shotIcons[i],s,i,shot===i)).join('')));
+clicks('camera',()=>{
+  const views=cameraList(stage).map((c,i)=>option(c.icon,c.label||c.name,i,shot===i)).join('');
+  const turn=shot===POV?'<button class="opt" data-value="turn">'+icon('turn',19)+'Turn around</button>':'';
+  menu('camera','Camera view',views+turn+(canExplore()?option('boot','Free Roam','roam',false):''));
+});
 clicks('theme',()=>{
-  if(stage===0){
-    menu('theme','Stage lighting',[['sun','Daylight','day'],['sunset','Sunset','gold'],['moon','Midnight','blue']].map(([ic,n,v])=>option(ic,n,v,light===v)).join(''));
+  if(stage>=0||roaming){
+    const values=[['sun','Daylight','day'],['sunset','Sunset','gold'],['moon','Midnight','blue']];
+    const presets=values.map(([ic,n,v])=>option(ic,n,v,light===v)).join('');
+    const clock=still||!view?'':'<div class="dayCycle"><button id="cycle"></button>'+
+      '<label for="hour">Festival time <b id="clockFace"></b></label>'+
+      '<input id="hour" type="range" min="0" max="1439" step="1" aria-label="Festival time"></div>';
+    if(menu('theme',roaming?'Island lighting':'Stage lighting',presets+clock)&&clock)clockControls();
   }else{
     dismiss();closeMenu();
     lamp(light==='day'?'gold':'day',true);shareView();
@@ -354,9 +560,19 @@ pop.addEventListener('click',e=>{
   if(b.dataset.track!==undefined){play(Number(b.dataset.track));return}
   const v=b.dataset.value,key=pop.dataset.open;
   closeMenu(true);
-  if(key==='theme'){lamp(v,true);shareView()}
-  if(key==='venue')visit(Number(v));
-  if(key==='camera')camera(Number(v));
+  if(key==='theme'){
+    if(shot===DESK){controls.reset();view?.perform?.(0)}
+    lamp(v,true);shareView();
+  }
+  if(key==='venue'){
+    visit(Number(v),true,closeView()?POV:0,light,returnToField);
+    if(shot===POV||light==='blue'||readTime(light))shareView();
+  }
+  if(key==='camera'){
+    if(v==='roam')explore(true,stage,false);
+    else if(v==='turn')turnAround();
+    else camera(Number(v));
+  }
 });
 doc.addEventListener('pointerdown',e=>{
   if(!pop.hidden&&!pop.contains(e.target)&&!menuFocus?.contains(e.target))closeMenu();
@@ -367,11 +583,44 @@ clicks('program',()=>tab('lineup'));
 clicks('home',()=>{back();body.classList.remove('explored')});
 clicks('back',back);
 clicks('clean',()=>clean(true));
+clicks('cinema',()=>clean(true));
+function toggleSounds(){
+  setOption('ambient',!config.ambient);
+  toast(config.ambient?radio.volume===0?'Volume muted in Island Radio':'Island sounds on':'Island sounds off');
+}
+clicks('islandSounds',toggleSounds);
+clicks('floorSounds',toggleSounds);
+async function photograph(){
+  if(!view||still)return;
+  const place=roaming?$('district').textContent:stage<0?'Island':stages[stage].name+' '+cameraList(stage)[shot].name;
+  const blob=await view.photo(roamHud?.remember);
+  if(!blob){toast('Could not save photo');return}
+  savePhoto(blob,place);
+  toast('Photo saved');
+}
+clicks('floorPhoto',photograph);
+clicks('photo',photograph);
+clicks('cheer',()=>{
+  if(still||!view||shot!==POV)return;
+  const on=$('cheer').getAttribute('aria-pressed')!=='true';
+  press($('cheer'),on);view.cheer(on);hideWalkHint();
+  if(on&&!radio.playing)play(stage);
+});
+clicks('roam',()=>explore(true));
+clicks('exitRoam',()=>visit(-1,true,0,light));
+canvas.addEventListener('dblclick',()=>{
+  if(still||!view||(!roaming&&shot!==POV)||!canvas.requestPointerLock||matchMedia('(pointer:coarse)').matches)return;
+  try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
+});
+doc.addEventListener('pointerlockchange',()=>{
+  if(doc.pointerLockElement)toast('Mouse look on · Esc to release');
+  else walking.stop();
+});
 clicks('restore',()=>clean(false));
 clicks('north',()=>{explored();view?.north()});
 clicks('more',()=>{explored();view?.zoom(1.288)});
 clicks('less',()=>{explored();view?.zoom(1/1.288)});
-clicks('fit',()=>{explored();view?.reset()});
+clicks('fit',()=>{explored();resetView()});
 for(const b of doc.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.dataset.tab);
 function fullButton(){
   const active=!!doc.fullscreenElement;
@@ -401,6 +650,7 @@ doc.addEventListener('keydown',e=>{
     if(!pop.hidden)closeMenu(true);
     else if(!panel.hidden)dismiss();
     else if(body.classList.contains('clean'))clean(false);
+    else if(roaming)visit(-1,true,0,light);
     else if(stage>=0)back();
     else view?.reset();
     return;
@@ -408,50 +658,159 @@ doc.addEventListener('keydown',e=>{
   if(!pop.hidden)return trap(e,pop);
   if(!panel.hidden)return trap(e,panel);
   if(e.target.matches('input,select,a'))return;
+  if(key==='p'&&!e.repeat&&!still){photograph();return}
+  if(!still&&(roaming||closeView())&&key==='v'){
+    if(!e.repeat)toggleSounds();
+    return;
+  }
+  if(shot===POV&&key==='q'){
+    if(!e.repeat)turnAround();
+    return;
+  }
+  if(!still&&shot===POV&&key==='g'){
+    if(!e.repeat)$('cheer').click();
+    return;
+  }
+  if(!still&&shot===DESK&&/^[1-4l]$/.test(key)){
+    if(!e.repeat)controls.hit(key==='l'?4:Number(key)-1);
+    return;
+  }
+  if(key===' '&&e.target.matches('button:focus-visible'))return;
+  if(roaming&&view?.journey&&roamHud.command(key,e.repeat)){e.preventDefault();return}
+  if(key==='r'&&!e.repeat&&canExplore()){
+    if(roaming)visit(-1,true,0,light);
+    else explore(true,stage);
+    return;
+  }
   if(key===' '){
-    if(e.target.matches('button:focus-visible'))return;
     e.preventDefault();if(!e.repeat)play();return;
   }
   if(key==='h'&&!e.repeat){clean(!body.classList.contains('clean'));return}
   if(key==='f'&&!e.repeat&&!$('full').hidden){$('full').click();return}
-  if(stage>=0&&['1','2','3','4'].includes(key)){camera(Number(key)-1);return}
+  if(stage>=0&&/^[1-9]$/.test(key)&&cameraList(stage)[Number(key)-1]){camera(Number(key)-1);return}
+  if(walking.press(key)){e.preventDefault();explored();return}
   const commands={
     '+':()=>view?.zoom(1.18),'=':()=>view?.zoom(1.18),'-':()=>view?.zoom(1/1.18),
     arrowup:()=>view?.rotate(0,.081),arrowdown:()=>view?.rotate(0,-.081),
     arrowleft:()=>view?.rotate(-.132),arrowright:()=>view?.rotate(.132),
     a:()=>view?.pan(61,0),w:()=>view?.pan(0,61),s:()=>view?.pan(0,-61),d:()=>view?.pan(-61,0),
-    '0':()=>view?.reset(),home:()=>view?.reset()
+    '0':resetView,home:resetView
   };
   if(Object.hasOwn(commands,key)){e.preventDefault();explored();commands[key]()}
 });
-gestures(canvas,{renderer:()=>view,stage:()=>stage,interacted:explored,visit,clean});
+gestures(canvas,{renderer:()=>view,stage:()=>roaming?-2:stage,interacted:explored,visit,clean});
+function padPress(key){
+  if(still||!view)return;
+  if(!pop.hidden||!panel.hidden){
+    const area=pop.hidden?panel:pop;
+    if(key===1&&area===panel&&body.dataset.panel==='album'){tab('destinations');return}
+    if(key===1||key===9){pop.hidden?dismiss():closeMenu(true);return}
+    const options=[...area.querySelectorAll('button:not(:disabled),a[href]')].filter(b=>b.getClientRects().length);
+    const i=options.indexOf(doc.activeElement);
+    if(key===0&&i>=0){options[i].click();return}
+    if(key<12||!options.length)return;
+    const delta=key===12||key===14?-1:1;
+    let next=i+delta;
+    if(area===panel&&body.dataset.panel==='destinations'&&(key===12||key===13)){
+      const first=options.findIndex(el=>el.classList.contains('waypoint'));
+      if(i>=first&&first>0){
+        next=i+delta*2;
+        if(next<first)next=first-1;
+        if(next>=options.length)next=0;
+      }else if(i===1&&key===13)next=first;
+    }
+    const button=options[i<0?0:(next+options.length)%options.length];
+    button.focus({preventScroll:true});
+    button.scrollIntoView({block:'nearest'});
+    return;
+  }
+  if(key===1){
+    if(body.classList.contains('clean'))clean(false);
+    else if(roaming)visit(-1,true,0,light);
+    else if(stage>=0)back();
+  }else if(key===8)clean(!body.classList.contains('clean'));
+  else if(key===11)photograph();
+  else if(roaming){
+    const id={0:'leap',2:'interact',3:'eyes',5:'dance',9:'passport',12:'islandSounds'}[key];
+    if(key===4)view.reset();
+    else if(id)$(id).click();
+  }else if(shot===DESK){
+    if([0,2,3,5,9].includes(key))controls.hit([0,2,3,5,9].indexOf(key));
+    else if(key===4)view.reset();
+    else if(key===12)toggleSounds();
+  }else if(shot===POV){
+    if(key===9&&stage===0){camera(DESK);return}
+    if(key===0||key===2||key===5)$('cheer').click();
+    else if(key===4)resetView();
+    else if(key===13)turnAround();
+    else if(key===3&&view.journey)explore(true,stage,false);
+    else if(key===12)toggleSounds();
+  }else if(stage>=0&&(key===0||key===3))camera(POV);
+  else if(stage===-1&&(key===0||key===9)&&view.journey)explore();
+}
+gamepad({
+  active:()=>!still&&view&&panel.hidden&&pop.hidden&&(roaming||closeView()),
+  boat:()=>view?.journey?.mode==='boat'&&roaming,
+  move:walking.gamepad,press:padPress
+});
 function followLocation(){
   const next=preset(config.dusk);
-  if(next.stage!==stage||next.shot!==shot||next.light!==light)visit(next.stage,false,next.shot,next.light);
+  if(next.roaming){
+    if(!roaming||next.first!==eyesOnly||light!==next.light||arrival!==next.arrival){
+      explore(false,next.arrival,next.first,next.light);
+    }
+    return;
+  }
+  if(roaming||next.stage!==stage||next.shot!==shot||next.light!==light){
+    visit(next.stage,false,next.shot,next.light,false,next.facingCrowd);
+  }else if(next.facingCrowd!==facingCrowd){
+    facingCrowd=next.facingCrowd;
+    view?.faceCrowd?.(facingCrowd);poster();
+  }
 }
 window.addEventListener('hashchange',followLocation);
 window.addEventListener('popstate',followLocation);
 window.addEventListener('resize',poster);
 reducedMedia.addEventListener?.('change',e=>{
   if(storage.get('motion')!=null)return;
+  if(e.matches)controls.stop();
   config.motion=!e.matches;view?.motion(!e.matches);
   body.classList.toggle('reduced',e.matches);
 });
 body.classList.toggle('reduced',!config.motion);
 $('markers').hidden=!config.labels;
-visit(stage,false,shot,light);
+if(roaming)explore(false,requested.arrival);
+else visit(stage,false,shot,light,false,requested.facingCrowd);
 playback();
 async function load(){
   const context=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
   if(!context)return gallery();
-  const {mount}=await import('./view.js');
+  $('roam').hidden=false;
+  const [{mount},{roamUI}]=await Promise.all([import('./view.js'),import('./roam-ui.js')]);
   if(still)return;
   const initial={stage,shot,context,dusk:light!=='day',quality:config.quality,tracing:config.tracing,traceStatus,
     reduced:!config.motion,player:radio,pins,ready:activate,sync:config.sync};
+  initial.progress=storage.get('passport')||{};
+  initial.hour=refreshClock;
+  initial.sounds=surroundings;
+  initial.event=activity;
+  initial.status=body=>roamHud?.status(body);
   const world=await mount(canvas,initial);
   if(still)return;
   view=world;
-  if(initial.stage!==stage||initial.shot!==shot)view.focus(stage,shot);
+  $('roam').hidden=!world.journey;
+  if(world.journey){
+    roamHud=roamUI({renderer:()=>view,dismiss,tab,toast,viewChange,runDesk,storage});
+  }
+  if(roaming){
+    if(world.journey)explore(false,arrival);
+    else{
+      visit(-1,false);
+      history.replaceState({},'',location.pathname+location.search);
+      toast('Free Roam needs the island paths');
+    }
+  }else if(initial.stage!==stage||initial.shot!==shot)view.focus(stage,shot);
+  if(facingCrowd)view.faceCrowd(true,true);
   if(initial.quality!==config.quality)view.quality(config.quality);
   if(initial.tracing!==config.tracing)view.tracing(config.tracing);
   if(initial.reduced===config.motion)view.motion(config.motion);
@@ -460,7 +819,22 @@ async function load(){
 }
 function gallery(){
   if(still)return;
+  controls.show(false);
+  walking.stop();hideWalkHint();
+  radio.listen();
+  surroundings.focus(false);
+  $('roam').hidden=true;
+  if(roaming){
+    roamHud?.end();roaming=false;stage=-1;shot=0;
+    body.dataset.view='map';showCamera();
+    history.replaceState({},'',location.pathname+location.search);
+    doc.title='TMR Lands — Festival Island';
+  }
+  if(['destinations','album'].includes(body.dataset.panel))dismiss();
+  returnToField=false;
   still=true;body.classList.add('still');body.classList.remove('ready');
+  if(pop.dataset.open==='theme')closeMenu();
+  light=nearestLight(light);
   $('mapTools').hidden=true;$('markers').hidden=false;
   $('hint').hidden=true;
   canvas.setAttribute('tabindex','-1');
@@ -472,4 +846,3 @@ function gallery(){
 }
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();gallery()});
 load().catch(error=>{console.warn('Using festival gallery',error);gallery()});
-

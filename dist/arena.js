@@ -5,7 +5,7 @@ import {truss} from './production.js';
 import {tree,shrubs,rockery} from './vegetation.js';
 
 const railing=alloy(0x908078);
-const sand=stone(0x9d744d);
+const sand=paint(0x9d744d,24);
 const canopy=paint(0x2d2832,4),red=lit(0xff8544,.78);
 const flags=paint(0xf3f6ff,14,.46),ribbons=paint(0xffcc7e,15,.19);
 

@@ -10,24 +10,85 @@ The deployable directory is `dist`. The HTML, modules, fonts, art, geometry data
 python3 -m http.server 8586 --bind 127.0.0.1 --directory dist
 ```
 
-Open [the island](http://127.0.0.1:8586/) or one of the MainStage views. JavaScript modules and the binary lighting and sculpture files require HTTP.
+Open [the island](http://127.0.0.1:8586/) or choose a starting point below. The modular version needs HTTP. For a self-contained version, run `node tools/portable.mjs TMR-Lands.html` with Node 22.16 or newer and open the resulting HTML file directly.
 
 | View | Local link |
 | --- | --- |
+| Walk in from the festival gates | [Free Roam](http://127.0.0.1:8586/#roam/sunset) |
+| Stand in the MainStage crowd | [Attendee POV](http://127.0.0.1:8586/#mainstage/sunset/pov) |
+| Face the dancers | [Turn around at MainStage](http://127.0.0.1:8586/#mainstage/sunset/pov/people) |
+| Run the MainStage lighting rig | [Light desk](http://127.0.0.1:8586/#mainstage/sunset/desk) |
+| Steer from the helm under moonlight | [Coastal Run](http://127.0.0.1:8586/#roam/midnight/eyes/coastal-run) |
+| Watch dawn from the fairground | [Sky Wheel at 06:15](http://127.0.0.1:8586/#roam/time-0615/eyes/sky-wheel) |
+| See night fall as you explore | [Moving sky from 18:00](http://127.0.0.1:8586/#roam/cycle-1800) |
+| See all five venues | [Daylight map](http://127.0.0.1:8586/#island/daylight) |
 | Golden hour | [Front](http://127.0.0.1:8586/#mainstage/sunset) |
 | Daylight at audience height | [Crowd](http://127.0.0.1:8586/#mainstage/daylight/crowd) |
 | Gold fans and procession | [Wide](http://127.0.0.1:8586/#mainstage/sunset/wide) |
 | Fireworks | [Midnight](http://127.0.0.1:8586/#mainstage/midnight) |
 | Stage and island | [Aerial](http://127.0.0.1:8586/#mainstage/sunset/aerial) |
 
-## Explore
+## Play
+
+Choose **Free Roam** or press **R** to start. Open the festival passport with **M**. Pin a stop to follow the gold route on the minimap, or select **Travel** to go there immediately. At the destination, use the gold action prompt to earn a stamp. Completing all 16 stops unlocks the Headliner outfit.
+
+- Join the audience at MainStage, The Grove, Tidal, Bloom and Afterglow. Select **Return** to resume exploring. At a stage, keys **1–5** select Front, Crowd, Wide, Aerial and Attendee POV. The fifth camera lets you walk at eye height and look around the people beside you.
+- Ride the Sky Wheel, trigger the Sun Fountain or change clothes at Sunset Market and Lantern Row.
+- Board the launch at Sunrise Pier, West Pier or East Pier. Steer to Beacon Key to light the lighthouse, or dock at Palm Retreat and rest in the beach hammock. The launch can board and dock at all five piers.
+- Choose **Coastal Run** in the passport for a 1.17 km time trial. Start the clock with the throttle. Pass between the gold buoys, look for the next blue pair and try to beat your best time.
+- In **Island album**, select a photo to travel to its location. Use the camera button, **P** or press the right stick during each activity. Capture hands in the air at MainStage, the fountain jets, the Sky Wheel ride, a launch doing at least 20 km/h, the lighthouse signal and a rest in the hammock. All six unlock **Save souvenir print** in the album. The print adapts to the orientation of your shots.
+- Choose **Light desk** in the passport, select it in the MainStage camera menu or press **6** at MainStage. Operate the rig from the elevated mixing position. Play any cues live or select **Loop** to record a four-bar sequence with Island Radio. Each cue repeats on the same beat. A single beat can hold one color, a wave and fireworks together. Pause the radio to pause the sequence. Select **Loop** again to clear it. A loop needs Motion enabled. Press **5** to rejoin the audience.
+
+| Light desk | Keyboard | Standard gamepad |
+| --- | --- | --- |
+| Open from MainStage Attendee POV | 6 | Menu |
+| Amber lights | 1 | A |
+| Blue lights | 2 | X |
+| Crowd wave | 3 | Y |
+| Fireworks | 4 | RB |
+| Start or clear a 16-beat loop | L | Menu |
+| Save a photo | P | Press right stick |
+
+| Action | Keyboard and mouse | Standard gamepad in Free Roam |
+| --- | --- | --- |
+| Walk or steer | W A S D | Left stick |
+| Look around | Drag, arrow keys or double-click for mouse look | Right stick |
+| Sprint or accelerate | Hold Shift while moving | RT or press left stick |
+| Reverse the launch | S | LT |
+| Jump | Space | A |
+| Use, board, dock or leave a ride | E | X |
+| Switch between follow and first person | C | Y |
+| Dance or raise hands in a crowd | G | RB |
+| Open the passport | M | Menu, then D-pad and A |
+| Enable island sounds | V | D-pad up |
+| Take a clean PNG photo | P | Press right stick |
+| Hide or restore controls | H | View |
+| Reset | Home or 0 | LB |
+| Go back | Escape | B |
+
+On touchscreens, use the left stick to move and drag elsewhere to look. Push the stick to the edge to run. Tap the compass to open the passport. The gold button changes with the activity. In Attendee POV you can also slide two fingers to walk.
+
+## Meet the crowd
+
+At any stage, choose **Attendee POV** with **5**. Press **Q**, choose **Turn around** from the camera menu or press **D-pad down** to face the dancers. Press again to look towards the stage from the same spot. A link ending in `/pov/people` starts at eye level facing the audience. **Home** returns to the original spot and sightline.
+
+Walk between groups to see the guests up close. They step aside as you approach, take turns talking, watch the show, sing, clap and film their stage. With Motion enabled, press **G** to raise your hands and start a wave. Turn on **Island sounds** with **V** to hear the nearby claps. The pan follows your camera.
+
+In **Free Roam**, switch to first person with **C**. Stop beside a group at the gate, fountain or market and press **G** to dance. With Motion enabled, nearby friends can join in after a few beats. Start walking or press **G** again to stop. Listen for the sound of other walkers' footsteps changing with the surface beneath their shoes.
+
+Character detail loads independently. A slow or failed download leaves a lighter crowd in view and keeps the controls working. The full characters appear in place when the assets arrive. High and Ultra extend the distance at which the richer faces and gestures are visible. Farther guests use simpler geometry and motion to keep the full audience on screen.
+
+## Cameras, lighting and audio
 
 - Drag to orbit, scroll or pinch to zoom. Shift-drag or use two fingers to pan. Select a venue on the map or switch from the venue menu. The address keeps the selected stage, lighting preset and camera.
-- Use the arrow keys to orbit, W A S D to pan, + and − to zoom, and Home or 0 to reset. At a stage, keys 1 through 4 switch cameras. H hides the controls. Space toggles the radio, F requests full screen, and Escape closes a panel or leaves the stage.
+- In an orbit view, use the arrow keys to rotate, W A S D to pan and + and − to zoom. F requests full screen. Space toggles Island Radio outside Free Roam.
+- Open the lighting menu at a stage or in Free Roam. Select a preset or drag **Festival time** to a particular minute. Play advances four festival minutes per second for a six-minute day. Links containing `time-HHMM` hold a time and `cycle-HHMM` start a running clock.
+- Turn on **Island sounds** with the speaker button in Free Roam or Attendee POV. The V key also works at the light desk. Listen for changes in footfall, crowd noise, boat speed and nearby music. Island Radio takes over the music while playing. Its volume slider controls both.
 - Start Island Radio to hear a different synthesized track for each venue. With Music sync and Motion enabled, the MainStage sunset show follows the arrangement and switches to blue during the drops. Midnight holds the blue show. The audio clock drives the cue sheet, including after seeking.
-- Filter Lineup by day or venue and use the heart to save a set. My Plan marks overlapping picks. The planner and display preferences use this browser's local storage. Clearing site data removes them.
+- Filter Lineup by day or venue and use the heart to save a set. My Plan marks overlapping picks. The planner, passport, outfit, best time and preferences use browser storage when available. Clearing site data removes them.
+- Each photo saves a clean PNG. For a challenge shot, the album also keeps a smaller copy in browser storage when available. Retaking a shot replaces its album copy. Switching browsers or moving an offline file may start a new collection.
 - Auto selects a graphics preset. Lite caches stationary color and depth, cuts the pixel budget and keeps a moving subset of the crowd. High and Ultra redraw the full scene. All modes select actor detail from the height in screen pixels and keep the same number of people in the scene. Motion can be disabled independently and defaults to the device's reduced-motion preference.
-- WebGL 2 is required for free camera movement. A responsive gallery covers initial loading and browsers without WebGL, including context loss. A fresh page load retries the renderer. Stage switching, camera presets, lighting presets, radio and planner remain available in gallery mode.
+- Free Roam and walking in Attendee POV require WebGL 2. A responsive gallery covers initial loading and browsers without WebGL, including context loss. A fresh page load retries the renderer. Stage switching, camera presets, lighting presets, radio and planner remain available in gallery mode.
 
 ## Ray tracing
 
@@ -36,16 +97,27 @@ Open Settings to change **Ray tracing**. It starts enabled and the browser remem
 The renderer is hybrid. WebGL 2 rasterizes the primary surfaces, then shaders trace selected reflection, refraction and shadow rays through the scene. Water can reflect a boat outside the camera frame. Move around the Tidal stage to see the deck and equipment through the glass. The lighting of the MainStage stonework follows the show cues.
 
 - `tracing.js` traverses a world-space grid for the island and a finer one for the concert bowl. Grid cells approximate distant geometry and its lighting. The audience and most moving rides are outside the live triangle pass.
-- `precision.js` traces triangles for the MainStage canopy, Tidal deck and equipment, and seven boats. Each boat's transform follows the animation. The renderer reuses the acceleration structure when an instance moves.
+- `precision.js` traces triangles for the MainStage canopy, Tidal deck and equipment, seven sailboats, the launch and nearby race buoys. The renderer reuses the acceleration structure when an instance moves.
 - `tools/bounce.cpp` computes two diffuse bounces on the original static meshes. The separate LED contribution changes color with the show. These precomputed contributions stay active when live ray tracing is switched off.
 - `lens.js` uses the depth buffer to add contact shadows and scatters the brightest lights before exposure. Devices without the required render targets keep the direct rendering path.
+- `sunlight.js` adds a filtered, texel-aligned shadow map around the camera in daylight. Architecture, individual leaves and the deflected hammock cast shadows into this map. Farther away the renderer uses baked visibility.
+- `grounding.js` projects a depth map of the visitor’s current pose onto nearby surfaces, including the stair treads and risers. Contact shadows follow each shoe in both camera modes.
+- `underfoot.js` places grass on the walking grid, bends the blades under the visitor and leaves fading shoe prints on the sand. `signs.js` adds enamel signs to the promenade, shops and piers in Free Roam.
 - The viewer streams the active ray grid and indirect lighting independently. Slow downloads update the current view when ready. Missing ray data leaves the camera and other lighting controls available.
 
 ## Scene
 
-- `consciencia.js`, `reliefs.js`, `arena.js` and `production.js` build the masonry, seven sculptural volumes, canopy, trusses, festival floor, procession and stage hardware. The first three MainStage views use a larger audience bowl. The aerial view returns to the compact island.
-- `model.js`, `geography.js`, `island.js`, `vegetation.js`, `rides.js` and `venues.js` generate the rest of the world. `lighting.js`, `effects.js`, `ocean.js` and `cache.js` handle shading, particles, water, sky and the optional static pass.
-- `crowd.js` uses articulated instanced meshes with individual proportions, clothing, hair, arm poses, accessories and timing. The visible set is recomputed when the camera changes.
+- `consciencia.js`, `reliefs.js`, `arena.js`, `deck.js` and `production.js` build the masonry, seven sculptural volumes, canopy, trusses, festival floor, mixing desk, procession and stage hardware. The first three MainStage views and Attendee POV use a larger audience bowl. The aerial view returns to the compact island.
+- `model.js`, `geography.js`, `island.js`, `vegetation.js`, `rides.js` and `venues.js` generate the rest of the world. One scene unit represents eight metres.
+- `materials.js` and `lighting.js` combine GGX reflections, Fresnel response, textured normals, wet stone, grain and weathering. `lens.js`, `film.js`, `beams.js`, `effects.js`, `moon.js` and `daylight.js` handle exposure, light shafts, fireworks and sky lighting. The moving sky reuses baked daytime visibility.
+- `ocean.js`, `swell.js` and `wake.js` share wave motion between the water, hulls and floating marks. The hull shader clips against the wave height. `yacht.js` builds seven sailing rigs from a shared mesh with individual sail colors. `helm.js` and `instruments.js` connect the driver's hands and gauges to the launch.
+- `crowd.js`, `portraits.js` and `passages.js` distribute the audience and give walkers space to pass. `neighbors.js` selects close guests and keeps their identities consistent. `rows.js` and `row-mesh.js` send the middle rows to the GPU in batches with one bone palette texture.
+- `ensemble.js`, `faces.js`, `textiles.js`, `groom.js` and the accessory modules dress the close characters. `fibres.js` generates a shared map for hair coverage and highlights. `castlight.js` projects a separate shadow map around the visitor for contact between guests.
+- `attendee.js` controls the on-foot concert camera. `visitor.js` and `gait.js` follow the player's stride, including the landings and individual stair treads. `footwork.js` transfers weight between steps, turns and shuffles. It follows the slope behind MainStage under each shoe.
+- `skeleton.js` and `choreography.js` combine a 19-joint rig, captured motion, facial poses and two-link inverse kinematics to place the feet and aim the hands. `palms.js` shades the hands seen at eye level.
+- `fountain.js` simulates arcing jets, droplets and impact rings at the Sun Fountain. `desk.js` builds the control surface. `show.js` records cue combinations and follows the playback clock across seeks and track changes.
+- `journey.js`, `routes.js`, `terrain.js`, `navigation.js`, `directions.js` and `coastal.js` handle motion, collision, routes, rides and the race. `soundscape.js` and `stage-audio.js` position the sound sources around the listener.
+- `journal.js` checks the activity at exposure time, stores the six photos locally and lays out the souvenir.
 - `app.js`, `view.js`, `preview.js`, `controls.js`, `data.js`, `radio.js` and `schedule.js` contain navigation, preset lenses, user input, audio and planning. All normal assets load from the site itself. The About link opens the official photographs on request.
 
 ## Check or rebuild assets
@@ -56,15 +128,19 @@ Node 22.16 or newer can run the integrity checks directly. The released binaries
 node tools/check.mjs
 ```
 
+For character work, see the [character build guide](tools/people/README.md). Run `node tools/people.mjs` for focused checks without a browser.
+
 For developers making changes, regenerate the relevant assets in this order.
 
 1. After replacing either sculpture texture, regenerate the relief grids with `node tools/reliefs.cjs /path/to/onnx/model_quantized.onnx`. This optional offline step uses sharp 0.34, onnxruntime-node 1.20 and [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small). The site only needs the finished grids.
 2. After changing static scene geometry, run `node tools/bake.mjs 208` with a C++17 compiler named g++ and OpenMP available. The first pass covers the island and stage. The second computes visibility for the extended audience space. A per-mesh signature prevents a stale light field being applied to changed geometry.
 3. Run `node tools/bounce.mjs 512` and `node tools/volumes.mjs` to generate the indirect lighting and the two ray grids. The first script uses the same compiler as the visibility pass. Run `node tools/bounce.mjs --test` to check emitter color, indirect light and occlusion against controlled scenes.
-4. With the preview running, use `node tools/gallery.cjs` with Playwright Chromium and sharp available. Override the base URL with `FESTIVAL_URL` if needed. To regenerate a subset, pass names such as `tall`, `mainstage-blue-0` or `wide/island`. The fallback plates and four of the album covers are captured from the live scene.
-5. Run `node tools/check.mjs` again and check the foreground, aerial and portrait views in a browser. The Sites manifest serves `dist` only.
+4. Run `node tools/walk.mjs` to rasterize the walkable surfaces and obstacles at roughly 17 cm per cell. `node tools/play.mjs` checks the destinations, routes, race and vehicle poses.
+5. With the preview running, use `node tools/gallery.cjs` with Playwright Chromium and sharp available. Override the base URL with `FESTIVAL_URL` if needed. To regenerate a subset, pass names such as `tall`, `mainstage-blue-0` or `wide/island`. The fallback images and four album covers are captured from the live scene. Pass `people` for just the views facing the dancers. Run `node tools/people/monitors.cjs` after changing the stage gallery to update the guests’ phone screens.
+6. Run `node tools/check.mjs` again and check the foreground, aerial and portrait views in a browser. Serve only `dist`. Rebuild the portable HTML separately if you distribute it.
 
 ## Credits
 
-The reconstruction uses original meshes, generated texture artwork, and original Web Audio music. The full press photographs are external references. The local vendor directory includes Three.js r170 under the MIT license and Cinzel and DM Sans under the SIL Open Font License, with license texts beside the files.
+The island uses original scene meshes, generated texture artwork and original Web Audio music. Its clothed characters use the [MakeHuman core assets](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.md) under CC0. Walking and dancing are adapted from the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) using the [2020 position fit](https://github.com/google-deepmind/dm_control/blob/main/dm_control/locomotion/mocap/cmu_mocap_data.py). The [character credits](dist/vendor/Characters.LICENSE.txt) travel with the offline edition.
 
+The full press photographs are external references. The local vendor directory includes Three.js r170 under the MIT license and Cinzel and DM Sans under the SIL Open Font License, with license texts beside the files.

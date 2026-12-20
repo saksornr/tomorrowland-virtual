@@ -1,21 +1,38 @@
 import {T,PI,sin,cos,clamp,mix} from './model.js';
+import {media} from './media.js';
 import {landscape} from './island.js';
 import {awning} from './consciencia.js';
 import {venue} from './venues.js';
 import {reliefs} from './reliefs.js';
 import {landmarks,movement} from './rides.js';
 import {audience} from './crowd.js';
+import {decodePeople} from './ensemble.js';
 import {volumes,decodeVolume,setField} from './tracing.js';
 import {ocean} from './ocean.js';
-import {worldUniforms,lightField,setVisibility,sceneMaterial,glints,beams} from './lighting.js';
-import {stages} from './data.js';
-import {addArchitecture,sceneryCache} from './cache.js';
+import {beamRig} from './beams.js';
+import {worldUniforms,lightField,setVisibility,sceneMaterial,distantMaterial,glints} from './lighting.js';
+import {stages,POV,DESK} from './data.js';
+import {boothEye,consoleMesh,deskFrame} from './desk.js';
+import {startingSpot,eyes,walk,attendeeFrame,lowerGaze} from './attendee.js';
+import {addArchitecture,sceneryCache,travelDetail} from './cache.js';
 import {bowl,procession} from './arena.js';
+import {backline} from './deck.js';
 import {terrace} from './terrace.js';
 import {effects} from './effects.js';
-import {buildPrecision,preciseUniforms} from './precision.js';
+import {buildPrecision,preciseUniforms,updateBoatFrames} from './precision.js';
 import {lens} from './lens.js';
+import {terrain} from './terrain.js';
+import {Journey} from './journey.js';
+import {visitor} from './visitor.js';
+import {underfoot} from './underfoot.js';
+import {wayfinding} from './signs.js';
+import {subject} from './journal.js';
+import {activities} from './activities.js';
+import {fountainWater} from './fountain.js';
+import {sunShadows} from './sunlight.js';
+import {castShadows} from './castlight.js';
 import {transport} from './radio.js';
+import {advanceSky,readTime,resetSky} from './daylight.js';
 
 const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve));
 const vector=(x,y,z)=>new T.Vector3(x,y,z);
@@ -39,6 +56,8 @@ export function frame(w,h,stage=-1,shot=0,side=false,midnight=false){
     const distance=Math.max(53.45,(79.8-19.937*portrait)/aspect);
     return {x:0,y:2.45,z:0,tilt:.566+portrait*.184,angle:0,dist:distance,shift:0,lift:0,fov:32,map:1,cut:0,room:0,fan:0};
   }
+  if(shot===POV)return attendeeFrame(w,h,stage);
+  if(shot===DESK)return deskFrame(w,h);
   const s=stages[stage],main=stage===0;
   const panel=side&&!small?Math.min(423,w*.384)+34:0;
   const panelHeight=side&&small?Math.min(h*.478,417):0;
@@ -92,7 +111,7 @@ export function frame(w,h,stage=-1,shot=0,side=false,midnight=false){
 }
 
 async function asset(name){
-  const response=await fetch('assets/'+name);
+  const response=await fetch(media(name));
   if(!response.ok)throw Error(name+' could not load');
   return response;
 }
@@ -106,8 +125,23 @@ export async function mount(canvas,options){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.04,310);
   const U=Object.assign(worldUniforms(),preciseUniforms());
   const loader=new T.TextureLoader();
-  const loadImages=Promise.all(['dusk','day','fragment','sculptures','limestone','visions','botanical'].map(n=>loader.loadAsync('assets/'+n+'.webp')));
+  const loadImages=Promise.all(['dusk','day','fragment','sculptures','limestone','visions','botanical','expressions','terrain'].map(n=>loader.loadAsync(media(n+'.webp'))));
   const depth=asset('reliefs.bin').then(r=>r.arrayBuffer()).then(a=>new Uint8Array(a));
+  canvas.dataset.people='loading';
+  let refreshDetail=()=>{};
+  U.monitors={value:null};
+  loader.loadAsync(media('monitors.webp')).then(image=>{
+    U.monitors.value=image;
+    refreshDetail();
+  }).catch(()=>{});
+  const cast=Promise.all([unpack('people.bin').then(decodePeople),
+    ...['faces','faces2','prints','prints-woven'].map(n=>loader.loadAsync(media(n+'.webp')))
+  ]).then(([people,faces,faces2,prints,woven])=>{
+    for(const image of [faces,faces2,prints,woven])image.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+    Object.assign(U,{faces:{value:faces},faces2:{value:faces2},prints:{value:prints},woven:{value:woven}});
+    return people;
+  }).catch(()=>null);
+  const groundData=unpack('island.walk').then(terrain).catch(()=>null);
   const baked=unpack('visibility.bin').catch(()=>null);
   const indirect=unpack('bounce.bin').catch(()=>null);
   const grids=[],loading=[];
@@ -129,17 +163,22 @@ export async function mount(canvas,options){
   // request must never block navigation to another stage.
   const firstGrid=options.stage===0&&options.shot!==3?1:0;
   if(tracing)streamGrid(firstGrid);
-  const [sky,day,ceramic,statues,limestone,visions,botanical]=await loadImages;
+  const [sky,day,ceramic,statues,limestone,visions,botanical,expressions,surfaces]=await loadImages;
   limestone.wrapS=limestone.wrapT=visions.wrapS=visions.wrapT=T.RepeatWrapping;
   for(const img of [limestone,ceramic,statues,visions])img.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
-  Object.assign(U,{botanical:{value:botanical},ceramic:{value:ceramic},statues:{value:statues},limestone:{value:limestone},visions:{value:visions}});
+  surfaces.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  U.surfaces={value:surfaces};
+  Object.assign(U,{expressions:{value:expressions},dayMap:{value:day},duskMap:{value:sky},botanical:{value:botanical},ceramic:{value:ceramic},statues:{value:statues},limestone:{value:limestone},visions:{value:visions}});
   const horizon=ocean(scene,U,sky,day);
   const materials=[sceneMaterial(U),sceneMaterial(U,{THEATER:1}),sceneMaterial(U,{THEATER:1,SCULPTED:1})];
+  const solid=materials.map(m=>sceneMaterial(U,{...m.defines,SOLID:1}));
+  const lodMaterial=distantMaterial(U),distant=[];
   const batches=[...landscape(),landmarks()];
   await tick();
   for(let i=0;i<stages.length;i++)batches.push(venue(i));
   batches.push(reliefs(await depth),bowl());
   const park=new T.Group(),arena=new T.Group();
+  const fountain=fountainWater(park,U);
   scene.add(park,arena,awning(U));
   const zones=new Map([[park,[]],[arena,[]],[scene,[]]]);
   const lights=lightField(batches.flatMap(b=>b.lights));
@@ -148,25 +187,26 @@ export async function mount(canvas,options){
     lights.illuminate(b);
     const material=materials[b.relief?2:b.venue===0||b.concert?1:0];
     const parent=b.concert?arena:b.venue===0||b.relief?scene:park;
-    addArchitecture(parent,b,material);
+    distant.push(...addArchitecture(parent,b,material,solid[materials.indexOf(material)]));
     zones.get(parent).push(b);
   }
   setVisibility(batches,await baked);
   // Let the world finish loading even on a congested connection. Populate
   // shared vertex buffers in place when the optional detail arrives late.
-  let transportReady=false,refreshDetail=()=>{};
+  let transportReady=false;
   const deliver=indirect.then(data=>{
     if(!data)return;
     setVisibility(batches,data,'transfer');
     transportReady=true;refreshDetail();
   });
   if(tracing)loading[firstGrid].then(()=>refreshDetail());
-  await Promise.race([Promise.all([deliver,loading[firstGrid]]),
+  await Promise.race([Promise.all([deliver,loading[firstGrid],cast]),
     new Promise(resolve=>setTimeout(resolve,850))]);
+  const rig=beamRig(camera);
   for(const [parent,list] of zones){
     const flares=list.flatMap(b=>b.flashes),cones=list.flatMap(b=>b.beams);
     if(flares.length)parent.add(glints(flares,U));
-    if(cones.length)parent.add(beams(cones,U));
+    if(cones.length)rig.add(parent,cones,U);
   }
   const boats=[];
   const ride=movement(b=>{
@@ -178,24 +218,86 @@ export async function mount(canvas,options){
     park.add(group);
     return group;
   });
-  let refreshBoats;
+
   const flagShow=procession();
   lights.illuminate(flagShow);
   const display=new T.Mesh(flagShow.geometry,materials[1]);arena.add(display);
   const trees=terrace(U);arena.add(trees);
-  const guests=audience(scene,lights,U);
-  effects(scene,U,park);
+  const deck=new T.Group();arena.add(deck);
+  function dressBowl(){
+    const b=backline();
+    lightField(b.lights).illuminate(b);
+    addArchitecture(deck,b,materials[0]);
+    deck.add(glints(b.flashes,U));
+    rig.add(deck,b.beams,U);
+  }
+  const paths=await groundData;
+  const guests=audience(scene,lights,U,paths,batches.flatMap(b=>b.counters||[]));
+  const journey=paths?new Journey(paths,options.event,options.progress):null;
+  const playground=new T.Group(),playerModel=new T.Group();
+  park.add(playground);scene.add(playerModel);
+  const props=journey?activities(playground,U,materials[0],boats):null;
+  const trail=journey?underfoot(playground,U,paths,lights):null;
+  let exploring=false,person,frozen=false,simTime=0,people;
+  // A missing or slow portrait atlas leaves the instanced audience and
+  // all controls usable. Upgrade in place once all five files are ready.
+  cast.then(data=>{
+    if(lost)return;
+    canvas.dataset.people=data?'ready':'basic';
+    if(!data)return;
+    guests.join(data);
+    people=data;
+    request();
+  });
+  let cheer=false,hands=0;
+  // Integrate through the input timestamp before changing the held keys.
+  // A delayed GPU frame may span several keyboard or touch transitions.
+  function simulate(){
+    if(!exploring||frozen||document.hidden)return;
+    const now=performance.now();
+    const dt=simTime?Math.min(.52,(now-simTime)*.001):0;
+    simTime=now;
+    journey.update(dt,reduced,clock);
+    options.sounds?.update(journey);
+  }
+  function enter(start,first){
+    if(!journey)return false;
+    if(!signs)signs=wayfinding(playground,U,batches);
+    resetCues();
+    guests.cheer(null);
+    person??=visitor(playerModel,U,lights,renderer,()=>people);
+    if(journey.seated)journey.beforeRide=first;
+    else journey.first=first;
+    if(start!=null)journey.travel(start);
+    exploring=true;frozen=false;simTime=0;
+    stage=-1;shot=0;side=false;
+    fit(true);
+    return true;
+  }
+  const skyShow=effects(scene,U,park);
+  const projectSun=sunShadows(renderer,scene,U);
+  const projectCast=castShadows(renderer,scene,U);
   const render=sceneryCache(renderer,scene,camera,U);
-  const develop=lens(renderer,camera,U);
+  const develop=lens(renderer,scene,camera,U,rig);
   const gl=renderer.getContext(),card=gl.getExtension('WEBGL_debug_renderer_info');
   const software=card&&/swiftshader|llvmpipe|software|lavapipe/i.test(gl.getParameter(card.UNMASKED_RENDERER_WEBGL));
-  let w=0,h=0,current,target,base,drag=false,magnification=1;
+  let w=0,h=0,current,target,base,drag=false,steering=false,magnification=1;
   let stage=options.stage??-1,shot=options.shot||0,side=false;
+  let spot=startingSpot(stage);
+  const attending=()=>stage>=0&&shot===POV;
+  const desk=()=>stage===0&&shot===DESK;
+  let consoleBoard,signs,palette=-1,flash=-9,wave=-9,pyro=-9;
+  const mixPosition={x:0,z:boothEye.z+7.6,stride:0,speed:0};
+  function resetCues(){
+    palette=-1;flash=wave=pyro=-9;
+    U.deskCue.value.set(0,0,9,9);
+  }
   let followMusic=options.sync??true;
   let reduced=!!options.reduced,quality=1,setting=options.quality??'auto',dusk=Number(options.dusk??true),cue='music';
+  let solar=null;
   let dirty=true,pending=0,clock=0,prev=0,first=true,settled=false,fence=null;
-  let lost=false;
-  canvas.addEventListener('webglcontextlost',()=>{lost=true;cancelAnimationFrame(pending);observer.disconnect()},{once:true});
+  let lost=false,capture=null;
+  canvas.addEventListener('webglcontextlost',()=>{lost=true;capture?.(null);capture=null;cancelAnimationFrame(pending);observer.disconnect()},{once:true});
   const project=vector(0,0,0);
   U.night.value=dusk;
   function request(){
@@ -203,12 +305,22 @@ export async function mount(canvas,options){
     if(!lost&&!pending)pending=requestAnimationFrame(draw);
   }
   refreshDetail=request;
-  let ceiling=2,lateFrames=0,regularFrames=0;
+  let ceiling=2,lateFrames=0,regularFrames=0,travelLod=false,dpr=1;
+  let slowTravel=!!software;
+  function detail(value){
+    if(value===travelLod)return;
+    travelLod=value;
+    if(!value)travelDetail(distant,camera,0,null);
+    const budget=software?258000:563000;
+    renderer.setPixelRatio(value?Math.min(dpr,Math.sqrt(budget/(w*h))):dpr);
+    settled=false;
+  }
   function applyQuality(){
     quality=setting==='auto'?Math.min(ceiling,software||navigator.deviceMemory<4?0:w<812?1:2):Number(setting);
     lateFrames=regularFrames=0;
     const budget=[1050000,2090000,4250000][quality];
-    const dpr=Math.min([1,1.5,2.25][quality],Math.max(quality===2?1.34:1,devicePixelRatio||1),Math.sqrt(budget/(w*h)));
+    dpr=Math.min([1,1.5,2.25][quality],Math.max(quality===2?1.34:1,devicePixelRatio||1),Math.sqrt(budget/(w*h)));
+    detail(false);
     renderer.setPixelRatio(dpr);
     renderer.setSize(w,h,false);
     U.fx.value=[.42,.75,1][quality];
@@ -227,7 +339,56 @@ export async function mount(canvas,options){
     if(w===W&&h===H)return;
     w=W;h=H;
     applyQuality();
+    const gaze=(attending()||desk())&&target?{angle:target.angle,tilt:target.tilt}:null;
     fit(true);
+    if(gaze){Object.assign(current,gaze);Object.assign(target,gaze)}
+  }
+  function exploreCamera(){
+    const pose=journey.viewpoint(w/h);
+    const {x,y,z,tilt,yaw}=pose;
+    camera.near=.008;camera.far=191;camera.aspect=w/h;camera.fov=pose.fov;
+    camera.updateProjectionMatrix();
+    camera.position.set(x,y,z);
+    camera.lookAt(x-cos(tilt)*sin(yaw),y-sin(tilt),z-cos(tilt)*cos(yaw));
+    if(pose.roll)camera.rotateZ(pose.roll);
+    camera.updateMatrixWorld();
+    U.theater.value=U.mapView.value=U.fan.value=0;
+    U.pov.value=1;U.haze.value=.084;
+    U.viewDepth.value=7.8;
+    U.pixels.value=canvas.height*.5*camera.projectionMatrix.elements[5];
+    horizon.value=tilt;
+    park.visible=true;arena.visible=false;
+    person(journey,{...pose,aspect:w/h});props(journey);
+    trail(journey,camera,quality,travelLod);
+    const source=stages[journey.music];
+    const angle=Math.atan2(journey.x-source.x,journey.z-source.z);
+    player?.listen?.(yaw-angle,journey.musicDistance);
+    guests(camera,quality,false,journey,travelLod);
+    options.status?.(journey);
+  }
+  // The same attendee steps from the island onto the dance floor. Centre
+  // the torso just behind the eyes, so a downward glance shows their
+  // pass and shoes without a second camera or a screen-space overlay.
+  function onFloor(dt){
+    person??=visitor(playerModel,U,lights,renderer,()=>people);
+    const gaze=current.angle;
+    const eye=eyes(stage,spot);
+    hands=reduced?Number(cheer):mix(hands,Number(cheer),1-Math.exp(-dt*10));
+    if(!reduced&&quality>0&&hands>.001){
+      // Gentle weight shift while dancing. Rebuild from the gaze every
+      // frame so the small rotations never accumulate in the controls.
+      camera.rotateX(.008*hands*sin(U.phase.value*PI*2));
+      camera.rotateZ(.006*hands*sin(U.phase.value*PI));
+      camera.updateMatrixWorld();
+    }
+    const visitorState={
+      x:eye.x+.018*sin(gaze),z:eye.z+.018*cos(gaze),y:eye.y-.2075,
+      heading:spot.heading,yaw:gaze,pitch:current.tilt,speed:spot.speed,stride:spot.stride,
+      mode:'walk',walking:true,first:true,air:0,lean:0,time:clock,
+      dancing:cheer,dance:hands,outfit:journey?.outfit??0,concert:true,
+      near:{color:stage===0&&U.cue.value>.5?'#71ceff':stages[stage].hue}
+    };
+    person(visitorState,{hero:false,aspect:w/h});
   }
   function projection(){
     const {x,y,z,dist,angle,tilt,fov,map,cut,shift,lift}=current;
@@ -236,11 +397,25 @@ export async function mount(canvas,options){
     const bottom=Math.max(.01,sin(tilt)+Math.tan(fov*PI/360)*(1-lift)*cos(tilt));
     const safePlane=(y+dist*sin(tilt)-(stage===0?2.419:stage===1?1.392:1.031))/bottom;
     // Rejoin the surrounding island on the climb into an aerial view.
-    const scenic=current.room*(1.-smooth((tilt-.293)/.156));
+    const mixing=desk(),pov=attending()||mixing;
+    const listener=mixing?mixPosition:spot;
+    U.pov.value=Number(pov);
+    if(pov){
+      const bearing=stages[stage].angle+Math.atan2(listener.x,listener.z);
+      player?.listen?.(angle-bearing,Math.hypot(listener.x,listener.z));
+    }else player?.listen?.();
+    const scenic=pov?current.room:current.room*(1.-smooth((tilt-.293)/.156));
     const concert=scenic>.563;
-    camera.near=concert?.134:
+    camera.near=pov?.012:concert?.134:
       Math.max(.045,Math.min(dist-cut-(stage>0?1.428:0),safePlane*(stage>0?.715:.973))*smooth((.284-map)*3.53));
     arena.visible=concert;park.visible=!concert;
+    deck.visible=pov&&concert;
+    if(deck.visible&&!deck.children.length)dressBowl();
+    if(mixing&&!consoleBoard){
+      consoleBoard=consoleMesh(U);
+      deck.add(consoleBoard);
+    }
+    if(consoleBoard)consoleBoard.visible=mixing;
     camera.far=Math.max(190,dist+112);
     camera.updateProjectionMatrix();
     camera.projectionMatrix.elements[8]=shift;
@@ -248,13 +423,21 @@ export async function mount(canvas,options){
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     const d=dist*cos(tilt);
     const eye=y+dist*sin(tilt);
-    camera.position.set(x+d*sin(angle),concert?Math.max(eye,2.4+clearance(dist)):eye,z+d*cos(angle));
-    camera.lookAt(x,y,z);
+    if(pov){
+      const e=mixing?boothEye:lowerGaze(eyes(stage,spot,!reduced),tilt,angle,spot.speed);
+      const bearing=stages[stage].angle+Math.atan2(listener.x,listener.z);
+      options.sounds?.update(listener,true,angle-bearing,stage);
+      camera.position.set(e.x,e.y,e.z);
+      camera.lookAt(e.x-cos(tilt)*sin(angle),e.y-sin(tilt),e.z-cos(tilt)*cos(angle));
+    }else{
+      camera.position.set(x+d*sin(angle),concert?Math.max(eye,2.4+clearance(dist)):eye,z+d*cos(angle));
+      camera.lookAt(x,y,z);
+    }
     camera.updateMatrixWorld();
     const panorama=map*smooth((dist-14)/26);
     horizon.value=mix(Math.min(tilt,.211),.143+Math.max(tilt-(.584+clamp((1.14-w/h)*1.46)*.199),0)*.86,panorama);
     U.pixels.value=canvas.height*.5*camera.projectionMatrix.elements[5];
-    U.viewDepth.value=dist;
+    U.viewDepth.value=pov?Math.hypot(listener.x,listener.z)/cos(base.tilt):dist;
     U.mapView.value=panorama;
     U.theater.value=scenic;
     U.fan.value=current.fan;
@@ -265,7 +448,9 @@ export async function mount(canvas,options){
     trees.visible=concert&&leaves>.001;
     trees.material.uniforms.coverage.value=leaves;
     U.haze.value=(1-panorama)*(stage===4?1.405:stage>0?1.046:.079);
-    guests(camera,quality,concert);
+    if(pov)U.haze.value*=.5;
+    // Part the crowd around the walker, independent of head bob or lean.
+    guests(camera,quality,concert,attending()?spot:null,travelLod,mixing,attending()?eyes(stage,spot):undefined);
     if(stage<0)pins(markerPoints.map(m=>{
       project.copy(m).project(camera);
       return [(1+project.x)*w*.5,(1-project.y)*h*.5,project.z<1&&project.z>0];
@@ -285,7 +470,7 @@ export async function mount(canvas,options){
     }
   }
   function score(){
-    const sync=followMusic?transport(player):null;
+    const sync=followMusic?transport(player)??transport(options.sounds?.program?.()):null;
     U.playing.value=sync?1:0;
     U.track.value=sync?.track??-1;
     U.motion.value=reduced?0:1;
@@ -294,7 +479,16 @@ export async function mount(canvas,options){
     U.beat.value=U.phase.value%1;
     U.thump.value=reduced?.29:sync?.thump??(.31+.153*cos(U.phase.value*6.283));
     U.energy.value=reduced?.47:sync?.energy??.36;
-    U.cue.value=(cue==='blue'?1:cue==='gold'||reduced?0:sync?.blue??0)*U.night.value;
+    if(!solar)U.nightfall.value=cue==='blue'?U.night.value:0;
+    const blue=cue==='blue'?1:cue==='gold'||reduced?0:sync?.blue??0;
+    U.cue.value=Math.max(blue,U.nightfall.value)*U.night.value;
+    if(desk()){
+      if(palette>=0)U.cue.value=palette;
+      const age=(start,still)=>start<0?9:reduced?still:clock-start;
+      const punch=Math.exp(-age(flash,.16)*2.2);
+      U.deskCue.value.set(1,punch,age(wave,1.56),age(pyro,.889));
+      U.energy.value=Math.max(U.energy.value,.728*punch);
+    }
   }
   function draw(now){
     pending=0;
@@ -306,54 +500,108 @@ export async function mount(canvas,options){
       gl.deleteSync(fence);fence=null;
     }
     const dt=prev?Math.max(0,(now-prev)*.001):0;
-    const moving=Object.keys(target).some(k=>Math.abs(target[k]-current[k])>.000035)||Math.abs(dusk-U.night.value)>.001;
+    const traveling=exploring&&!frozen&&journey.moving;
+    const sunMoving=solar?.run&&!frozen;
+    const moving=traveling||Object.keys(target).some(k=>Math.abs(target[k]-current[k])>.000035)||!solar&&Math.abs(dusk-U.night.value)>.001;
+    // The launch can reverse or turn at the dock with zero forward speed.
+    // Keep the same moving pixel budget for both directions on slow GPUs.
+    const navigating=exploring&&!frozen&&
+      (Math.abs(journey.speed)>.002||Math.abs(journey.steer)>.002||
+        journey.turn||journey.look||journey.up||journey.mode==='wheel'||drag)||
+      (attending()||desk())&&(drag||steering);
+    if(travelLod&&!navigating)dirty=true;
     const frameLimit=software?10:quality===0?24:quality===1?36:60;
-    if(!dirty&&!moving&&(reduced||dt<.955/frameLimit)){
-      if(!reduced)pending=requestAnimationFrame(draw);
+    if(!dirty&&!moving&&(reduced&&!sunMoving||dt<.955/frameLimit)){
+      if(!reduced||sunMoving)pending=requestAnimationFrame(draw);
       return;
     }
     // Ignore shader warmup and isolated stalls. In Auto only, ease the
     // pixel cost when a full window of animation misses its frame budget.
     // A selected preset always takes precedence over the governor.
-    if(setting==='auto'&&quality>0&&!dirty&&!moving&&!reduced&&dt>0&&dt<.6){
+    const adapt=quality>0?setting==='auto':!slowTravel&&navigating;
+    if(adapt&&(!dirty||exploring||navigating)&&(!reduced||navigating)&&dt>0&&dt<1.5){
       regularFrames++;
       if(dt>.055)lateFrames++;
-      if(regularFrames>=54){
-        if(lateFrames>32){
-          ceiling=quality-1;
-          applyQuality();
+      if(regularFrames>=(navigating?21:54)){
+        if(lateFrames>.6*regularFrames){
+          if(quality>0){
+            ceiling=quality-1;
+            applyQuality();
+          }else slowTravel=true;
         }
         regularFrames=lateFrames=0;
       }
     }
+    const quick=!!(slowTravel&&quality===0&&navigating&&!capture);
+    if(quick!==travelLod){detail(quick);dirty=true}
     if(!reduced)clock+=Math.min(.419,dt);
     const k=reduced||first||software?1:1-Math.exp(-(drag?38:7.64)*Math.max(.012,dt));
-    if(moving||dirty||!settled){
+    const leaning=attending()&&!reduced&&quality>0&&(cheer||hands>.001);
+    if(moving||dirty||!settled||exploring||leaning||sunMoving){
       for(const prop in current){
         const delta=target[prop]-current[prop];
         current[prop]=Math.abs(delta)<.000035?target[prop]:current[prop]+k*delta;
       }
-      const difference=dusk-U.night.value;
-      U.night.value+=Math.abs(difference)<.001?difference:k*difference;
-      projection();
+      if(solar){
+        const was=Math.floor(solar.minute);
+        advanceSky(solar,frozen?0:dt,U);
+        if(was!==Math.floor(solar.minute))options.hour?.(solar.minute);
+      }else{
+        const difference=dusk-U.night.value;
+        U.night.value+=Math.abs(difference)<.001?difference:k*difference;
+      }
+      U.roam.value=Number(exploring);
+      playground.visible=exploring;
+      if(exploring){
+        score();
+        simulate();
+        exploreCamera();
+      }else{
+        U.launch.value.w=0;
+        projection();
+      }
     }
+    if(!exploring)score();
+    guests.animate(camera,options.sounds);
+    U.reclining.value=Number(exploring&&journey.mode==='beach');
+    playerModel.visible=exploring||attending();
+    if(!playerModel.visible)U.bodyOrigin.value.w=-1;
+    if(attending())onFloor(dt);
+    if(park.visible)fountain(exploring?journey:null,camera);
+    skyShow(exploring?journey:null,options.sounds);
     updateTracing();
-    score();
-    display.visible=(shot!==1&&U.night.value>.5&&U.cue.value<.5);
-    ride(clock);
-    if(U.rt.value){
-      refreshBoats??=buildPrecision(U,batches,boats);
-      if(park.visible)refreshBoats();
+    display.visible=(!attending()&&!desk()&&shot!==1&&U.night.value>.5&&U.cue.value<.5);
+    ride(clock,exploring?journey.wheel:undefined);
+    if(U.rt.value&&!U.nearTree.value)buildPrecision(U,batches,boats);
+    if(park.visible)updateBoatFrames(U,boats);
+    if(travelLod)travelDetail(distant,camera,U.pixels.value,lodMaterial);
+    const sunlightChanged=projectSun(camera,quality,exploring||attending()||desk()||!!solar);
+    projectCast(camera,quality,attending()?stages[stage]:
+      exploring&&journey.musicDistance<6?stages[journey.music]:null,travelLod);
+    const cache=quality===0&&!travelLod&&(!reduced||traveling||sunMoving)&&!capture;
+    develop(()=>render(cache,dirty||sunlightChanged||!exploring&&(moving||!settled)),quality>0);
+    if(capture){
+      const done=capture;
+      const frame=subject(exploring?journey:null,attending()&&stage===0&&cheer,(x,y,z)=>{
+        project.set(x,y,z).project(camera);
+        return Math.abs(project.x)<.96&&Math.abs(project.y)<.96&&Math.abs(project.z)<1;
+      });
+      canvas.toBlob(blob=>done(blob,frame),'image/png');
+      capture=null;
     }
-    develop(()=>render(!reduced&&quality===0,dirty||moving||!settled),quality>0);
     const lensMode=U.hdr.value?'hdr':'standard';
     if(canvas.dataset.lens!==lensMode)canvas.dataset.lens=lensMode;
-    if(!reduced&&software){fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush()}
+    // A fountain, a ride and the clock can animate even in reduced motion.
+    // On software GPUs queue only one frame from these simulations so a
+    // menu action or a photo is never stuck behind a long batch of frames.
+    if(software&&(!reduced||quick||traveling||sunMoving)){
+      fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
+    }
     dirty=false;
     prev=now;
     settled=!moving||k===1;
     if(first){first=false;ready()}
-    if(!reduced)pending=requestAnimationFrame(draw);
+    if(!reduced||sunMoving||traveling||exploring&&!frozen&&journey.moving)pending=requestAnimationFrame(draw);
   }
   const ray=new T.Raycaster(),hit=vector(0,0,0);
   // Let the audience camera descend to eye level. Cameras farther back
@@ -361,15 +609,77 @@ export async function mount(canvas,options){
   function clearance(d){
     return .236+.773*smooth((d-9.25)/6.77)+Math.max(0,d-16.2)*.0725;
   }
+  function audienceResponse(position){
+    if(!reduced)guests.cheer(position,clock);
+    options.sounds?.rally?.();
+  }
   const api={
+    journey,
+    perform(mask){
+      if(!desk())return;
+      if(mask===0)resetCues();
+      if(mask&3){palette=mask&2?1:0;flash=clock}
+      if(mask&4){wave=clock;options.sounds?.rally?.()}
+      if(mask&8){pyro=clock;options.sounds?.boom?.(16.4,.07,2.41)}
+      request();
+    },
+    cheer(v){
+      if(v&&!cheer&&attending())audienceResponse(eyes(stage,spot));
+      cheer=v;request();
+    },
+    explore(start,first=false){return enter(start,first)},
+    pause(v){frozen=v;if(v)journey?.stop();prev=simTime=0;request()},
+    input(...args){
+      if(!exploring||frozen)return;
+      simulate();
+      const idle=!journey.moving;
+      journey.move(...args);
+      if(idle&&journey.moving)journey.update(.052,reduced,clock);
+      request();
+    },
+    photo(report){
+      if(lost||capture)return Promise.resolve(null);
+      return new Promise(resolve=>{
+        capture=(blob,frame)=>{resolve(blob);if(blob&&frame)report?.(frame,blob)};
+        request();
+      });
+    },
+    action(key){
+      if(!exploring||frozen)return;
+      simulate();
+      if(key==='jump')journey.jump();
+      else if(key==='use')journey.use();
+      else if(key==='dance'){
+        journey.groove();
+        if(journey.dancing&&journey.musicDistance<9)audienceResponse(journey);
+      }
+      else if(key==='camera')journey.perspective();
+      else if(key==='halt')journey.stop();
+      request();
+    },
     rotate(dx,dy=0){
+      if(exploring){simulate();journey.rotate(dx,dy);request();return}
       target.angle+=dx;
+      if(desk()){
+        target.angle=clamp(target.angle,base.angle-.98,base.angle+.98);
+        target.tilt=clamp(target.tilt+dy,-.541,.912);
+        request();return;
+      }
+      if(attending()){
+        target.tilt=clamp(target.tilt+dy,-1.375,1.396);
+        request();return;
+      }
       if(stage>=0)target.angle=clamp(target.angle,base.angle-.685,base.angle+.685);
       target.tilt=stage<0?clamp(target.tilt+dy,.231,1.292):
         clamp(target.tilt+dy,Math.asin(clamp((stages[stage].y+(target.room?clearance(target.dist):.239)-target.y)/target.dist,-.92,.9)),.89);
       request();
     },
     zoom(factor){
+      if(exploring){journey.lens(factor);request();return}
+      if(attending()||desk()){
+        target.fov=clamp(target.fov/factor,42,base.fov+14);
+        request();return;
+      }
       if(target.room&&base.dist>12){
         magnification=clamp(magnification*factor,shot===2?.816:.749,1.599);
         const ratio=1/magnification;
@@ -381,7 +691,36 @@ export async function mount(canvas,options){
       }
       api.rotate(0);
     },
+    walk(right,forward,seconds){
+      if(!attending()||!right&&!forward&&!spot.speed)return;
+      walk(stage,spot,target.angle,right,forward,seconds);
+      request();
+    },
+    get facingCrowd(){
+      return attending()&&cos(target.angle-stages[stage].angle-Math.atan2(spot.x,spot.z))<0;
+    },
+    // Change the sightline without teleporting to the entrance or
+    // interrupting a cheer. Spatial audio follows the actual camera.
+    faceCrowd(on,instant=false){
+      if(!attending())return;
+      const azimuth=Math.atan2(spot.x,spot.z);
+      const yaw=stages[stage].angle+(on?PI+.151*azimuth:.87*azimuth);
+      target.angle=current.angle+shortest(yaw-current.angle);
+      target.tilt=on?.041:base.tilt;
+      target.fov=on?base.fov*.914:base.fov;
+      if(instant)current={...target};
+      request();
+    },
     pan(dx,dy){
+      if(exploring){
+        // Holding Shift for a sprint should never disable mouse look.
+        const gain=1.997/Math.min(w,h);
+        api.rotate(-dx*gain,dy*gain*.666);return;
+      }
+      if(attending()){
+        const pace=1.73/Math.min(w,h);
+        api.walk(dx*pace,-dy*pace);return;
+      }
       const c=cos(current.angle),s=sin(current.angle),k=2*Math.tan(current.fov*PI/360)*current.dist/h;
       if(stage<0){
         target.x=clamp(target.x-k*(dx*c+dy*s/Math.sin(current.tilt)),-18,18);
@@ -396,6 +735,7 @@ export async function mount(canvas,options){
       request();
     },
     ground(x,y){
+      if(exploring)return -1;
       ray.setFromCamera({x:2*x/w-1,y:1-2*y/h},camera);
       let best=Infinity,selection=-1;
       pickBoxes.forEach((box,i)=>{
@@ -415,13 +755,38 @@ export async function mount(canvas,options){
       request();
     },
     sync(on){followMusic=on;request()},
-    touch(v){drag=v},
-    focus(i=-1,preset=0,panel=false){
-      stage=i;shot=preset;side=panel;
-      fit();
+    steering(v){
+      steering=v;
+      if(!v&&(travelLod||spot.speed)){spot.speed=0;request()}
     },
-    reset(){fit()},
+    touch(v){drag=v;if(!v&&travelLod)request()},
+    focus(i=-1,preset=0,panel=false){
+      const wasAttending=attending()||exploring||desk();
+      resetCues();
+      if(exploring){journey.stop();exploring=false;frozen=false}
+      stage=i;shot=preset;side=panel;
+      guests.cheer(null);
+      cheer=false;hands=0;
+      spot=startingSpot(stage);
+      // Cut at eye level so the lens never travels through the audience.
+      fit(wasAttending||attending()||desk());
+    },
+    reset(){
+      if(exploring){
+        journey.yaw=journey.heading;journey.pitch=0;journey.zoom=1;request();return;
+      }
+      spot=startingSpot(stage);fit(attending()||desk());
+    },
     north(){target.angle=Math.round(target.angle/(2*PI))*2*PI;request()},
+    get minute(){return solar?.minute},
+    festivalTime(mode){
+      if(solar?.link===mode)return;
+      const next=readTime(mode);
+      if(!solar&&!next)return;
+      if(!next)resetSky(U);
+      solar=next;
+      request();
+    },
     dusk(v){dusk=Number(v);request()},
     motion(v){reduced=!v;request()},
     quality(v){setting=v;ceiling=2;applyQuality()},
@@ -430,6 +795,6 @@ export async function mount(canvas,options){
   const observer=new ResizeObserver(resize);
   resize();
   observer.observe(canvas);
-  document.addEventListener('visibilitychange',()=>{prev=0;request()});
+  document.addEventListener('visibilitychange',()=>{prev=simTime=0;request()});
   return api;
 }

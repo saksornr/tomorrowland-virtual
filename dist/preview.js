@@ -1,17 +1,24 @@
 // The background is a still from the same camera, loaded before Three.js.
 // It doubles as the gallery for browsers that cannot create a GL context.
-import {stages} from './data.js';
+import {stages,cameraList} from './data.js';
+import {media} from './media.js';
+import {nearestLight,readTime} from './daylight.js';
 export const routes=['mainstage',...stages.slice(1).map(s=>s.id)];
 export const urlStage=()=>routes.indexOf(location.hash.slice(1).toLowerCase().split('/')[0]);
-export const scenes=['front','crowd','wide','aerial'];
+export const scenes=cameraList(0).map(c=>c.id);
 export const lighting={sunset:'gold',midnight:'blue',daylight:'day'};
 export function preset(dusk){
   const stage=urlStage();
-  const [,time,angle]=location.hash.slice(1).toLowerCase().split('/');
-  const value=Object.hasOwn(lighting,time)?lighting[time]:null;
-  const light=stage>=0&&value&&(stage===0||value!=='blue')?value:dusk?'gold':'day';
-  const shot=stage<0?0:Math.max(0,scenes.indexOf(angle));
-  return {stage,shot,light};
+  const [place,time,angle,stop]=location.hash.slice(1).toLowerCase().split('/');
+  const value=Object.hasOwn(lighting,time)?lighting[time]:readTime(time)?.link;
+  const roaming=place==='roam';
+  const map=place==='island'&&(value==='day'||value==='gold');
+  const light=(stage>=0||roaming||map)&&value?value:dusk?'gold':'day';
+  const shot=stage<0?0:Math.max(0,cameraList(stage).findIndex(c=>c.id===angle));
+  const first=roaming&&angle==='eyes';
+  const arrival=roaming&&(first?stop:angle);
+  const facingCrowd=stage>=0&&angle==='pov'&&stop==='people';
+  return {stage,shot,light,roaming,first,facingCrowd,arrival:arrival||-1};
 }
 const layout={
   wide:[1.6,[[.5,.445],[.2678,.487],[.7593,.5896],[.2993,.7147],[.6645,.7396]]],
@@ -20,12 +27,16 @@ const layout={
 };
 const backdrop=document.getElementById('backdrop');
 let requested,kicked=false;
-export function preview(stage,shot,light,pins){
+export function preview(stage,shot,light,pins,facingCrowd=false){
   if(document.body.classList.contains('ready')&&!document.body.classList.contains('still'))return;
+  light=nearestLight(light);
   const w=innerWidth,h=innerHeight;
-  const name=stage<0?light==='day'?'island-day':'island':routes[stage]+'-'+light+'-'+shot;
-  const type=w/h<(stage<0?.688:.802)?'tall':stage<0&&w/h<1.223?'square':'wide';
-  const src='assets/gallery/'+type+'/'+name+'.webp';
+  const name=document.body.dataset.view==='roam'?
+    'roam'+(light==='gold'?'':'-'+light)+(document.body.dataset.camera==='eyes'?'-eyes':''):
+    stage<0?light==='day'?'island-day':'island':routes[stage]+'-'+light+'-'+(facingCrowd?'people':shot);
+  const map=document.body.dataset.view==='map';
+  const type=w/h<(map?.688:.802)?'tall':map&&w/h<1.223?'square':'wide';
+  const src=media('gallery/'+type+'/'+name+'.webp');
   if(src!==requested){
     requested=src;
     const img=new Image();
@@ -39,7 +50,7 @@ export function preview(stage,shot,light,pins){
     img.src=src;
     if(!kicked){kicked=true;backdrop.style.backgroundImage='url('+src+')'}
   }
-  if(stage<0&&pins){
+  if(map&&pins){
     const [ratio,coords]=layout[type];
     const imageWidth=Math.max(w,h*ratio),imageHeight=imageWidth/ratio;
     pins(coords.map(([x,y])=>[w*.5+(x-.5)*imageWidth,h*.5+(y-.5)*imageHeight,true]),0,1);
@@ -48,6 +59,7 @@ export function preview(stage,shot,light,pins){
 let dusk=true;
 try{dusk=localStorage.getItem('tmr.dusk')!=='false'}catch{}
 const initial=preset(dusk);
-document.body.dataset.view=initial.stage<0?'map':'stage';
-preview(initial.stage,initial.shot,initial.light);
+document.body.dataset.view=initial.roaming?'roam':initial.stage<0?'map':'stage';
+if(initial.roaming)document.body.dataset.camera=initial.first?'eyes':'follow';
+preview(initial.stage,initial.shot,initial.light,null,initial.facingCrowd);
 

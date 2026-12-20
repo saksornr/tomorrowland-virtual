@@ -1,3 +1,9 @@
+import {filmShader} from './film.js';
+import {solarUniforms,solarShader} from './sunlight.js';
+import {groundingUniforms,groundingShader} from './grounding.js';
+import {castUniforms,castShader} from './castlight.js';
+import {hammockVertex,materialShader} from './materials.js';
+import {hullLevel} from './swell.js';
 import {triangleShader} from './precision.js';
 import {rayShader,rayUniforms} from './tracing.js';
 import {T,TAU,clamp,random} from './model.js';
@@ -90,15 +96,25 @@ export function noiseTexture(){
 }
 export function worldUniforms(){
   return {
-    ...rayUniforms(),
-    hdr:{value:0},fan:{value:0},theater:{value:0},t:{value:0},night:{value:1},beat:{value:0},thump:{value:.28},energy:{value:.46},
+    ...rayUniforms(),...solarUniforms(),...groundingUniforms(),...castUniforms(),
+    // Direction of the low sun in the concert bowl. The sky, surface light
+    // and lens all use the same world direction as the camera turns.
+    sunsetSun:{value:new T.Vector3(-.45,.123,-.885).normalize()},
+    moonDirection:{value:new T.Vector3(-.738,.302,-.866).normalize()},nightfall:{value:0},
+    launch:{value:new T.Vector4(0,0,0,0)},roam:{value:0},reclining:{value:0},
+    pov:{value:0},hdr:{value:0},fan:{value:0},theater:{value:0},t:{value:0},night:{value:1},beat:{value:0},thump:{value:.28},energy:{value:.46},
+    burstLight:{value:[new T.Vector4(),new T.Vector4()]},burstColor:{value:[new T.Vector3(),new T.Vector3()]},
     phase:{value:0},track:{value:-1},playing:{value:0},motion:{value:1},
+    deskCue:{value:new T.Vector4(0,0,9,9)},
     pixels:{value:1},viewDepth:{value:1},mapView:{value:1},
     cue:{value:0},haze:{value:0},noiseMap:{value:noiseTexture()},fx:{value:1}
   };
 }
 export const head=`
-  uniform float hdr,fan,theater,cue,t,night,beat,thump,energy,phase,track,playing,motion,pixels,viewDepth,mapView,haze,fx;
+  uniform float roam,pov,hdr,fan,theater,cue,t,night,beat,thump,energy,phase,track,playing,motion,pixels,viewDepth,mapView,haze,fx;
+  uniform vec3 sunsetSun,moonDirection,sunKey;
+  uniform float nightfall,clockSky;
+  uniform vec4 deskCue;
   uniform sampler2D noiseMap;
   float sat(float x){return clamp(x,0.,1.);}
   float hash(vec2 p){
@@ -106,20 +122,32 @@ export const head=`
     return fract((p3.x+p3.y)*p3.z);
   }
   float noise(vec2 uv){return texture2D(noiseMap,(uv+.5)/256.).x;}
+`+filmShader+`
   vec3 finish(vec3 col){
     col=max(col,vec3(0.));
-    if(hdr>.5)return min(col,vec3(2.93));
-    vec3 off=max(col-.77,vec3(0.));
-    return min(col,vec3(.77))+.23*(1.-exp(-off*4.35));
+    if(hdr>.5)return min(col,vec3(4.));
+    return developFilm(col*col);
   }
-  vec3 atmosphere(vec3 color,float depth){
-    float d=max(depth-viewDepth*.55-1.,0.);
-    float f=(1.-exp(-d*d*.000146))*.55;
-    f+=haze*smoothstep(viewDepth*1.117,viewDepth*1.91,depth)*.592;
-    return mix(color,mix(vec3(.85,.84,.79),vec3(.143,.146,.303),night),sat(f));
+  // Integrate an exponentially stratified atmosphere between camera and
+  // receiver. The dense layer follows the low-lying festival haze.
+  vec3 atmosphere(vec3 color,float depth,float height){
+    float falloff=.157;
+    float base=1.36+1.44*theater;
+    float a=falloff*(height-cameraPosition.y);
+    float integral=abs(a)<.001?1.-a*.5:(1.-exp(-a))/a;
+    float density=exp(falloff*(base-cameraPosition.y))*integral;
+    float stageFog=(.049+.031*night)*theater;
+    float extinction=depth*(.0033+.0059*density)+stageFog*depth*density/max(1.,viewDepth);
+    float offstage=smoothstep(.989,2.591,depth/viewDepth);
+    extinction+=haze*offstage*(.39+.23*density);
+    float f=1.-exp(-extinction);
+    vec3 sunset=mix(vec3(.713,.409,.278),vec3(.053,.193,.376),cue);
+    vec3 sky=mix(vec3(.786,.833,.862),mix(vec3(.173,.174,.324),sunset,theater),night);
+    sky=mix(sky,vec3(.047,.091,.219),nightfall*(1.-theater));
+    return mix(color,sky,f*(.54+.44*offstage));
   }
 `;
-const worldVertex=head+`
+const worldVertex=head+hammockVertex+`
   attribute vec3 pigment,surface,spill;
   attribute vec2 access;
   attribute vec4 transfer;
@@ -135,7 +163,18 @@ const worldVertex=head+`
     maskUV=uv;
     #endif
     vBase=pigment;vProps=surface;vLocal=spill*2.161;vAccess=access;indirect=transfer;
+    if(surface.x==28.||surface.x==29.)vProps=vec3(28.,position.yz);
     vec4 world=modelMatrix*vec4(position,1.);
+    if(surface.x==26.)world.y-=hammockSag(world.xyz);
+    if(surface.x>=16.&&surface.x<=19.){
+      // Root the blade at its stem. A broad gust carries the canopy with
+      // a smaller flutter at the tips. Lite holds the cached pose still.
+      float tip=surface.z/255.;
+      if(surface.x==18.)tip=1.-tip;
+      float gust=sin(dot(world.xz,vec2(.73,.41))+t*1.63);
+      float flutter=sin(world.y*7.23+world.x*3.61-t*3.67);
+      world.xz+=vec2(1.,.29)*(.029*gust+.011*flutter)*tip*tip*motion*step(.5,fx);
+    }
       #ifdef THEATER
         if(surface.x==14.||surface.x==15.){
           float flag=smoothstep(2.84,3.17,world.y);
@@ -150,8 +189,10 @@ const worldVertex=head+`
     vec4 view=viewMatrix*world;vDepth=-view.z;
     gl_Position=projectionMatrix*view;
   }`;
-const worldFragment=head+rayShader+triangleShader+`
-  uniform sampler2D limestone,visions,botanical;
+const worldFragment=head+rayShader+triangleShader+solarShader+groundingShader+castShader+hullLevel+`
+  uniform float reclining;
+  uniform sampler2D limestone,visions,botanical,dayMap,duskMap,surfaces;
+`+materialShader+`
   #ifdef SCULPTED
     uniform sampler2D ceramic,statues;
   #endif
@@ -162,7 +203,17 @@ const worldFragment=head+rayShader+triangleShader+`
   #ifdef SCULPTED
     varying vec2 maskUV;
   #endif
-  const vec3 key=vec3(-.6106,.6191,-.4939);
+  // Each swatch is half a texture wide. Fold across its edges but preserve
+  // derivatives from the continuous coordinates so oblique paths stay sharp.
+  vec3 swatch(vec2 cell,vec2 uv,vec3 mean){
+    vec2 dx=dFdx(uv),dy=dFdy(uv);
+    float footprint=max(length(dx),length(dy));
+    vec2 folded=1.-abs(fract(uv*.5)*2.-1.);
+    vec2 p=.5*(cell+mix(vec2(.028),vec2(.972),folded));
+    float reduce=min(1.,.064/max(.00001,footprint))*.415;
+    vec3 sampleColor=textureGrad(surfaces,p,dx*reduce,dy*reduce).rgb;
+    return mix(sampleColor,mean,smoothstep(.031,.127,footprint));
+  }
   float slab(vec2 p){
     vec2 tile=fract(p),d=min(tile,1.-tile),w=max(fwidth(p),vec2(.002));
     float edge=min(d.x/w.x,d.y/w.y);
@@ -235,31 +286,33 @@ const worldFragment=head+rayShader+triangleShader+`
   void main(){
     vec3 P=vWorld,N=normalize(vNormal),V=normalize(cameraPosition-P);
     if(!gl_FrontFacing)N=-N;
-    #ifndef THEATER
-      // Shore meshes extend under the surface. The water shader fills
-      // in at the actual waterline, even near the outside of the headland.
-      if(P.y<0.)discard;
-    #endif
-    float facing=max(dot(N,V),0.);
     float type=floor(vProps.x+.5);
+    float waterGap=P.y;
+    #if !defined(THEATER) && !defined(SOLID)
+      // Cut the moving hull against the wave, so troughs expose the
+      // stripe and swells rise smoothly over it at the bow and stern.
+      if(type==27.&&P.y<.149)waterGap-=hullLevel(P.xz);
+      if(waterGap<0.)discard;
+    #endif
+    float facing=sat(dot(N,V));
     vec3 base=vBase;
     vec3 faceNormal=N;
     vec2 tex=P.xz+P.y*vec2(.35,1.31);
     vec2 surfaceUV=abs(N.y)>.68?P.xz:vec2(P.x*.83+P.z*.58,P.y);
     vec4 grain=texture2D(noiseMap,tex*.17);
     float fine=grain.x-.5,wide=noise(tex*1.42)-.5;
-    float rough=.83,fresnel=.0,specTint=.0;
+    float rough=.774,metal=0.,height=0.,wet=0.;
+    float scratches=grain.g-.5;
+    float weather=noise(tex*3.814+wide*.391);
+    float pore=grain.b-.5;
     float bulb=type<10.?vProps.y*.02:0.;
     if(type==12.){
       vec2 blocks=surfaceUV*vec2(1.393,1.211);
       blocks+=vec2(wide,fine)*.003;
       vec3 tiles=texture2D(limestone,blocks,-.43).rgb;
       #ifdef THEATER
-        vec3 T=abs(N.y)>.68?vec3(1.,0.,0.):normalize(cross(vec3(0.,1.,0.),N));
-        vec3 B=cross(N,T);
-        float gx=texture2D(limestone,blocks+vec2(.003,0.)).r-texture2D(limestone,blocks-vec2(.003,0.)).r;
-        float gy=texture2D(limestone,blocks+vec2(0.,.003)).r-texture2D(limestone,blocks-vec2(0.,.003)).r;
-        N=normalize(N-(T*gx+B*gy)*.977);
+        height=.016*tiles.r+.0012*pore;
+        rough=.95-.27*tiles.g+.094*scratches;
         base*=vec3(.93,.914,.864)*(.79+.422*smoothstep(.376,.86,tiles.r));
       #endif
       base*=pow(tiles,vec3(.94))*vec3(1.156,1.19,1.259);
@@ -269,12 +322,15 @@ const worldFragment=head+rayShader+triangleShader+`
       if(type==10.||type==11.){
         vec4 albedo=type==10.?texture2D(ceramic,maskUV):texture2D(statues,maskUV);
         base=mix(base,albedo.rgb*vec3(1.048,1.056,1.094),smoothstep(.14,.7,albedo.a));
-        rough=.675;fresnel=.039;
+        height=.0038*albedo.r+.00072*scratches;
+        rough=.463+.188*(1.-albedo.r)+.062*pore;
       }
     #endif
+    #ifdef SOLID
+    const bool foliage=false;
+    #else
     bool foliage=type>=16.&&type<=19.;
-    bool leaf=type==3.||foliage;
-    if((foliage||type==21.)&&haze>.42&&vDepth<viewDepth*.846){
+    if(pov<.5&&(foliage||type==21.)&&haze>.42&&vDepth<viewDepth*.846){
       // Fade overhanging scenery that would obscure the stage on close orbits.
       float fade=max(smoothstep(.787,.846,vDepth/viewDepth),smoothstep(.382,.504,viewMatrix[1][2]));
       if(hash(gl_FragCoord.xy)>fade)discard;
@@ -289,39 +345,129 @@ const worldFragment=head+rayShader+triangleShader+`
       if(albedo.a<.431)discard;
       if(type==17.)base*=albedo.rgb*vec3(1.0,1.11,1.087);
       else base*=albedo.rgb*vec3(.871,.891,1.324)+vec3(.018,.039,.067);
-      N=normalize(N+vec3(.019,.471,.03));
+      height=.013*albedo.g+.0019*scratches;
+      N=normalize(N+vec3(.019,.35,.03));
+      if(type!=17.)base=mix(base,vec3(dot(base,vec3(.249,.606,.145))),.163);
     }
+    #endif
+    bool leaf=type==3.||foliage;
     if(type==2.){
-      base*=1.+.115*fine+.11*wide;
-      rough=.33;fresnel=.28;specTint=.81;
+      // Darker oxidation collects in pits and recesses. Brushed tops keep
+      // their warm mirror colour while the oxide reflects a broad white lobe.
+      float patina=smoothstep(.598,.931,weather*.58+.42*grain.r+.261*(1.-vAccess.x));
+      float brush=noise(surfaceUV*vec2(13.,214.)+wide);
+      base*=.966+.116*fine+.086*wide-.211*patina;
+      rough=.246+.292*patina+.157*brush;
+      height=.00032*scratches+.00047*brush;
+      metal=.94-.519*patina;
     }else if(leaf){
-      base*=1.+.39*wide+.28*fine;
-      rough=.62;fresnel=.09;
+      base*=.948+.346*wide+.251*fine;
+      rough=.687+.119*scratches;
     }else if(type==4.||type==21.){
-      float w=noise(surfaceUV*vec2(6.,97.)+vec2(0.,wide*2.3));
-      base*=.828+.29*w+.14*fine;
-      rough=.7;
+      vec2 wood=type==21.?surfaceUV.yx:surfaceUV;
+      float w=noise(wood*vec2(6.,97.)+vec2(0.,wide*2.3));
+      base*=.787+.32*w+.13*fine;
+      rough=.656+.221*(1.-w);
+      height=.0036*w+.00076*pore;
+      if(vDepth<5.49){
+        vec3 grain=swatch(vec2(0.),wood*vec2(1.94,3.83)+vec2(wide*.031,w*.025),vec3(.614,.431,.281));
+        float fiber=grain.g-.431;
+        float weight=1.-smoothstep(2.13,5.49,vDepth);
+        height+=weight*(.0031*fiber+.00043*scratches);
+        base*=1.+weight*clamp((grain-vec3(.614,.431,.281))*1.41,-.538,.423);
+        rough-=.124*weight*grain.r;
+      }
     }else if(type==5.){
-      vec3 r=reflect(-V,N);
-      float curve=noise(P.xy*vec2(1.9,2.63)+.25*P.z);
-      float shine=.5+.5*cos(8.*r.y-1.73*r.z+sin(r.x*4.)*2.+.77*curve);
-      float band=abs(sin(3.*r.x+6.4*r.y+2.*r.z+curve*.77));
-      float prism=pow(max(0.,1.-band),7.);
-      float caustic=smoothstep(.582,.933,noise(r.xy*6.+curve+P.yy*.887+r.z*8.17));
-      base=base*(.373+.597*shine+.197*curve)+vec3(.071,.073,.12)*shine;
-      base+=vec3(.484,.659,.733)*prism*.617+vec3(.118,.159,.257)*caustic;
-      base*=.847+.142*wide+.073*fine;
-      base=mix(base,vBase*(.419+.114*curve),rt*.772);
-      rough=.2;fresnel=.34;specTint=.6;
+      // Translucent crystal. Let the actual reflection and the material's
+      // absorption supply the pattern as the camera travels past the facets.
+      base*=.481+.078*wide+.05*fine;
+      rough=.181+.052*weather;
+      height=.00019*scratches;
     }else if(type==6.){
-      vec2 tile=surfaceUV*vec2(4.,6.);
+      vec2 tile=surfaceUV*vec2(9.79,15.93);
       tile.x+=mod(floor(tile.y),2.)*.5;
       float edge=slab(tile);
-      base*=.88+.19*hash(floor(tile))+.21*fine+.21*wide-.29*edge;
-      rough=.49;fresnel=.11;
+      float block=hash(floor(tile));
+      float close=1.-smoothstep(1.78,5.73,vDepth);
+      float pits=0.;
+      if(close>0.){
+        vec3 chip=swatch(vec2(0.,1.),surfaceUV*vec2(3.61,3.87)+wide*.041,vec3(.784,.699,.61));
+        pits=clamp((chip.g-.699)*1.38,-.477,.24)*close;
+      }
+      wet=smoothstep(.316,.859,.47*weather+.53*(wide+.5)+.087*(block-.5)-pits*.21)*(1.-edge);
+      height=.00096*pore-.00196*edge+.00073*block+.0025*pits;
+      base*=.871+.148*block+.146*fine+.175*wide-.276*edge-.194*wet+pits;
+      rough=.693-.327*wet+.067*scratches-.132*pits;
+    }else if(type==25.){
+      // Glazed ceramic following the two circular friezes at the fountain.
+      // Align the pattern at the seam and roll it off below a pixel.
+      float upper=step(1.4,P.y);
+      float a=atan(P.x,P.z-4.291)*.15915494;
+      float v=(P.y-mix(1.134,1.525,upper))/.101;
+      vec2 tile=vec2(a*mix(432.,162.,upper),v*7.);
+      float joint=slab(tile),chip=hash(floor(tile));
+      float band=abs(sin(a*113.09734))*.61+abs(v-.49);
+      float leaf=1.-smoothstep(.045,.128,abs(band-.571));
+      float detail=1.-smoothstep(.43,1.52,fwidth(tile.x));
+      float gold=leaf*detail;
+      base=mix(base,vec3(.159,.58,.61),.5+.5*cos(12.*v+sin(a*113.09734)));
+      base=mix(base,vec3(.976,.694,.272),gold);
+      base*=.93+.184*fine+detail*(.331*(chip-.5)-.32*joint);
+      height=detail*(.00067*chip-.00072*joint);
+      rough=.349+.116*chip+.42*joint;
+      metal=.43*gold;
+    }else if(type==27.){
+      rough=.184+.12*smoothstep(.0,.114,waterGap)+.034*scratches;
+      height=.00014*pore;
+      wet=.31+.559*(1.-smoothstep(.013,.099,waterGap));
+    }else if(type==28.){
+      // The slightly scalloped sail panels and stitch lines follow the
+      // local mast even when the boat pitches and rolls.
+      vec2 cloth=vProps.yz;
+      float panel=(cloth.x-.057*abs(cloth.y+.193))*5.9;
+      float band=abs(fract(panel+.5)-.5);
+      float detail=1.-smoothstep(.053,.445,fwidth(panel));
+      float seam=1.-smoothstep(.006,.024+fwidth(panel)*.66,band);
+      base*=.981+detail*(.031*cos(panel*6.283)-seam*.218);
+      height=.00071*detail*sin(6.283*panel)+.00019*scratches;
+      rough=.837;
+    }else if(type==26.){
+      // Recover the coordinates of the woven sling between the palms.
+      float x=(P.x+17.51)/.75;
+      float z=(P.z+13.435)/max(.006,.305*cos(3.14159*x));
+      vec2 weave=vec2(x*687.,z*278.);
+      float thread=sin(weave.x*6.283)*sin(weave.y*6.283);
+      thread*=1.-smoothstep(.24,.69,max(fwidth(weave.x),fwidth(weave.y)));
+      float stripe=abs(fract(z*5.)-.5);
+      base=mix(base,vec3(.18,.412,.478),smoothstep(.365,.386,stripe));
+      base=mix(base,vec3(.74,.316,.142),1.-smoothstep(.012,.031,abs(stripe-.312)));
+      base*=.925+.146*thread+.23*pore+.192*wide;
+      vec2 body=P.xz+vec2(17.51,13.415);
+      body.x-=.344*body.y;
+      body/=vec2(.05,.115);
+      base*=1.-.58*reclining*exp(-dot(body,body));
+      height=.00014*thread+.00113*scratches;
+      rough=.87;
+    }else if(type==22.||type==23.||type==24.){
+      bool grass=type==22.,flooring=type==24.;
+      vec3 mean=grass?vec3(.357,.352,.136):vec3(.748,.657,.556);
+      vec2 uv=surfaceUV*(grass?4.12:5.69)+vec2(weather,wide)*.217;
+      vec3 matter=swatch(vec2(1.,grass?1.:0.),uv,mean);
+      float detail=clamp(matter.y-mean.y,-.279,.332);
+      height=(grass?.0088:.0041)*detail+.0013*scratches+.004*weather;
+      base*=.968+.361*wide+.243*fine+.19*(weather-.5)+detail*1.47;
+      if(grass)base*=mix(vec3(.753,.932,.958),vec3(1.117,1.026,.723),weather);
+      rough=.897+.091*pore-.129*detail;
+      if(flooring){
+        // Stamped grit on the raked dance floor catches light at grazing angles.
+        wet=.773*smoothstep(.267,.844,weather+detail*.46+.129*wide);
+        rough-=.528*wet;
+        base*=1.-.251*wet;
+      }
     }else if(type==7.){
       base*=.97+.32*wide+.26*fine+.16*(noise(tex*6.)-.5);
-      rough=.94;
+      height=.0039*scratches+.0021*fine+.0075*weather;
+      rough=.85+.103*wide;
       #ifndef THEATER
         if(P.y<.94){
           float ledges=noise(surfaceUV*vec2(7.17,3.2)+wide);
@@ -329,25 +475,34 @@ const worldFragment=head+rayShader+triangleShader+`
           float crevices=smoothstep(.238,.621,strata*.48+ledges*.52);
           base*=.629+.453*crevices;
           base*=1.-.311*(1.-smoothstep(.093,.291,P.y+fine*.11));
-          N=normalize(N+vec3(ledges-.5,strata-.5,wide)*.453);
+          height+=ledges*.036+strata*.011;
+          wet=1.-smoothstep(.11,.49,P.y+.089*wide);
+          rough=mix(rough,.284,wet);
         }
       #endif
     }else base*=1.+.09*fine+.079*wide;
+    N=emboss(P,N,height);
+    rough=filterRoughness(N,rough);
+    facing=sat(dot(N,V));
     float ao=mix(.24,1.,pow(vAccess.x,1.14));
     if(foliage)ao=mix(ao,1.,.415);
-    float sunVisibility=vAccess.y;
+    vec3 key=sunKey;
+    float sunVisibility=directVisibility(P,faceNormal,vAccess.y);
+    sunVisibility*=mix(1.,smoothstep(-.02,.069,key.y),clockSky);
     float sky=.5+.5*N.y;
     float lambert=dot(N,key);
     float rim=pow(1.-facing,3.2);
     vec3 skyLight=mix(vec3(.345,.259,.214),vec3(.644,.747,.86),sky);
     vec3 dayFill=skyLight*ao;
-    vec3 daySun=vec3(.74,.544,.334)*(max(lambert,0.)*(.42+.58*ao))*sunVisibility;
+    vec3 daySun=vec3(.928,.717,.463)*(max(lambert,0.)*(.42+.58*ao))*sunVisibility;
     if(leaf)daySun+=vec3(.28,.24,.12)*max(0.,-lambert)*sunVisibility;
-    vec3 duskSky=mix(vec3(.092,.062,.144),vec3(.27,.343,.547),sky);
+    vec3 duskSky=mix(vec3(.059,.046,.091),vec3(.236,.312,.482),sky);
     vec3 back=vec3(.379,.232,.286)*(.21+.79*sunVisibility)*max(0.,lambert);
     vec3 ambient=mix(dayFill+daySun,duskSky*ao+back,night);
+    float moonlight=nightfall*(1.-theater);
+    ambient=mix(ambient,vec3(.058,.083,.177)*ao*(.69+.91*sky),moonlight);
     float pulse=1.+(.063+.12*playing)*(thump-.4)+.087*(energy-.45);
-    float fres=1.+fresnel*.5*rim;
+    float fres=1.+(.037+.119*metal)*rim;
     vec3 bounce=vLocal*pulse*mix(.093,.76,night)*mix(.61,1.,ao)*fres;
     #ifdef THEATER
       float dappling=.516+.67*noise(P.xy*4.13)+.242*noise(P.xy*21.);
@@ -403,6 +558,7 @@ const worldFragment=head+rayShader+triangleShader+`
     // architecture from the unit-response component of the LED screens.
     // Stored amplitudes are square-root encoded. Combine independent terms
     // in energy, then go back to the perceptual space of the artist palette.
+    vec3 f0=mix(vec3(type==5.?.052:.038),clamp(base*base,vec3(.029),vec3(.957)),metal);
     vec3 flood=vec3(0.);
     vec3 keySpec=vec3(0.);
     if(gi>.5 && type!=13. && type!=8.){
@@ -445,9 +601,7 @@ const worldFragment=head+rayShader+triangleShader+`
           if(type==10.)ink=mix(vec3(1.089,.923,.767),vec3(1.,.537,.229),cue);
           vec3 keyColor=mix(vec3(1.,.948,.865)*.203,ink*(.396+.146*thump),night);
           flood=keyColor*exposure;
-          vec3 halfDir=normalize(L+V);
-          float h=max(dot(N,halfDir),0.);
-          keySpec=keyColor*pow(h,mix(114.,9.,rough))*exposure*(1.09-rough);
+          keySpec=ggx(N,V,L,f0,rough)*keyColor*keyColor*exposure*1.454;
         }
         ambient*=mix(1.,.827+.159*ao,cone);
         bounce*=1.-.204*cone;
@@ -477,30 +631,56 @@ const worldFragment=head+rayShader+triangleShader+`
         }
       }
     #endif
-    vec3 col=base*(ambient+bounce+flood)+keySpec;
-    if(foliage)col+=base*(.184+.147*sky);
-    if(leaf&&type!=17.)col*=mix(vec3(1.),vec3(.633,.788,1.103),night)*(1.-.737*cue*theater);
-    col+=bounce*(.078+fresnel*.17+rim*.041);
-    vec3 H=normalize(V+key);
-    float spec=pow(max(dot(N,H),0.),mix(85.,6.,rough));
-    col+=mix(vec3(.9,.86,.68),base,specTint)*spec*(1.-rough)*(.54+.53*sunVisibility)*(1.-night*.58);
-    col+=rim*(.078+fresnel)*mix(vec3(1.,.88,.7),vec3(.44,.56,1.)+bounce*.44,night)*ao;
+    // Direct, ambient and stage contributions are independent. Retain a
+    // broad fill for the baked, artist-calibrated rig and use microfacet
+    // response for the sun, moving front-of-house wash and sky.
+    float sunset=night*max(theater,.482*clockSky)*(1.-cue);
+    float lowSun=sat(dot(N,sunsetSun));
+    float lowVisibility=sunVisibility;
+    #ifdef THEATER
+      if(sunset>.01&&lowSun>.01&&rt>.5&&type!=13.&&P.y>2.46){
+        vec3 biased=P+faceNormal*(1.63/rtOrigin.w);
+        lowVisibility=sceneRay(biased,sunsetSun,9.,true).z;
+      }
+    #endif
+    vec3 amber=vec3(1.,.489,.189)*sunset*lowVisibility;
+    ambient+=amber*lowSun*.83;
+    vec3 skySpec=ggx(N,V,key,f0,rough)*sunVisibility*vec3(2.11,1.51,.939)*(1.-night);
+    if(moonlight>.001){
+      vec3 cool=vec3(.209,.348,.613)*moonlight*ao;
+      ambient+=sat(dot(N,moonDirection))*cool*.7;
+      skySpec+=ggx(N,V,moonDirection,f0,rough)*cool*.327;
+    }
+    if(sunset>.01)skySpec+=ggx(N,V,sunsetSun,f0,rough)*amber*2.04;
+    if(foliage)ambient+=vec3(.109+.118*sky);
+    if(leaf){
+      float backlit=sat(dot(V,-key));
+      vec3 scatter=vec3(.512,.68,.194)*pow(backlit,3.)*(1.-night);
+      ambient+=scatter*(.19+.81*ao)*(.33+.67*max(-lambert,0.));
+      ambient+=vec3(.62,.387,.096)*sunset*sat(-dot(N,sunsetSun));
+    }
+    vec3 direct=bounce+flood;
+    vec3 irradiance=ambient*ambient+direct*direct+1.26*ambient*direct;
+    vec3 energyRGB=base*base*irradiance*(1.-.78*metal);
+    vec3 r=reflect(-V,N);
+    vec3 F=fresnelSchlick(f0,facing);
+    vec3 col=sqrt(max(vec3(0.),energyRGB+keySpec+skySpec));
+    if(leaf&&type!=17.)col*=mix(vec3(1.),vec3(.679,.768,.946),night)*(1.-.737*cue*theater);
+    col+=bounce*(.061+metal*.087+rim*.037);
     if(type==2.||type==5.){
-      vec3 r=reflect(-V,N);
-      float gleam=max(0.,1.-abs(r.y-.25)*2.1);
-      if(rt>.5){
-        // Rough brass takes the tint of its conductor. Faceted glass keeps
-        // white reflections, with tinted transmission from the back face.
-        vec3 reflected=reflectScene(P,faceNormal,r);
-        vec3 f0=type==5.?vec3(.117):clamp(base*base*.819+.075,vec3(.05),vec3(.91));
-        vec3 F=f0+(1.-f0)*pow(1.-facing,5.);
-        vec3 layer=reflected*sqrt(F)*mix(.782,1.1,ao);
+        vec3 reflected=reflectedLight(P,faceNormal,r,rough,18.);
+        vec3 layer=reflected*sqrt(F)*mix(.691,1.13,ao);
         if(type==5.){
           vec3 d=refract(-V,N,.677);
-          vec3 entry=P-faceNormal*(1.73/rtOrigin.w);
-          vec3 backRay=sceneRay(entry,d,10.,false);
-          vec3 transmitted=glossyLight(backRay,entry,d,raySky(d))*mix(vec3(.134),vBase,.623);
-          col=col*.604+transmitted*.55+layer*.947;
+          vec3 transmitted=environment(d,.42);
+          if(rt>.5){
+            vec3 entry=P-faceNormal*(1.73/rtOrigin.w);
+            vec3 backRay=sceneRay(entry,d,10.,false);
+            transmitted=glossyLight(backRay,entry,d,transmitted);
+          }
+          vec3 absorption=exp(-(1.-vBase)*1.76/max(.38,facing));
+          transmitted*=absorption*sqrt(1.-F);
+          col=col*.84+sqrt(transmitted*transmitted*.53+layer*layer*1.34);
           #ifndef THEATER
             // Tidal's clear ellipsoid sits on a lacquered disk. Intersect
             // the refracted ray with the actual backing plane instead of
@@ -508,7 +688,7 @@ const worldFragment=head+rayShader+triangleShader+`
             vec3 axis=vec3(sin(-.34),0.,cos(-.34));
             vec3 lensOrigin=vec3(13.35,2.532,-.05)+axis*.40;
             vec3 rel=P-lensOrigin;
-            if(dot(rel,rel)<.647){
+            if(rt>.5&&dot(rel,rel)<.647){
               float path=clamp((dot(rel,axis)+.16)/max(.18,-dot(d,axis)),.0,1.4);
               vec3 inside=rel+d*path;
               vec2 uv=vec2(dot(inside,vec3(axis.z,0.,-axis.x)),inside.y);
@@ -533,12 +713,21 @@ const worldFragment=head+rayShader+triangleShader+`
             }
           #endif
         }else{
-          col=mix(col,col*.471,clamp(length(base)*.601,0.,1.))+layer*.836;
+          col=sqrt(col*col+layer*layer*(1.27-.591*rough));
+          col+=base*bounce*.187;
         }
-      }else{
-        col+=base*(.117+.41*gleam)*(.36+.8*night)*ao;
-        col+=vec3(.92,.78,.59)*pow(gleam,10.)*.22;
-      }
+    }else if(wet>.08){
+      vec3 reflected=reflectedLight(P,faceNormal,r,rough,8.);
+      float coverage=wet*wet*(1.-rough)*ao;
+      col=mix(col,col*.78+reflected*sqrt(F)*1.33,coverage);
+    }else{
+      vec3 skyEdge=mix(vec3(.914,.917,1.),vec3(.263,.359,.648)+bounce*.26,night);
+      col+=skyEdge*ao*rim*(.043+.143*(1.-rough));
+    }
+    if(type==24.){
+      float glimmer=pow(sat(dot(N,normalize(V+normalize(vec3(-P.x,3.,-7.6-P.z))))),36.);
+      vec3 spill=mix(vec3(.946,.64,.358),vec3(.147,.571,1.),cue);
+      col+=spill*ao*(.047+.075*wet+wet*glimmer*(.52+.23*thump))*(.46+night*.54);
     }
     if(type==20.){
       float core=sat((base.y-.227)*1.89);
@@ -573,8 +762,17 @@ const worldFragment=head+rayShader+triangleShader+`
     if(type==9.){
       vec2 v=P.xz-vec2(sign(P.x)*5.033,-1.287);
       float d=length(v),q=length(vec2(abs(P.x)-5.033,P.z+.67)*vec2(1.,.92));
+      if(vProps.z>.5){
+        // Concentric ripples and foam around the eighteen points at
+        // which the streams meet the lower pool.
+        v=P.xz-vec2(0.,4.291);
+        float az=atan(v.x,v.y)*2.864789;
+        float sector=(fract(az+.5)-.5)*.349066;
+        d=length(vec2(.937*cos(sector)-length(v),.937*sin(sector)));
+        q=length(v);
+      }
       float shimmer=noise(tex*vec2(5.,22.)+t*vec2(.36,-.69));
-      float rings=cos(d*32.+shimmer*.86-t*6.31);
+      float rings=cos(d*mix(32.,115.,vProps.z)+shimmer*.86-t*6.31);
       vec3 water=mix(vec3(.061,.384,.516),vec3(.016,.174,.241),night);
       float glisten=.163+.329*shimmer+.12*rings/(1.+d*d);
       glisten+=max(0.,shimmer-.618)*1.04+wide*.217;
@@ -585,6 +783,10 @@ const worldFragment=head+rayShader+triangleShader+`
         vec3 ripple=normalize(N+vec3(shimmer-.5,.0,rings*.46)*.223);
         vec3 reflected=reflectScene(P,faceNormal,reflect(-V,ripple));
         col=mix(col,reflected,.192+.583*pow(1.-facing,4.));
+      }
+      if(vProps.z>.5){
+        float white=(1.-smoothstep(.023,.136,d))*(.233+.653*shimmer+.115*rings);
+        col+=vec3(.687,.89,1.)*white;
       }
     }
     #ifdef THEATER
@@ -641,12 +843,74 @@ const worldFragment=head+rayShader+triangleShader+`
       float air=pow(max(0.,dot(V,normalize(vec3(.443,-.369,.817)))),61.);
       col=mix(col,vec3(1.013,.899,.764),air*(1.-night)*theater*.426*smoothstep(2.8,7.3,vDepth));
     #endif
-    col=atmosphere(finish(col),vDepth);
+    if(type==27.&&waterGap<.055){
+      float froth=noise(P.xz*28.+t*.673);
+      float film=1.-smoothstep(.001,.004+.0084*froth,waterGap);
+      col*=.734+.266*smoothstep(.0,.036,waterGap);
+      col=mix(col,mix(vec3(.67,.871,.923),vec3(.118,.229,.365),night),film*(.23+.64*froth));
+    }
+    if(type==28.){
+      float glow=.24+.383*sat(dot(-N,key))*(1.-night);
+      col=sqrt(col*col+base*base*glow*glow);
+    }
+    if(bulb<.1&&type!=13.){
+      col*=bodyShade(P,sunVisibility);
+      if(castStep.z>.9)col*=1.-nearbyShadow(P,N)*mix(.273*sunVisibility,.176,night);
+    }
+    col=finish(atmosphere(col,vDepth,P.y));
     gl_FragColor=vec4(col,1.);
   }`;
 export const sceneMaterial=(uniforms,defines={})=>new T.ShaderMaterial({
   defines,uniforms,vertexShader:worldVertex,fragmentShader:worldFragment,side:T.DoubleSide
 });
+
+// In Lite on software renderers, draw distant scenery from its irradiance
+// and visibility buffers while the camera travels. Keep the same world
+// positions, shadows and film response as the full material. The ground,
+// screens, foreground sculptures and water retain their own live shaders.
+export function distantMaterial(uniforms){
+  return new T.ShaderMaterial({uniforms,side:T.DoubleSide,vertexShader:worldVertex,
+    fragmentShader:head+`
+      uniform sampler2D botanical,limestone;
+      uniform float gi;
+      varying vec3 vWorld,vNormal,vBase,vProps,vLocal;
+      varying vec2 vAccess;
+      varying vec4 indirect;
+      varying float vDepth;
+      void main(){
+        if(vWorld.y<0.)discard;
+        vec3 base=vBase;
+        vec3 N=normalize(vNormal)*(gl_FrontFacing?1.:-1.);
+        float kind=floor(vProps.x+.5);
+        float sky=.5+.5*N.y;
+        float sun=max(0.,dot(N,sunKey))*vAccess.y;
+        float ao=.213+.787*vAccess.x;
+        vec3 noon=vec3(.363,.298,.233)+sky*vec3(.303,.451,.623)+vec3(.91,.696,.451)*sun;
+        vec3 dusk=vec3(.067,.054,.114)+sky*vec3(.19,.26,.394)+vec3(.371,.219,.273)*sun;
+        dusk=mix(dusk,vec3(.068,.091,.193)*(.69+.91*sky)+vec3(.153,.242,.419)*sat(dot(N,moonDirection)),nightfall);
+        vec3 led=mix(vec3(1.217,.522,.17),vec3(.294,.796,1.28),cue);
+        vec3 spill=vLocal*mix(.096,.694,night)*(.91+.19*thump);
+        spill+=gi*(indirect.rgb*.259+led*indirect.a*mix(.393,.991,night));
+        vec3 light=mix(noon,dusk,night)*ao+spill;
+        if(kind>=16.&&kind<=19.){
+          vec2 s=vProps.yz/255.;
+          vec2 uv=kind==16.?vec2(.003,.57)+s*vec2(.489,.428):
+            kind==17.?vec2(.505,.571)+s*vec2(.492,.427):
+            kind==18.?vec2(.007,.007)+s*vec2(.486,.558):vec2(.504,.004)+s*vec2(.491,.557);
+          vec4 leaf=texture2D(botanical,uv);
+          if(leaf.a<.431)discard;
+          base*=leaf.rgb*vec3(.918,.987,1.279);
+          light+=.107+.164*sky;
+        }else if(kind==2.||kind==5.){
+          float edge=1.-sat(dot(N,normalize(cameraPosition-vWorld)));
+          light+=vec3(.21,.25,.367)*(.62+edge*edge)*(.74+.55*sky);
+        }else if(kind==12.)base*=texture2D(limestone,vWorld.xy*1.4).rgb*1.172;
+        if(kind<8.)light+=vProps.y*mix(.0032,.0153,night);
+        vec3 col=base*light+spill*.087;
+        gl_FragColor=vec4(finish(atmosphere(col,vDepth,vWorld.y)),1.);
+      }`
+  });
+}
 
 function additive(uniforms,vertexShader,fragmentShader){
   return new T.ShaderMaterial({uniforms,vertexShader:head+vertexShader,fragmentShader:head+fragmentShader,
@@ -685,54 +949,3 @@ export function glints(list,uniforms){
   const mesh=new T.Points(geo,mat);mesh.frustumCulled=false;mesh.renderOrder=8;
   return mesh;
 }
-
-// Light volumes taper outward from actual fixtures. The cross-section is
-// integrated along the viewing ray, with a soft, irregular density falloff.
-export function beams(list,uniforms){
-  const geo=new T.BufferGeometry(),data=[],idx=[];
-  let k=0;
-  for(const {from,to,c,width,intensity,wave,id} of list){
-    for(const u of [-1,1])for(const v of [0,1]){
-      data.push(...from,...to,...c,width,intensity,wave,id,u,v);
-    }
-    idx.push(k,k+1,k+2,k+2,k+1,k+3);k+=4;
-  }
-  const arr=new T.InterleavedBuffer(new Float32Array(data),15);
-  for(const [i,name] of ['position','end','rgb','params','shape'].entries())
-    geo.setAttribute(name,new T.InterleavedBufferAttribute(arr,3,i*3));
-  geo.setIndex(idx);
-  const mat=additive(uniforms,`
-    attribute vec3 end,rgb,params,shape;
-    varying vec3 tint;
-    varying vec3 coords;
-    varying vec3 wp;
-    void main(){
-      float v=shape.z,s=shape.y,id=shape.x;
-      float featured=1.-step(.4,abs(track+1.-id));
-      float sweep=sin(phase*.31+position.y*.52+id*1.85)*motion;
-      float drift=cos(t*.71+position.x*.57)*motion;
-      vec3 delta=end-position+params.z*vec3(sweep*.76+drift*.35,0.,drift*.68+sweep*.43);
-      vec3 right=normalize(cross(cameraPosition-position,delta));
-      float radius=.025+params.x*v;
-      wp=position+delta*v+right*s*radius;
-      coords=vec3(s*radius,radius,v);
-      float f=mix(.94,1.36,featured)*(.78+.28*energy+.32*thump);
-      tint=mix(rgb,vec3(.42,.86,1.),cue*(1.-step(.3,abs(id-1.))))*params.y*f*mix(.132,1.,night)*(.8+.2*fx)*(1.-.932*theater*(1.-cue));
-      vec4 view=viewMatrix*vec4(wp,1.);
-      tint*=1.-sat(haze)*.926*smoothstep(viewDepth*1.069,viewDepth*1.76,-view.z);
-      gl_Position=projectionMatrix*view;
-    }`,`
-    varying vec3 tint,coords,wp;
-    void main(){
-      float z=coords.z,x=coords.x/coords.y;
-      float edge=1.-smoothstep(.38,1.,abs(x));
-      float haze=.68+.52*noise(wp.xy*.89+wp.z*.51+vec2(t*.57,-t*.163));
-      float fade=pow(max(0.,1.-z),1.29);
-      float a=fade*(.39*edge+.61*exp(-5.*x*x))*haze;
-      gl_FragColor=vec4(tint*a,1.);
-    }`);
-  const mesh=new T.Mesh(geo,mat);
-  mesh.renderOrder=4;mesh.frustumCulled=false;
-  return mesh;
-}
-

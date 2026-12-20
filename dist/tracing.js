@@ -76,7 +76,7 @@ export const rayShader=`
     vec3 sun=mix(vec3(.82,.851,.926),vec3(.294,.527,.784),up);
     vec3 west=mix(vec3(1.05,.515,.232),vec3(.123,.124,.337),up);
     west=mix(west,vec3(.067,.096,.234),cue);
-    float disc=pow(max(0.,dot(d,normalize(vec3(-.61,.62,-.494)))),62.);
+    float disc=pow(clamp(dot(d,sunKey),0.,1.),62.)*(1.-nightfall);
     return mix(sun,west,night)*(.29+.71*smoothstep(-.15,.09,d.y))+
       vec3(1.64,1.279,.831)*disc*(1.-night*.78);
   }

@@ -1,4 +1,5 @@
 import {T} from './model.js';
+import {filmShader} from './film.js';
 
 // Keep the energy of lights and sparks beyond display white until the last
 // pass. Downsample isotropically, using a soft threshold only in the first
@@ -7,29 +8,34 @@ const vert=`
 varying vec2 p;
 void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 const scattering=`
-uniform sampler2D image;
+uniform highp sampler2D image,surfaceDepth,beams;
 uniform vec2 stepUV;
 uniform float extract;
 varying vec2 p;
-vec3 tap(vec2 q){
-  vec3 c=texture2D(image,p+stepUV*q).rgb;
-  if(extract>.5){
-    float light=dot(c,vec3(.289,.577,.134));
-    float hi=max(c.r,max(c.g,c.b));
-    c=min(c,vec3(3.25));
-    c*=smoothstep(.642,1.27,.66*hi+.34*light)*(.52+.48*min(1.8,light));
-  }
-  return c;
+vec4 tap(vec2 q){
+  vec2 uv=p+stepUV*q;
+  vec4 sampleColor=texture2D(image,uv);
+  if(extract<.5)return sampleColor;
+  vec3 c=clamp(sampleColor.rgb+texture2D(beams,uv).rgb,0.,3.61);
+  float light=dot(c,vec3(.289,.577,.134));
+  float hi=max(c.r,max(c.g,c.b));
+  float gate=smoothstep(.614,1.32,.62*hi+.38*light);
+  // Store the open sky mask in the unused alpha channel. It is blurred
+  // with the bright pass, acting as a soft visibility function for shafts.
+  float sky=step(.999999,texture2D(surfaceDepth,uv).r);
+  return vec4(c*c*gate,sky);
 }
 void main(){
-  vec3 color=.25*tap(vec2(0.));
+  vec4 color=.25*tap(vec2(0.));
   color+=(tap(vec2(-1.,-1.))+tap(vec2(1.,1.))+tap(vec2(-1.,1.))+tap(vec2(1.,-1.)))*.125;
   color+=(tap(vec2(-1.69,0.))+tap(vec2(1.69,0.))+tap(vec2(0.,1.69))+tap(vec2(0.,-1.69)))*.0625;
-  gl_FragColor=vec4(color,1.);
+  gl_FragColor=color;
 }`;
 const expose=`
-uniform highp sampler2D image,surfaceDepth,nearHalo,midHalo,farHalo;
-uniform float night,cue,theater,pixels;
+uniform highp sampler2D image,surfaceDepth,nearHalo,midHalo,farHalo,beams;
+uniform float night,cue,theater,pixels,viewDepth,mapView,pov;
+uniform vec3 sunUV;
+`+filmShader+`
 uniform vec2 clip;
 uniform vec2 texel;
 varying vec2 p;
@@ -58,14 +64,49 @@ float contact(float z){
   }
   return exp(-occ*.066);
 }
-vec3 shoulder(vec3 c){
-  float m=max(c.r,max(c.g,c.b));
-  // Ease into white with a common gain so saturated lamps keep their hue.
-  float above=max(0.,m-.715);
-  float compressed=.715+.285*(1.-exp(-above*3.49));
-  vec3 scaled=c*min(1.,compressed/max(.001,m));
-  vec3 clipRGB=min(vec3(.715),c)+.285*(1.-exp(-max(vec3(0.),c-.715)*3.49));
-  return mix(scaled,clipRGB,.58);
+// The focus follows the camera target. Keep the concert architecture and
+// map sharp. Gather foreground highlights over a small disk in linear light
+// and suppress nearer surfaces when resolving an out-of-focus background.
+vec3 focus(vec3 c,float z){
+  vec3 sum=c*c;
+  if(mapView>.99||z>clip.y*.97)return sum;
+  float defocus=max(abs(viewDepth/z-1.)-.173,0.);
+  float scale=clamp(.00131/texel.y,.662,2.08);
+  float radius=min(defocus*1.193,mix(3.04,1.32,pov))*scale*(1.-mapView);
+  // Let the eye accommodate people at arm's length without blurring the
+  // stage. This also keeps the wearer's hands sharp against bright lamps.
+  radius*=mix(1.,.19+.81*smoothstep(1.09,2.3,z),pov);
+  if(radius<.38)return sum;
+  vec2 d=vec2(.971,.239);
+  float total=1.;
+  for(int i=0;i<12;i++){
+    vec2 q=p+d*texel*radius*sqrt((float(i)+.57)/12.);
+    float neighbor=depth(q);
+    float w=1.-smoothstep(.026,.21,(z-neighbor)/z);
+    vec3 sampleColor=clamp(texture2D(image,q).rgb,0.,3.4);
+    sum+=sampleColor*sampleColor*w;
+    total+=w;
+    d=mat2(-.737369,.67549,-.67549,-.737369)*d;
+  }
+  return mix(c*c,sum/total,smoothstep(.38,1.13,radius));
+}
+vec3 shafts(float jitter){
+  float strength=theater*sunUV.z*(1.-cue);
+  if(strength<.001)return vec3(0.);
+  vec2 delta=sunUV.xy-p;
+  float angle=length(delta/texel)/pixels;
+  float source=texture2D(nearHalo,sunUV.xy).a;
+  float optical=0.;
+  // March towards the projected sun, retaining gaps between branches,
+  // sculpture, and trusswork. Jitter is fixed in screen space when paused.
+  for(int i=0;i<18;i++){
+    float f=(float(i)+jitter)/18.;
+    optical+=texture2D(nearHalo,p+delta*f*.923).a*(1.-.68*f);
+  }
+  vec3 tint=mix(vec3(1.,.834,.563),vec3(1.,.426,.108),night);
+  float veil=.146*exp(-angle*10.1)+.009*exp(-angle*2.41);
+  float halo=source*(.57*exp(-angle*38.)+.387*exp(-angle*17.));
+  return tint*strength*(halo+veil*optical/11.88);
 }
 vec3 glow(sampler2D field,vec2 offset){
   return .25*(texture2D(field,p+offset).rgb+texture2D(field,p-offset).rgb+
@@ -75,29 +116,30 @@ void main(){
   vec3 imageColor=max(vec3(0.),texture2D(image,p).rgb);
   float z=depth(p);
   float ambient=contact(z);
-  vec3 radiance=imageColor*mix(ambient,1.,smoothstep(.721,1.299,max(imageColor.r,max(imageColor.g,imageColor.b))));
-  vec3 scatter=glow(nearHalo,texel*2.39)*.136+glow(midHalo,texel*8.13)*.153+glow(farHalo,texel*19.4)*.169;
-  vec3 c=radiance+scatter*mix(.379,.91+.193*cue,night);
-  // Preserve midtone detail on surfaces under different color temperatures.
-  float luma=dot(c,vec3(.246,.668,.086));
-  c=mix(vec3(luma),c,.956+.059*night);
-  c*=mix(vec3(.973,.991,1.027),vec3(.993,.984,.963),night);
-  c*=1.-.031*theater*night;
-  c=shoulder(c);
-  c=c*(1.041-.031*night)-.014;
-  c+=vec3(.014,.01,.022)*(1.-smoothstep(.01,.207,luma));
+  float shade=mix(ambient,1.,smoothstep(.721,1.299,max(imageColor.r,max(imageColor.g,imageColor.b))));
+  vec3 radiance=focus(imageColor,z)*shade*shade;
+  vec3 fog=texture2D(beams,p).rgb;
+  radiance+=fog*(fog+imageColor*1.36);
+  vec3 scatter=glow(nearHalo,texel*1.85)*.493+glow(midHalo,texel*6.31)*.314+glow(farHalo,texel*14.7)*.193;
   float dither=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-  gl_FragColor=vec4(c+(dither-.5)/255.,1.);
+  radiance+=scatter*mix(.103,.213+.051*cue,night)+shafts(dither);
+  // Cosine falloff through the lens is gentle enough to keep the venues
+  // at the edges of a portrait view legible.
+  vec2 field=p-.5;
+  radiance*=1.-dot(field,field)*mix(.406,.229,mapView);
+  gl_FragColor=vec4(developFilm(radiance)+(dither-.5)/255.,1.);
 }`;
-export function lens(renderer,camera,U){
+export function lens(renderer,scene,camera,U,rig){
   const gl=renderer.getContext();
   const hdr=!!renderer.extensions.has('EXT_color_buffer_float');
   const formats=hdr?gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES):[];
   const samples=Array.from(formats||[]).filter(n=>n>=2&&n<=4).sort((a,b)=>b-a)[0];
   const canvas=renderer.domElement;
-  const common={image:{value:null},stepUV:{value:new T.Vector2()},extract:{value:0}};
-  const uniforms={night:U.night,theater:U.theater,cue:U.cue,pixels:U.pixels,
-    image:{value:null},surfaceDepth:{value:null},clip:{value:new T.Vector2()},
+  const depth={value:null},beams={value:null},sun=new T.Vector3();
+  const common={beams,surfaceDepth:depth,image:{value:null},stepUV:{value:new T.Vector2()},extract:{value:0}};
+  const uniforms={beams,pov:U.pov,night:U.night,theater:U.theater,cue:U.cue,pixels:U.pixels,
+    sunUV:{value:new T.Vector3()},viewDepth:U.viewDepth,mapView:U.mapView,
+    image:{value:null},surfaceDepth:depth,clip:{value:new T.Vector2()},
     nearHalo:{value:null},midHalo:{value:null},farHalo:{value:null},texel:{value:new T.Vector2()}};
   const material=(uniforms,fragmentShader)=>new T.ShaderMaterial({
     uniforms,fragmentShader,vertexShader:vert,depthTest:false,depthWrite:false,blending:T.NoBlending
@@ -106,9 +148,10 @@ export function lens(renderer,camera,U){
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),resolve);
   const cam=new T.OrthographicCamera(-1,1,1,-1,.01,2);
   quad.frustumCulled=false;
-  let buffer,chain=[];
+  let buffer,light,chain=[];
   function release(){
     buffer?.dispose();buffer=null;
+    light?.dispose();light=null;
     for(const level of chain)level.dispose();
     chain=[];
   }
@@ -117,6 +160,7 @@ export function lens(renderer,camera,U){
     if(!enabled||!samples){
       release();
       U.hdr.value=0;
+      rig.prepare();
       draw();return;
     }
     if(buffer?.width!==w||buffer.height!==h){
@@ -129,6 +173,8 @@ export function lens(renderer,camera,U){
         chain.push(new T.WebGLRenderTarget(Math.max(1,w/scale|0),Math.max(1,h/scale|0),
           {type:T.HalfFloatType,depthBuffer:false}));
       }
+      light=new T.WebGLRenderTarget(Math.ceil(w/2),Math.ceil(h/2),{type:T.HalfFloatType,depthBuffer:false});
+      beams.value=light.texture;
       uniforms.texel.value.set(1/w,1/h);
       uniforms.image.value=buffer.texture;
       uniforms.surfaceDepth.value=buffer.depthTexture;
@@ -137,8 +183,14 @@ export function lens(renderer,camera,U){
       uniforms.farHalo.value=chain[4].texture;
     }
     U.hdr.value=1;
+    rig.prepare(buffer.depthTexture,light);
     renderer.setRenderTarget(buffer);
     draw();
+    const layers=camera.layers.mask;
+    camera.layers.set(2);
+    renderer.setRenderTarget(light);
+    renderer.render(scene,camera);
+    camera.layers.mask=layers;
     quad.material=down;
     let source=buffer;
     for(const target of chain){
@@ -152,6 +204,12 @@ export function lens(renderer,camera,U){
     renderer.setRenderTarget(null);
     quad.material=resolve;
     uniforms.clip.value.set(camera.near,camera.far);
+    sun.copy(U.sunKey.value).lerp(U.sunsetSun.value,U.night.value);
+    sun.transformDirection(camera.matrixWorldInverse);
+    const front=sun.z<-.01;
+    if(front)sun.applyMatrix4(camera.projectionMatrix);
+    const fade=front?1-T.MathUtils.smoothstep(Math.max(Math.abs(sun.x),Math.abs(sun.y)),1.,1.27):0;
+    uniforms.sunUV.value.set(.5+.5*sun.x,.5+.5*sun.y,fade);
     renderer.render(quad,cam);
   };
 }

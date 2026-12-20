@@ -11,21 +11,30 @@ const output=path.join(assets,'gallery');
 const selected=process.argv.slice(2);
 const done=new Set();
 const angles=[['island',-1,0,'gold'],['island-day',-1,0,'day']];
+for(const mode of ['gold','day','blue'])for(let i=0;i<2;i++){
+  angles.push(['roam'+(mode==='gold'?'':'-'+mode)+(i?'-eyes':''),-2,i,mode]);
+}
 for(const [i,s] of ['mainstage','grove','tidal','bloom','afterglow'].entries()){
-  for(const mode of i===0?['gold','day','blue']:['gold','day']){
-    for(let j=0;j<4;j++)angles.push([s+'-'+mode+'-'+j,i,j,mode]);
+  for(const mode of ['gold','day','blue']){
+    for(let j=0;j<(i===0?6:5);j++)angles.push([s+'-'+mode+'-'+j,i,j,mode]);
+    angles.push([s+'-'+mode+'-people',i,4,mode,true]);
   }
 }
 const layout=[['wide',1600,1000],['tall',504,1092],['square',1000,1000]];
+// Finish the close POV plates first, including the direction facing
+// the crowd. A rerun can refresh just these with the people argument.
+const reverse=([name])=>name.endsWith('-people');
+angles.sort((a,b)=>Number(reverse(b))-Number(reverse(a)));
 async function shoot(browser,key,width,height){
   const todo=angles.filter(([name,stage])=>
-    !(key==='square'&&stage>=0)&&!done.has(key+'/'+name)&&
-    (!selected.length||selected.includes(key)||selected.includes(name)||selected.includes(key+'/'+name)));
+    !(key==='square'&&stage!==-1)&&!done.has(key+'/'+name)&&
+    (!selected.length||selected.includes(key)||selected.includes(name)||selected.includes(key+'/'+name)||
+     selected.includes('people')&&name.endsWith('-people')));
   if(!todo.length)return;
   const folder=path.join(output,key);
   fs.mkdirSync(folder,{recursive:true});
   const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce'});
-  page.setDefaultTimeout(90000);
+  page.setDefaultTimeout(Number(process.env.BROWSER_TIMEOUT||120000));
   const errors=[];
   page.on('pageerror',e=>errors.push(e));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
@@ -36,15 +45,17 @@ async function shoot(browser,key,width,height){
     document.body.classList.add('ready');
     canvas.style='display:block;width:100vw;height:100vh;opacity:1';
     const api=await mount(canvas,{reduced:true,quality:'1',dusk:true,ready:()=>window.drawn=true});
-    window.frame=async([_,stage,shot,mode])=>{
-      api.focus(stage,shot);
+    window.frame=async([_,stage,shot,mode,facingCrowd])=>{
+      if(stage===-2)api.explore(undefined,Boolean(shot));
+      else api.focus(stage,shot);
+      if(facingCrowd)api.faceCrowd(true,true);
       api.dusk(mode!=='day');
       api.cue(mode==='blue'?'blue':'gold');
       const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve));
       await tick();await tick();
       const start=performance.now();
-      while(canvas.dataset.tracing!=='on'||canvas.dataset.bounce!=='on'){
-        if(performance.now()-start>20000)throw Error('Missing ray lighting');
+      while(canvas.dataset.tracing!=='on'||canvas.dataset.bounce!=='on'||canvas.dataset.people!=='ready'){
+        if(performance.now()-start>200000)throw Error('Missing ray lighting or characters');
         await tick();
       }
       await tick();

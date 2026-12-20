@@ -1,12 +1,16 @@
 import {T,PI,TAU,sides,cos,sin,sqrt,random,pick,rgb,clamp,tint,Batch,paint} from './model.js';
 import {stages} from './data.js';
+import {passages} from './passages.js';
+import {neighbors} from './neighbors.js';
+import {portrait,portraitShader} from './portraits.js';
+import {palette} from './production.js';
 import {head} from './lighting.js';
 import {lane,rake} from './geography.js';
 const wardrobe=[0x15121b,0x0e161d,0xfffdf7,0x151323,0x34343d,0x111014,0xceb098,0x1d232c,0xffb44f,0x181826,0x982c46,0xe05847,0x355982,0xd88c29,0x1f1925,0xf8faff,0x37432c,0x8d2640,0xc79587,0x007e75,0xf2f8ff,0x20212b,0xf7f9ff,0xf6eed8,0x191719,0x1a2025,0xfff6e3,0x353139];
 const skins=[0xf8bc8d,0xc78056,0x7d422f,0x9b5c3b,0xd58e64,0xe9b18e,0xffcca6,0xbb7453,0x532d27,0xe7a879,0xd69b6a,0xb66243];
 const hair=[0x251c1b,0x1f1920,0x372127,0x231e25,0x854b29,0x15131c,0x43241d,0xa6743f,0x985932,0x331f1a,0x1c141a,0x14111a,0x302023];
 const accent=[0xff7dd3,0xffd44a,0x72f5ff,0xff6859,0xb9ff67];
-function distribute(field){
+function distribute(field,counters,terrain){
   const rand=random(9297292);
   const zones=Array.from({length:7},()=>[]);
   function person(zone,x,y,z,rot,h=rand(.189,.242),chill=false){
@@ -21,7 +25,7 @@ function distribute(field){
     const afternoon=mood<.139?0:mood<.69?one:3;
     const procession=mood<.414?0:mood<.894?one:3;
     const arms=chill?0:procession+afternoon*4;
-    const bend=rand(),look=rot+rand(-.883,.883);
+    const bend=rand(),look=rot+rand(-.883,.883)*(zone===5?.222:1);
     const spill=field.at(x,y+.15,z,.134,.787,.392);
     const extra=v<.211?1:v<.312?2:v<.387?3:v<.551?4:0;
     zones[zone].push([x,y,z,h,cos(look),sin(look),rand(.774,1.133),rand(.82,1.173),...c,...s,...d,arms,bend,rand(0,TAU),extra,...rgb(pick(accent,rand)),...spill]);
@@ -61,7 +65,7 @@ function distribute(field){
   }
   for(let i=0;i<12;i++)for(let j=-8;j<=8;j++){
     if(Math.abs(j)<2||rand()<.46)continue;
-    person(5,j*.154+rand(-.032,.032),2.409-i*1.37/12,-1.554+(i+.43)*1.907/12,rand(-.43,.43));
+    person(5,j*.154+rand(-.032,.032),2.415-(i+.465)*1.362/12,-1.339+(i+.465)*1.705/12,rand(-.43,.43));
   }
   // Spectators and staff beside the wings and down the slope beyond the
   // island's compact dance floor when viewing the full performance.
@@ -99,6 +103,49 @@ function distribute(field){
       if(rand()<.32)continue;
       person(5,point.x+width*v.z,point.y,point.z-width*v.x,Math.atan2(v.x,v.z)+(rand()>.5?PI:0),rand(.191,.245),true);
     }
+  }
+  if(terrain){
+    // Leave a corridor across the gate and keep the walking routes off
+    // counters, planters and solid props. Match the shoe contact discs.
+    zones[5]=zones[5].filter(row=>{
+      const [x,,z]=row;
+      if(!terrain.valid(x,z,1.04)||Math.abs(x)<.543&&z>9.76&&z<11.73)return false;
+      row[1]=terrain.floor(x,z)+.0006;
+      return true;
+    });
+  }
+  // Friends wait together off the main walking lines. Leave an opening
+  // towards the path so they can see a visitor stop to dance. Each pair
+  // is close enough for the conversation solver to exchange glances.
+  function friends(x,z,yaw){
+    const space=rand(.063,.084);
+    for(const side of sides){
+      const a=x+side*space*cos(yaw),b=z-side*space*sin(yaw);
+      if(terrain&&!terrain.valid(a,b))continue;
+      const y=terrain?terrain.floor(a,b)+.0006:1.047;
+      person(5,a,y,b,yaw+side*rand(.472,.863),rand(.198,.236),true);
+      // Reserved part of the route seed range for standing guests.
+      zones[5].at(-1)[18]=rand(.018,.331);
+    }
+  }
+  friends(-.769,11.091,-2.54);friends(-.062,10.957,2.521);
+  friends(.687,10.187,1.992);
+  friends(-.414,5.719,-2.392);friends(.526,5.742,2.366);
+  friends(-.339,8.263,-2.632);friends(.469,8.39,2.219);
+  friends(-5.198,9.819,-2.657);friends(-4.387,9.738,2.284);
+  friends(4.413,4.673,-2.429);
+  friends(10.235,-6.656,-2.983);friends(11.117,-6.274,2.113);
+  if(terrain){
+    friends(18.973,-5.748,-2.063);
+    friends(-17.915,-12.99,-2.441);
+  }
+  for(const {x,y,z,yaw,shop} of counters){
+    person(5,x,y,z,yaw,rand(.214,.233),true);
+    const row=zones[5].at(-1);
+    row[4]=cos(yaw);row[5]=sin(yaw);
+    row.splice(8,3,...rgb(shop?0x167682:0x24274e));
+    row[20]=5;
+    row.splice(21,3,...rgb(0xffcf6c));
   }
   return zones;
 }
@@ -166,6 +213,22 @@ function outline(p,m,profile,n){
     return [w*sin(TAU*u),y,d*cos(TAU*u)+z];
   });
 }
+// Under fourteen pixels tall, preserve the three-dimensional silhouette
+// and articulated pose with tapered triangles. Each person retains their
+// own colour, movement, lighting and depth even on slow devices.
+function distantDancer(){
+  const b=new Batch(64),p=b.root;
+  outline(p,part(2),[[.003,.077,.064],[.476,.151,.124]],3);
+  outline(p,part(1),[[.436,.152,.129],[.792,.192,.164]],3);
+  outline(p,part(0),[[.782,.069,.065],[.929,.099,.112]],3);
+  outline(p,part(3),[[.869,.089,.092],[.991,.079,.081]],3);
+  for(const s of sides){
+    const x=.117*s;
+    p.rod(part(0,1),[x,.733,0],[x,.94,0],.052,.039,3,true);
+    p.rod(part(0,2),[x,.918,0],[x,1.149,0],.042,.028,3,true);
+  }
+  return b.finish().geometry;
+}
 // The arm meshes are authored in a raised bind pose. Elbows and wrists are
 // articulated in the vertex stage using each person's pose, beat and reach.
 function anatomy(detail,mid=false,close=false){
@@ -174,35 +237,32 @@ function anatomy(detail,mid=false,close=false){
   const n=detail?14:4;
   if(detail){
     for(const s of [-1,1]){
-      const leg=p.at(s*.061,0,s*.017);
-      leg.rod(skin,[s*.018,.039,0],[0,.302,-.024],.022,.043,7);
-      leg.rod(pants,[0,.235,-.02],[s*.002,.51,0],.047,.064,7);
-      leg.orb(part(6),s*.017,.029,-.02,.034,.028,.071,7);
+      const leg=p.at(s*.061,0,s*.017,-s*.094);
+      outline(leg,skin,[[.029,.022,.024],[.072,.021,.026,.004],[.096,.024,.029,.002],
+        [.146,.033,.039,.001],[.181,.037,.042,-.004],[.223,.033,.035,-.014],
+        [.254,.035,.036,-.021],[.299,.043,.045,-.022]],9);
+      outline(leg,pants,[[.232,.046,.049,-.021],[.239,.048,.05,-.021],
+        [.248,.047,.049,-.02],[.316,.052,.059,-.021],[.414,.063,.071,-.01],[.514,.058,.064]],10);
+      outline(leg,part(6),[[0,.027,.059,-.025],[.009,.034,.073,-.03],[.016,.034,.073,-.03],
+        [.031,.033,.068,-.027],[.042,.032,.054,-.018],[.056,.029,.038,-.003],
+        [.061,.024,.031,-.001],[.058,.021,.027]],12);
     }
     outline(p,pants,[[.394,.099,.066],[.464,.123,.083],[.54,.091,.062]],n);
     outline(p,shirt,[[.462,.12,.071],[.512,.116,.079],[.554,.101,.07],[.595,.096,.067],[.637,.101,.075],[.693,.116,.084,-.013],[.731,.129,.082,-.005],[.762,.122,.071],[.782,.099,.056],[.798,.061,.05],[.806,.043,.042]],n);
-    outline(p,skin,[[.77,.065,.05],[.795,.046,.039],[.812,.039,.037,-.003],[.83,.043,.044,-.007],[.867,.048,.059,-.012]],12);
-    outline(p,skin,[[.817,.028,.038,-.02],[.839,.052,.061,-.02],[.857,.061,.069,-.012],[.889,.064,.078,-.006],[.919,.064,.075],[.964,.056,.06],[.98,.023,.028]],14);
-    p.orb(skin,0,.892,-.084,.016,.021,.018,6);
+    outline(p,skin,[[.77,.056,.046],[.80,.038,.037],[.837,.032,.033],[.861,.034,.035],[.884,.036,.034]],12);
+    portrait(p);
+    // A festival laminate hangs in front of the chest on two fabric
+    // straps. Retain the badge in the bind pose to print in local UVs.
     for(const s of sides){
-      p.orb(skin,s*.064,.893,.002,.011,.018,.012,8);
-      p.orb(part(7),s*.031,.911,-.069,.037,.019,.012,6);
+      const ribbon=part(9);
+      p.rod(ribbon,[s*.034,.798,.027],[s*.038,.795,-.046],.004,.004,5,true);
+      p.rod(ribbon,[s*.038,.795,-.046],[s*.041,.753,-.079],.004,.004,5,true);
+      p.rod(ribbon,[s*.041,.753,-.079],[s*.029,.691,-.103],.004,.004,5,true);
+      p.rod(ribbon,[s*.029,.691,-.103],[s*.006,.618,-.103],.004,.004,5,true);
     }
-    p.patch(hair,17,9,(u,v)=>{
-      const a=TAU*u;
-      const line=.926-.087*Math.max(0,cos(a))**.579-.021*Math.sin(a)**2;
-      const y=line+v*(.999-line);
-      const w=Math.sqrt(Math.max(.00005,1.-((y-.918)/.085)**2));
-      return [.071*sin(a)*w,y,.081*cos(a)*w+.003];
-    });
-    p.orb(hair,0,.921,.024,.068,.069,.062,12);
-    // Extra geometry is collapsed by the shader for hairstyles that omit it.
-    outline(p,part(3,4),[[.551,.021,.009,.093],[.586,.039,.02,.096],[.621,.058,.028,.09],[.677,.083,.039,.086],[.728,.091,.049,.064],[.803,.076,.046,.048],[.876,.078,.051,.042],[.932,.071,.058,.039]],14);
-    p.orb(part(3,5),0,.974,.031,.054,.057,.058,7);
-    p.cyl(part(4,6),0,.949,0,.082,.079,.051,13);
-    p.orb(part(4,6),0,.967,0,.082,.044,.084,14);
-    p.orb(part(4,6),0,.923,-.06,.079,.007,.103,12);
-    p.orb(part(6,6),0,1.011,0,.007,.005,.007,6);
+    p.box(part(10),0,.583,-.093,.054,.077,.004);
+    // Long hair, tied hair and the cap share the head's orientation.
+    outline(p,part(3,4),[[.551,.02,.009,.092],[.586,.037,.02,.096],[.621,.057,.028,.086],[.677,.076,.039,.084],[.728,.077,.042,.066],[.803,.062,.046,.045],[.876,.059,.051,.033],[.921,.054,.046,.033],[.966,.041,.041,.026]],15);
   }else if(mid){
     // At stand-to-stage distances the head silhouette and clothing still
     // read clearly. Fine fingers and headphone details become sub-pixel.
@@ -236,23 +296,27 @@ function anatomy(detail,mid=false,close=false){
     const x=.117*s;
     const arm=(code,joint,a,d,r,r2)=>p.rod(part(code,joint),[x,a,0],[x,d,0],r,r2,detail?10:close?6:3,true);
     if(detail){
-      p.orb(part(1,1),x,.737,0,.043,.044,.049,10);
-      arm(1,1,.737,.787,.043,.041);
-      arm(1,1,.787,.824,.041,.038);
-      arm(0,1,.819,.86,.037,.036);
-      arm(0,1,.86,.918,.036,.027);
-      p.orb(part(0,1),x,.922,0,.028,.032,.028,9);
-      arm(0,2,.922,.969,.027,.029);
-      arm(0,2,.969,1.006,.029,.025);
-      arm(0,2,1.006,1.074,.025,.017);
+      const axis=p.at(x);
+      outline(axis,part(1,1),[[.701,0,0],[.705,.02,.023],[.718,.035,.039],[.736,.043,.048],
+        [.752,.044,.049],[.769,.043,.046],[.793,.04,.043],[.813,.04,.043],
+        [.817,.041,.043],[.824,.041,.042],[.825,.034,.037]],12);
+      outline(axis,part(0,1),[[.825,.034,.037],[.848,.034,.039,-.001],[.877,.032,.036,-.003],
+        [.894,.028,.03,-.002],[.908,.026,.027],[.918,.026,.028],[.924,.027,.028]],12);
+      outline(axis,part(0,2),[[.924,.027,.028],[.932,.027,.029],[.944,.028,.03,.001],
+        [.958,.03,.032,.002],[.976,.029,.03,.002],[.995,.026,.026,.001],
+        [1.028,.02,.021],[1.052,.018,.016],[1.076,.019,.013]],12);
       arm(4,2,1.035,1.047,.0227,.0218);
       arm(6,2,1.049,1.053,.021,.0205);
       p.orb(part(0,2),x,1.091,0,.026,.037,.015,10);
       for(let j=-1.5;j<=1.5;j++){
         const tip=1.161-.009*Math.abs(j-.38*s);
-        const base=[x+j*.0117,1.107,0],joint=[x+j*.014,1.128,-.001];
+        const base=[x+j*.0117,1.106,0],joint=[x+j*.014,1.125,-.0003];
+        const distal=[x+j*.0156,1.125+(tip-1.129)*.57,-.0008];
+        const end=[x+j*.017,tip-.004,-.0016+.0006*j];
         p.rod(part(0,2),base,joint,.0069,.0062,6);
-        p.rod(part(0,2),joint,[x+j*.017,tip,-.007+.002*j],.0064,.0046,6);
+        p.rod(part(0,2),joint,distal,.0063,.0056,6);
+        p.rod(part(0,2),distal,end,.0057,.0049,6);
+        p.orb(part(0,2),...end,.0049,.005,.0049,6);
       }
       p.rod(part(0,2),[x-s*.013,1.081,0],[x-s*.039,1.112,-.008],.01,.006,6);
       p.box(part(7,3),x,1.125,.028,.05,.101,.008);
@@ -284,47 +348,96 @@ function anatomy(detail,mid=false,close=false){
   return b.finish().geometry;
 }
 const vertex=head+`
+  uniform vec4 response;
   attribute vec3 surface;
+  attribute vec2 gait;
   attribute vec4 place,orient,state,shelter;
-  attribute vec3 shirt,skin,hair,accessory,spill;
-  varying vec3 color;
+  attribute vec3 shirt,skin,hair,accessory,spill,stageColor;
+  varying vec3 color,skinTone;
   varying vec4 traits;
   varying vec3 localP;
-  varying float vDepth;
+  varying float vDepth,worldHeight,portraitIndex;
   void main(){
     float slot=surface.x,part=surface.y;
+    bool bare=state.w==1.||state.w==2.||(state.w==4.&&state.y<.54);
+    if(bare&&part==1.&&slot==1.)slot=0.;
+    if(slot==0.&&part==0.&&position.y<.31&&state.y>.662)slot=2.;
     traits=vec4(slot,part,state.z,state.y);
+    skinTone=skin;
     localP=position;
     vec3 P=position,N=normal;
     float seed=state.z;
+    float style=fract(seed*7.491);
+    float longCut=float(state.w==1.||state.w==2.||style<.156);
+    portraitIndex=floor(fract(seed*21.756)*8.)+8.*longCut;
+    // Most of the crowd has an open face. Frames occasionally catch the show.
+    if(slot==7.&&part==0.&&style<.751)P=vec3(0.,.923,0.);
     float f=phase*6.2831853+seed*.49;
     float activeShow=1.-night*(1.-cue);
     float watching=mod(state.x,4.),dancing=floor(state.x*.25);
     float calm=1.-mix(step(.5,watching),step(.5,dancing),activeShow);
     float sway=sin(phase*3.14159+seed*2.)*motion;
     float dance=motion*(.052+.071*energy+.069*playing)*(1.-.57*calm);
-    float jump=max(0.,sin(f))*(.026+.43*dance);
+    // The first few neighbours react directly. Farther rows copy them
+    // after a short delay. Individual timings avoid a rigid stadium wave.
+    float rally=0.;
+    float age=t-response.z;
+    if(response.w>.5&&age<5.3&&motion>.5){
+      float range=length(place.xz-response.xy);
+      float delay=age-.17-.598*range-.314*fract(seed*2.913);
+      float crest=smoothstep(.0,.513,delay)*(1.-smoothstep(1.64,2.79,delay));
+      rally=crest*(1.-smoothstep(1.26,3.17,range))*step(.187,fract(seed*5.71));
+      dance+=rally*.071;
+    }
+    // The operator's wave travels out from the apron to the back row.
+    // The same front drives wrists, arm lifts and a pool of reflected light.
+    float cascade=0.;
+    if(deskCue.x>.5&&deskCue.z<4.8){
+      float lag=deskCue.z-.194*(place.z+5.36)-.141*fract(seed*2.913);
+      cascade=smoothstep(.0,.342,lag)*(1.-smoothstep(.728,1.267,lag));
+      rally=max(rally,cascade);
+      dance+=cascade*.063*motion;
+    }
+    bool crew=state.w==5.;
+    float stroll=crew?0.:length(gait);
+    dance*=1.-stroll;
+    float jump=max(0.,sin(f))*(.026+.43*dance)*(1.-stroll)*motion;
+    if(crew){dance*=.15;jump=0.;}
+    if(slot==8.){
+      // Leave the skull below the thinnest animated hair tufts.
+      float crown=smoothstep(.94,.977,P.y);
+      P.xz*=1.-.213*crown;
+      P.y-=.005*crown;
+    }
     if(slot==3.){
       // A shorter undercut, curls or a swept crown share the same scalp.
       float tuft=fract(seed*4.732);
       float top=smoothstep(.86,.997,P.y);
-      if(state.w==3.)P.y=min(P.y,.94);
+      if(state.w==3.||crew)P.y=min(P.y,.951);
       else if(part<4.){
         float wave=sin(P.x*66.+seed*2.51)*cos(P.z*104.+seed);
         float swept=sin(P.x*24.+seed*.64);
         float crown=fract(seed*17.37);
         float nape=(1.-smoothstep(.836,.89,P.y))*smoothstep(.018,.058,P.z);
-        P.y+=top*(.003+.011*tuft+.012*wave+.014*swept);
+        P.y+=top*(.002+.009*tuft+.006*wave+.007*swept);
         P.y+=nape*(.043*(crown-.68)+.009*wave);
-        P.x+=top*(.009*swept+.0028*wave);
-        P.z+=top*(.014*tuft+.0043*wave);
-        P.xz*=1.+(.038+.047*crown)*wave+.046*top*crown;
+        P.x+=top*(.006*swept+.002*wave);
+        P.z+=top*(.011*tuft+.0038*wave);
+        P.xz*=1.051+(.031+.028*crown)*wave+.046*top*crown;
       }
     }
-    if(slot==1.&&part==0.){
+    if((slot==1.||slot==9.||slot==10.)&&part==0.){
       float chest=sin(P.y*56.+P.z*20.+seed)+.33*sin(P.x*55.+.98*seed);
       P.z+=.0031*chest;
       P.x*=1.+.029*chest-.071*state.y;
+      P.z-=longCut*.013*smoothstep(.45,.71,P.y)*(1.-smoothstep(.72,.80,P.y));
+      if(slot==10.)P.z-=(position.y-.583)*.278;
+      if(slot>=9.){
+        float swing=1.-smoothstep(.558,.79,P.y);
+        P.x+=swing*(.009*sin(seed*18.)+.076*dance*cos(f));
+        P.z-=swing*(.009+.038*jump);
+        if(fract(seed*7.787)<.623)P=vec3(0.,.71,0.);
+      }
     }
     if(part==4.){
       float ends=1.-smoothstep(.556,.875,P.y);
@@ -332,7 +445,7 @@ const vertex=head+`
       P.y+=ends*(.153*state.y+.017*sin(P.x*157.+seed)-.036*fract(seed*3.42));
     }
     if(part>3.5){
-      if((part==4.&&state.w!=1.)||(part==5.&&state.w!=2.)||(part==6.&&state.w!=3.))P=vec3(0.,.898,0.);
+      if((part==4.&&state.w!=1.)||(part==5.&&state.w!=2.)||(part==6.&&state.w!=3.&&!crew))P=vec3(0.,.898,0.);
     }else if(part>0.){
       float side=sign(P.x);
       vec2 poses=vec2(watching,dancing);
@@ -343,6 +456,7 @@ const vertex=head+`
       float roll=fract(seed*1.946+.736*side);
       float outward=fract(state.y+.177*side+seed*.317);
       float device=lifted*step(.821,state.y)*step(.5,side);
+      lifted=mix(lifted,1.,rally*step(.231,roll));
       float a=mix(2.98-.437*roll,.117+1.384*roll,lifted)+dance*sin(phase*1.571+seed+side)*1.071;
       float b=mix(1.78+1.24*state.y,mix(-.813,1.034,outward),lifted)+dance*sin(phase*3.14+seed);
       float az=mix(.446,1.654,fract(seed*.737+side*.374));
@@ -353,20 +467,46 @@ const vertex=head+`
       float h=P.y-.744;
       vec3 upper=vec3(side*sin(a)*cos(az),cos(a),-sin(a)*sin(az));
       vec3 lower=vec3(side*sin(b)*cos(bz),cos(b),-sin(b)*sin(bz));
-      vec3 arm=part==1.?upper:lower;
-      vec3 elbow=.18*upper*reach;
-      vec3 offset=part==1.?vec3(0.):elbow;
-      float span=(part==1.?h:h-.18)*reach;
-      float swivel=(roll-.5)*2.66;
-      float q=part==3.?0.:swivel;
-      if(part==3.){
-        offset+=lower*.167*reach;span-=.167*reach;
-        arm=normalize(vec3(.11*sin(seed*9.31),1.,.091));
+      if(crew){
+        float hello=side>.0?gait.x:0.;
+        upper=normalize(mix(vec3(side*.29,-1.,-.516),vec3(.617,-.23,-.785),hello));
+        lower=normalize(mix(vec3(-side*.27,-.131,-1.),vec3(.38*sin(9.4*t+seed),.958,-.339),hello));
       }
-      vec3 right=normalize(cross(arm,vec3(sin(q),0.,cos(q))));
+      if(stroll>.001){
+        // Opposite arm and leg swing. A light elbow bend carries through
+        // even at mid-stance, with small differences in stride and reach.
+        upper=normalize(mix(upper,vec3(side*.143,-1.,side*gait.x*.394),stroll));
+        lower=normalize(mix(lower,vec3(side*.061,-.952,side*gait.x*.374-.331),stroll));
+      }
+      vec3 elbow=.18*upper*reach;
+      float span=(h-.18)*reach;
+      // Integrate the tangent over a short bend at the elbow. Both sides
+      // of the joint share one ring, without intersecting rigid tubes.
+      float u=sat(.5+span/.084);
+      float after=max(span-.042,0.)+.042*u*u;
+      vec3 offset=elbow+upper*(span-after)+lower*after;
+      vec3 arm=normalize(mix(upper,lower,u));
+      float swivel=(roll-.5)*2.66;
+      vec3 right=normalize(cross(upper,vec3(sin(swivel),0.,cos(swivel))));
+      vec3 axis=cross(upper,arm);
+      vec3 tilt=cross(axis,right);
+      right=normalize(right+tilt+cross(axis,tilt)/max(.0001,1.+dot(upper,arm)));
+      span=0.;
+      if(part==3.){
+        offset=elbow+lower*.167*reach;span=(h-.347)*reach;
+        arm=normalize(vec3(.11*sin(seed*9.31),1.,.091));
+        right=normalize(cross(arm,vec3(0.,0.,1.)));
+      }
       vec3 face=normalize(cross(right,arm));
       mat3 limb=mat3(right,arm,face);
       vec3 rest=vec3(P.x-.117*side,span,P.z);
+      if(bare&&part==1.&&surface.x==1.){
+        rest.xz*=1.-.151*smoothstep(.74,.81,position.y);
+        if(position.y>.811){
+          rest.xz=normalize(rest.xz/vec2(.034,.037))*vec2(.034,.037);
+          N=normalize(vec3(rest.x,0.,rest.z*.852));
+        }
+      }
       if(part==2.&&P.y>1.10){
         float style=fract(seed*4.71+side*.733);
         float index=step(.013,-side*rest.x);
@@ -374,43 +514,74 @@ const vertex=head+`
         float grip=max(device,step(.516,style)-point*index);
         float tip=smoothstep(1.111,1.154,P.y);
         rest.x*=1.+tip*(.421*roll-.297*grip);
-        rest.z-=tip*(.005+.039*grip);
-        if(device>.5)rest.z+=tip*.066;
-        rest.y-=tip*.04*grip;
+        // Integrate the knuckles along an arc, keeping the thickness
+        // of each fingertip as the hand curls into a fist or points.
+        float finger=max(0.,P.y-1.109)*reach;
+        float bend=mix(6.8,61.+5.*side*sign(rest.x),grip);
+        if(device>.5)bend=-32.;
+        float arc=finger*bend;
+        vec2 unit=vec2(sin(arc),cos(arc));
+        rest.yz+=(unit-vec2(0.,1.))*(1./bend+rest.z)-vec2(finger,0.);
+        N.yz=mat2(unit.y,-unit.x,unit.x,unit.y)*N.yz;
       }
       P=vec3(.117*side,.744,0.)+offset+limb*rest;
       N=limb*N;
       if(part==3.&&device<.5)P=vec3(0.,.71,0.);
     }
     if(part==0.||part>3.5){
-      float headTurn=smoothstep(.803,.852,P.y);
-      float yaw=headTurn*(.404*sin(seed*4.79)+.752*sway*dance);
+      float headTurn=smoothstep(.801,.844,P.y);
+      float pitch=headTurn*(.016+.239*fract(seed*3.87)+.043*sway+.019*motion*sin(t*1.68+seed));
+      if(crew)pitch=headTurn*(.021+.132*sin(6.27*t+seed)*gait.x);
+      mat2 nod=mat2(cos(pitch),sin(pitch),-sin(pitch),cos(pitch));
+      P.yz=vec2(.87,0.)+nod*(P.yz-vec2(.87,0.));N.yz=nod*N.yz;
+      float yaw=headTurn*(.404*sin(seed*4.79)+.752*sway*dance+.068*motion*sin(t*.723+seed*6.8));
+      if(crew)yaw=headTurn*(gait.y+.056*motion*sin(t+seed));
       mat2 turn=mat2(cos(yaw),-sin(yaw),sin(yaw),cos(yaw));
       P.xz=turn*P.xz;N.xz=turn*N.xz;
       P.x+=headTurn*.015*cos(seed*3.271);
       P.z-=headTurn*(.009+.013*state.y);
     }
-    P.x*=orient.z;
-    P.z*=orient.w;
+    float skull=part==0.||part>3.5?smoothstep(.791,.856,position.y):0.;
+    float size=1.025+.077*fract(seed*9.281);
+    P.x*=mix(orient.z,size-.061*longCut,skull);
+    P.z*=mix(orient.w,size,skull);
+    if(stroll>.001){
+      float lift=max(.0,sign(position.x)*gait.y);
+      if(part==0.&&P.y<.514){
+        float reach=smoothstep(.0,.46,.516-P.y);
+        float swing=sign(position.x)*gait.x;
+        P.z-=reach*swing*.181;
+        P.z-=.063*lift*max(0.,1.-abs(P.y-.251)*4.);
+        P.y+=reach*reach*(.081*lift+.012*swing*swing);
+      }
+      P.y+=smoothstep(.03,.47,P.y)*(.016*abs(gait.y)-.013*abs(gait.x));
+      P.x+=.014*gait.x*smoothstep(.1,.53,P.y);
+    }
     float torso=smoothstep(.088,.669,P.y);
+    P.y+=torso*motion*.003*sin(t*1.672+seed*4.);
     P.x+=torso*dance*sway*.56;
     P.z+=torso*dance*.313*cos(f*.52);
-    P.y+=jump*torso;
+    // Bend at the knees to absorb each landing instead of stretching the
+    // neck. A small fraction of a jump carries through to the heels.
+    P.y+=jump*(.23+.77*smoothstep(.0,.47,P.y));
     mat2 rot=mat2(orient.x,-orient.y,orient.y,orient.x);
     P.xz=rot*P.xz;N.xz=rot*N.xz;
     vec3 world=place.xyz+P*place.w;
-    vec3 pigment=skin;
+    vec3 pigment=skin*vec3(.97,.951,.94);
+    if(slot==8.){
+      float line=.951-.078*smoothstep(-.05,.057,position.z);
+      pigment=mix(pigment,hair,smoothstep(line-.003,line+.003,position.y));
+    }
     if(slot==1.){
       pigment=shirt;
       if(state.w==4.&&position.y<.639&&position.y>.595)pigment=accessory;
-      if(state.w==1.&&part==1.)pigment=skin;
-      if(state.w==2.&&part==1.)pigment=skin;
-      if(state.w==4.&&part==1.&&state.y<.54)pigment=skin;
     }else if(slot==2.)pigment=mix(vec3(.071,.079,.16),shirt*.62,state.y*.774);
     else if(slot==3.)pigment=hair;
     else if(slot==4.)pigment=part==6.?mix(vec3(.262,.197,.258),shirt,.752):accessory;
     else if(slot==6.)pigment=vec3(.76,.71,.69);
     else if(slot==7.)pigment=vec3(.045,.04,.071);
+    else if(slot==9.)pigment=accessory*.91;
+    else if(slot==10.)pigment=mix(accessory,vec3(.79,.86,.99),.44);
     vec4 view=viewMatrix*vec4(world,1.);
     vec3 V=normalize(cameraPosition-world);
     N=normalize(vec3(N.x/orient.z,N.y,N.z/orient.w));
@@ -422,15 +593,18 @@ const vertex=head+`
     float shoulder=smoothstep(.59,1.093,surfaceHeight);
     float skyAccess=mix(shelter.z,1.,shoulder);
     float occ=skyAccess*(.334+.666*smoothstep(.174,.95,surfaceHeight));
-    if(part==0.)occ*=1.-.402*(1.-smoothstep(.822,.926,position.y))*smoothstep(.714,.804,position.y);
-    if(part==2.)occ*=1.-.183*(1.-smoothstep(.917,.958,position.y));
+    if(part==0.)occ*=1.-.427*(1.-smoothstep(.824,.909,position.y))*smoothstep(.736,.808,position.y);
+    if(part==1.||part==2.){
+      occ*=1.-.117*(1.-smoothstep(.0,.027,abs(position.y-.924)));
+      occ*=1.-.23*(1.-smoothstep(.716,.771,position.y));
+    }
     // Very small silhouettes cannot resolve the tight highlights of a
     // nearby ear or hand. Retain their average colour as they recede.
     float closeUp=smoothstep(19.,118.,pixels*place.w/max(.1,-view.z));
-    float skinMask=slot==0.?1.:0.;
+    float skinMask=slot==0.||slot==8.?1.:0.;
     float hairMask=slot==3.?1.:0.;
     float visibleRim=rim*(.31+.69*closeUp);
-    vec3 sunAxis=vec3(-.6106,.6191,-.4939);
+    vec3 sunAxis=sunKey;
     float sunlight=solar*sat(dot(N,sunAxis));
     vec3 albedo=pigment*(1.-.074*hairMask);
     vec3 daylight=vec3(.387,.429,.47)+vec3(.303,.338,.397)*sky;
@@ -451,33 +625,72 @@ const vertex=head+`
     float energyIn=(.52+.36*zone+.557*wash)*pulse*portals*theater;
     vec3 show=mix(mix(vec3(1.,.622,.337),vec3(.962,.922,.913),zone),
                   vec3(.054,.618,1.27),blue);
+    // The coloured perimeter rigs illuminate the shoulders and hands
+    // that actually clear the neighbouring head silhouettes.
+    vec3 gel=stageColor*stageColor*portals*(1.-theater)*pulse;
+    float band=smoothstep(.24,.81,wash+.259*zone);
+    float gloss=pow(sat(dot(N,normalize(showAxis+V))),15.);
+    vec3 stageRim=gel*(.247+.748*band)*(.146*sky+.331*visibleRim+.228*gloss)*shoulder;
     vec3 skyFill=mix(vec3(.203,.19,.213),vec3(.113,.141,.447),blue)+
                   mix(vec3(.269,.309,.373),vec3(.067,.195,.471),blue)*sky;
+    skyFill=mix(skyFill,vec3(.137,.193,.361)+vec3(.151,.224,.422)*sat(dot(N,moonDirection)),nightfall*(1.-theater));
     vec3 moon=skyFill+show*energyIn*(.253+.734*diffuse)+pool*pulse*(.5+.204*portals+.102*blue);
     vec3 glint=show*energyIn*((.041+.073*blue)*shoulder+.31*visibleRim+.211*visibleRim*playing);
     glint+=mix(vec3(.908,.519,.301),vec3(.172,.356,.632),blue)*
              (.091*sunlight+visibleRim*.13)*sky;
-    vec3 litCloth=albedo*moon+glint;
+    moon+=gel*diffuse*(.39+.66*band);
+    vec3 litCloth=albedo*moon+glint+stageRim;
+    // Grazing fibres reflect the key above the darker mass of the hair.
+    float sheen=pow(sat(1.-abs(dot(N,V))),2.4)*shoulder*hairMask;
+    litCloth+=show*sheen*portals*theater*(.076+.109*wash);
     litCloth*=1.-.21*hairMask-.048*skinMask;
     litCloth*=mix(vec3(1.),vec3(.47,.91,1.09),blue);
     color=occ*mix(albedo*(daylight+.116*pool)+sunSpec,litCloth,night);
-    if(slot==4.&&part!=6.)color+=accessory*.084;
+    // The work light inside the awning stays on during the day. The brim
+    // and the counter shade the eyes and lower half of the shirt.
+    if(crew){
+      float fill=(.198+.374*diffuse)*smoothstep(.417,.824,P.y);
+      color+=albedo*vec3(1.,.821,.606)*fill*(1.-.28*night);
+    }
+    if(slot==7.&&part==0.){
+      float shine=pow(sat(dot(reflect(-V,N),showAxis)),7.);
+      color=vec3(.059,.042,.064)+(.34*visibleRim+.74*shine)*mix(vec3(.71,.81,1.),mix(stageColor,show,theater),night);
+    }
+    if(slot==4.&&part!=6.)color+=accessory*(.074+night*(.175+.271*thump+rally*.87));
+    if(cascade>.001){
+      vec3 crest=mix(vec3(1.,.511,.11),vec3(.14,.717,1.),cue);
+      color+=crest*cascade*shoulder*(.219+.661*visibleRim+.291*sky);
+      if(slot==4.&&part==2.)color+=crest*cascade*2.31;
+    }
     if(slot==5.){
       float exposure=.543+.499*fract(seed*2.67);
       color=mix(vec3(.991,.877,.784),vec3(.638,.859,1.),blue)*exposure;
     }
-    vDepth=-view.z;gl_Position=projectionMatrix*view;
-    if(distance(place.xz,cameraPosition.xz)<.401&&cameraPosition.y<place.y+.39)gl_Position=vec4(3.,3.,3.,1.);
+    worldHeight=world.y;vDepth=-view.z;gl_Position=projectionMatrix*view;
+
   }`;
-const fragment=head+`
-  varying vec3 color;
+const fragment=head+portraitShader+`
+  varying vec3 color,skinTone;
   varying vec4 traits;
   varying vec3 localP;
-  varying float vDepth;
+  varying float vDepth,worldHeight,portraitIndex;
+  // Roll off the brightest channel and apply its gain to the other two.
+  // Compressing channels independently bleaches a face under a follow spot.
+  vec3 complexion(vec3 light){
+    vec3 tone=skinTone*vec3(1.,.934,.861);
+    const vec3 luma=vec3(.24,.66,.1);
+    float energy=dot(luma,light)/max(.093,dot(luma,tone));
+    float warmth=(1.-night*cue)*mix(.52,.413,night);
+    vec3 c=mix(light,tone*energy,warmth);
+    float peak=max(c.r,max(c.g,c.b));
+    float high=max(0.,peak-.537);
+    return c*((peak-high+high/(1.+1.951*high))/max(.001,peak));
+  }
   void main(){
     vec3 c=color;
     if(vDepth<5.41){
       float slot=floor(traits.x+.5);
+      float part=floor(traits.y+.5);
       vec2 tex=localP.xy*vec2(71.,56.)+traits.z*48.;
       if(slot==3.){
         // Turn each lock down the scalp, keeping the grain finer than
@@ -485,7 +698,7 @@ const fragment=head+`
         float sweep=sin(localP.y*44.+traits.z*1.16+localP.x*14.);
         float slope=.87*cos(traits.z*2.22);
         float strandX=atan(localP.x,max(.002,localP.z+.034))*13.6;
-        if(traits.y==4.)strandX=localP.x*134.;
+        if(part==4.)strandX=localP.x*134.;
         vec2 hairUV=vec2(strandX+slope*(localP.y-.93)*56.+traits.z*18.,tex.y);
         float curls=noise(hairUV*vec2(.87,1.86)+.439*sweep);
         float locks=noise(hairUV*vec2(1.57,.823)+.82*curls+.433*sweep);
@@ -494,11 +707,24 @@ const fragment=head+`
         float shiny=pow(max(0.,strand),3.)*curls;
         c+=vec3(.237,.19,.138)*shiny*(1.-cue*.641);
       }else if(slot==1.){
-        float grain=noise(tex*vec2(5.,2.33));
-        float folds=noise(tex*vec2(1.14,.357)+.133*grain+localP.z*13.);
-        float seam=smoothstep(.873,.968,abs(sin(localP.y*11.77+localP.x*8.*localP.y)));
-        c*=.612+.539*folds+.191*grain-.057*seam;
-        if(traits.w<.118)c+=.157*pow(max(0.,sin((localP.y+.012*folds)*113.)),8.);
+        vec2 cloth=vec2(localP.x+localP.z*.31,localP.y);
+        float grain=noise((cloth+traits.z)*vec2(563.,326.));
+        float folds=noise(cloth*vec2(52.,16.)+traits.z*17.+localP.z*8.);
+        float waist=1.-smoothstep(.051,.21,abs(localP.y-.521));
+        float tuck=sin(localP.y*126.+localP.x*56.+folds*3.43);
+        float hem=traits.y>.5?.818:.478;
+        float seam=1.-smoothstep(.001,.003,abs(localP.y-hem));
+        c*=.784+.288*folds+.122*grain+.114*tuck*waist-.159*seam;
+        if(traits.w<.118)c+=.106*pow(max(0.,sin((localP.y+.007*folds)*113.)),8.);
+        if(traits.y<.5){
+          // Rounded collar and shoulder seams, driven by the undeformed
+          // surface so dancers carry the stitching with them.
+          float ring=localP.y-.792+max(0.,-localP.z)*.213-localP.x*localP.x*2.31;
+          c*=1.-.32*smoothstep(-.003,.002,ring);
+          c+=.05*(1.-smoothstep(.0004,.0018,abs(ring+.003)));
+          float edge=abs(localP.x)-.109+max(0.,localP.y-.736)*.453;
+          c*=1.-.133*(1.-smoothstep(.001,.004,abs(edge)))*smoothstep(.638,.721,localP.y);
+        }
         // Embroidered shoulder seams and a few back prints.
         if(traits.y<.5&&localP.z>.01){
           vec2 uv=vec2(localP.x,localP.y-.691)*15.;
@@ -518,8 +744,38 @@ const fragment=head+`
             c+=mix(vec3(.76,.181,.263),vec3(.101,.604,.926),abs(uv.x))*print*line;
           }
         }
+      }else if(slot==8.){
+        // Tame highlights on the front row before recovering the high
+        // frequency detail in the eyes and faces from the albedo atlas.
+        c=portraitLight(complexion(c),localP,floor(portraitIndex+.5));
       }else if(slot==0.){
-        c*=.917+.153*noise(tex*3.51);
+        c=complexion(c)*(.984+.032*noise(tex*4.51));
+        if(part==1.)c*=.942+.058*smoothstep(.812,.857,localP.y);
+        if(part==2.){
+          c*=.75+.25*smoothstep(.004,.014,abs(localP.y-1.043));
+          float joint=1.-smoothstep(.001,.006,abs(localP.y-1.124));
+          float palm=smoothstep(1.062,1.106,localP.y);
+          c*=vec3(1.,1.-.067*joint-.044*palm,1.-.061*joint-.055*palm);
+        }
+      }else if(slot==2.){
+        float denim=noise((localP.xy+localP.z*vec2(.7,.3))*vec2(249.,399.));
+        float fold=sin(localP.y*142.+localP.x*57.+localP.z*38.);
+        float weight=1.-smoothstep(.021,.109,abs(localP.y-.25));
+        c*=.921+.154*denim+.132*weight*fold;
+      }else if(slot==6.&&traits.y<.5){
+        float side=sign(localP.x);
+        float toe=localP.z-.017*side;
+        float top=smoothstep(.013,.017,localP.y);
+        float lace=step(.25,cos(727.*toe))*smoothstep(-.092,-.081,toe)*(1.-smoothstep(-.052,-.037,toe));
+        c*=mix(.854,traits.w>.431?.171:.704,top);
+        c+=.237*top*lace;
+      }else if(slot==10.){
+        vec2 badge=(localP.xy-vec2(0.,.583))/vec2(.054,.077);
+        float core=1.-smoothstep(.424,.489,max(abs(badge.x),abs(badge.y)));
+        float strip=1.-smoothstep(.034,.071,abs(badge.y+.114));
+        float foil=1.-smoothstep(.013,.039,abs(length(badge-vec2(0.,.165))-.158));
+        float bars=step(.36,sin(132.*badge.x))*step(badge.y,-.244);
+        c=c*(.248+core*(.318+.606*strip-.264*bars))+.319*foil*vec3(1.,.788,.417);
       }else if(slot==5.){
         vec2 loc=vec2((localP.x-.117)/.043,(localP.y-1.125)/.094);
         c=mix(vec3(.892,.466,.17),vec3(.049,.327,.81),cue);
@@ -538,7 +794,7 @@ const fragment=head+`
         c+=vec3(.038,.047,.086);
       }
     }
-    gl_FragColor=vec4(atmosphere(finish(c),vDepth),1.);
+    gl_FragColor=vec4(finish(atmosphere(c,vDepth,worldHeight)),1.);
   }
 `;
 function shadows(zones,uniforms){
@@ -559,19 +815,38 @@ function shadows(zones,uniforms){
   }
   g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('penumbra',new T.Float32BufferAttribute(a,3));g.setIndex(idx);
   return new T.Mesh(g,new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-    vertexShader:'attribute vec3 penumbra; uniform float night; varying float v; void main(){vec3 p=position;p.xz+=penumbra.xy*(1.-night);v=penumbra.z;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',
+    vertexShader:`
+      attribute vec3 penumbra;
+      uniform float night;
+      uniform vec3 sunKey;
+      varying float v;
+      void main(){
+        vec2 dir=-sunKey.xz/max(.001,length(sunKey.xz));
+        vec2 turn=vec2(dot(dir,vec2(.778,.629)),dot(dir,vec2(-.629,.778)));
+        vec3 p=position;
+        p.xz+=mat2(turn,vec2(-turn.y,turn.x))*penumbra.xy*(1.-night);
+        v=penumbra.z;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
     fragmentShader:'varying float v;void main(){gl_FragColor=vec4(.033,.016,.07,v);}'}));
 }
-export function audience(scene,field,uniforms){
-  const zones=distribute(field);
+export function audience(scene,field,uniforms,terrain,counters=[],people=null){
+  const zones=distribute(field,counters,terrain);
   shadeCrowd(zones[0].concat(zones[6]),stages[0]);
   for(let i=1;i<6;i++)shadeCrowd(zones[i],stages[i]||stages[0]);
-  const material=new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,side:T.DoubleSide});
-  const shapes=[anatomy(false),anatomy(false,true),anatomy(false,true,true),anatomy(true)];
-  const stride=31;
-  const regions=zones.map(rows=>{
+  const response=new T.Vector4(0,0,0,0);
+  const material=new T.ShaderMaterial({
+    uniforms:{...uniforms,response:{value:response}},vertexShader:vertex,fragmentShader:fragment,side:T.DoubleSide
+  });
+  const shapes=[anatomy(false),anatomy(false,true),anatomy(false,true,true),anatomy(true),distantDancer()];
+  const stride=36;
+  const regions=zones.map((rows,zone)=>{
     const a=new Float32Array(stride*rows.length);
-    rows.forEach((row,j)=>a.set(row,j*stride));
+    const gel=rgb(palette[zone]??0);
+    rows.forEach((row,j)=>{
+      a.set(row,j*stride);
+      a.set(gel,j*stride+31);
+    });
     return a;
   });
   // Compact visible actors into a few instance buffers only when the camera
@@ -599,7 +874,7 @@ export function audience(scene,field,uniforms){
       const floats=new Float32Array(capacity*stride);
       const buffer=new T.InstancedInterleavedBuffer(floats,stride).setUsage(T.DynamicDrawUsage);
       let offset=0;
-      for(const [name,k] of Object.entries({place:4,orient:4,shirt:3,skin:3,hair:3,state:4,accessory:3,spill:3,shelter:4})){
+      for(const [name,k] of Object.entries({place:4,orient:4,shirt:3,skin:3,hair:3,state:4,accessory:3,spill:3,shelter:4,stageColor:3,gait:2})){
         geom.setAttribute(name,new T.InterleavedBufferAttribute(buffer,k,offset));offset+=k;
       }
       batch.buffer=buffer;
@@ -625,37 +900,94 @@ export function audience(scene,field,uniforms){
   }
   const batches=shapes.flatMap(g=>[group(g,0),group(g,1)]);
   const frustum=new T.Frustum(),clip=new T.Matrix4();
-  const rest=shadows(zones.slice(1,6),uniforms),slope=shadows([zones[6]],uniforms);
+  const rest=shadows(zones.slice(1,5),uniforms),slope=shadows([zones[6]],uniforms);
+  const promenade=shadows([zones[5]],uniforms);
   const floor=shadows([zones[0]],uniforms);
   for(const m of [rest,slope,floor])m.layers.set(1);
-  scene.add(floor,rest,slope);
-  const draw=(camera,quality,concert)=>{
-    rest.visible=!concert;slope.visible=concert;
+  scene.add(floor,rest,promenade,slope);
+  const makeSpace=passages(regions,stride,[floor,rest,rest,rest,rest,promenade,slope],terrain);
+  const castGroup=cast=>neighbors(scene,uniforms,cast,regions,stride,response,makeSpace.turns);
+  let guests=people?castGroup(people):null;
+  const greetings=new Map();
+  const counterStart=regions[5].length-counters.length*stride;
+  let atCounters=false;
+  function welcome(player){
+    const crew=regions[5],now=uniforms.t?.value||0;
+    atCounters=true;
+    for(let k=counterStart;k<crew.length;k+=stride){
+      const dx=crew[k]-player.x,dz=crew[k+2]-player.z;
+      const d=Math.hypot(dx,dz),c=crew[k+4],s=crew[k+5];
+      const front=(dx*s+dz*c)/Math.max(.001,d);
+      const strength=clamp((2.351-d)/1.134)*clamp((front-.12)*2.24);
+      crew[k+35]=strength*clamp(Math.atan2(dx*c-dz*s,dx*s+dz*c),-.931,.931);
+      if(strength<.01)greetings.delete(k);
+      if(strength>.48&&!greetings.has(k))greetings.set(k,now);
+      const t=now-(greetings.get(k)??now);
+      crew[k+34]=(uniforms.motion?.value??0)*strength*clamp(t*3.28)*clamp((2.39-t)*2.1);
+    }
+  }
+  const draw=(camera,quality,concert,visitor=null,travel=false,mixing=false,anchor=camera.position)=>{
+    const pov=!!visitor;
+    const player=visitor?.mode?visitor:null;
+    if(player?.walking)welcome(player);
+    else if(atCounters){
+      atCounters=false;
+      greetings.clear();
+      for(let k=counterStart;k<regions[5].length;k+=stride)regions[5][k+34]=regions[5][k+35]=0;
+    }
+    makeSpace(visitor,player||anchor,concert,uniforms.motion?.value?uniforms.t.value:0);
+    rest.visible=promenade.visible=!concert;slope.visible=concert;
     const view=camera.matrixWorldInverse,e=view.elements,eye=camera.position;
+    const sound=guests?.sound;
+    sound?.reset();
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,view));
     const planes=frustum.planes;
+    const armX=(player?.x??eye.x)-eye.x,armZ=(player?.z??eye.z)-eye.z;
+    const armSq=armX*armX+armZ*armZ;
     const far=[27,23,18][quality],mid=[64,46,39][quality],near=[143,101,82][quality];
     for(const [i,data] of regions.entries()){
       if(i!==0&&((i===6)!==concert))continue;
       actor:for(let k=0;k<data.length;k+=stride){
         const x=data[k],y=data[k+1],z=data[k+2],h=data[k+3];
         const center=y+.606*h;
+        if(sound&&pov&&Math.abs(x-eye.x)<.734&&Math.abs(center-eye.y)<.398&&
+          (x-eye.x)**2+(z-eye.z)**2<.734**2)sound.hear(i,k);
         const depth=-(e[2]*x+e[6]*center+e[10]*z+e[14]);
         if(depth<camera.near-h*.724)continue;
-        if(eye.y<y+.39&&(x-eye.x)**2+(z-eye.z)**2<.401**2)continue;
+        if(!pov&&eye.y<y+.39&&(x-eye.x)**2+(z-eye.z)**2<.401**2)continue;
+        if(player&&armSq>.001&&depth<1.261){
+          // Suppress only the occluders between the follow rig and the
+          // visitor. Turning the camera leaves the actual crowd in place.
+          const u=clamp(((x-eye.x)*armX+(z-eye.z)*armZ)/armSq);
+          if((x-eye.x-u*armX)**2+(z-eye.z-u*armZ)**2<.097**2)continue;
+        }
         for(let j=0;j<6;j++){
           const {normal:n,constant:c}=planes[j];
           // Conservative capsule including elbows and the held phone.
           if(x*n.x+center*n.y+z*n.z+c < -h*(.725+.136*Math.abs(n.y)))continue actor;
         }
-        const height=uniforms.pixels.value*h/Math.max(.17,depth);
-        const lod=height<far?0:height<mid?1:height<near?2:3;
-        const layer=quality!==0||k%(stride*5)===0||depth<1.92?0:1;
-        batches[2*lod+layer].rows.push(data,k);
+        // From the lighting platform we see the backs of the audience
+        // above the row in front. Size detail to that visible silhouette
+        // and reserve individual facial geometry for the eye-level lens.
+        const height=uniforms.pixels.value*h*(mixing?.661:1)/Math.max(.17,depth);
+        const lod=(travel||mixing)&&height<14?4:height<far?0:height<mid?1:mixing||height<near?2:3;
+        // A recorded wave crosses every row. Keep its participants out
+        // of the Lite scenery cache even when the lens is stationary.
+        const layer=quality!==0||mixing||i===5||k%(stride*5)===0||depth<1.92?0:1;
+        const batch=batches[2*lod+layer];
+        if(guests&&pov&&depth<(i===5?4.37:2.52)&&guests.offer(data,k,i,depth,height,batch,quality,(x-eye.x)**2+(z-eye.z)**2))continue;
+        batch.rows.push(data,k);
       }
     }
+    guests?.update(quality,player);
     for(const group of batches)group.flush();
   };
+  draw.join=cast=>{guests??=castGroup(cast)};
+  draw.animate=(camera,sounds)=>guests?.animate(camera,sounds,terrain);
   draw.population=concert=>regions.reduce((total,a,i)=>total+((i===0||(i===6)===concert)?a.length/stride:0),0);
+  draw.cheer=(point,time)=>{
+    if(point)response.set(point.x,point.z,time,1);
+    else response.w=0;
+  };
   return draw;
 }

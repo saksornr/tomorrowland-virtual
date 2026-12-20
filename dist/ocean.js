@@ -1,7 +1,9 @@
-import {T,PI,TAU,cos,sin,clamp,random} from './model.js';
-import {triangleShader} from './precision.js';
+import {T} from './model.js';
+import {triangleShader,seaObjects,moored} from './precision.js';
 import {rayShader} from './tracing.js';
 import {head} from './lighting.js';
+import {moonShader} from './moon.js';
+import {principalWaves} from './swell.js';
 import {fieldMap} from './geography.js';
 
 // Linear sky rays and ocean-plane intersections keep the reef and reflected
@@ -27,22 +29,28 @@ export function ocean(scene,uniforms,dusk,day){
       }`,
     fragmentShader:head+rayShader+triangleShader+`
       uniform sampler2D shore,dusk,day;
-      uniform mat4 boatFrame[7];
-      uniform vec3 boatPosition[7];
-      uniform int boatRoot[7];
+      uniform mat4 boatFrame[${seaObjects}];
+      uniform vec4 launch;
+      uniform vec4 burstLight[2];
+      uniform vec3 burstColor[2];
+      uniform vec3 boatPosition[${seaObjects}];
+      uniform vec3 jibColor[${moored}];
+      uniform int boatRoot[${seaObjects}],boatCount;
       // Keep parameter t in world units. Transform the direction with w=0
       // and do not normalize after the inverse scale.
       vec4 boatRay(vec3 P,vec3 d,float limit){
         vec4 hit=vec4(0.);
-        for(int i=0;i<7;i++){
+        for(int i=0;i<boatCount;i++){
           vec3 diff=boatPosition[i]-P;
+          if(i>${moored})diff.y+=.403;
           float along=clamp(dot(diff,d),0.,limit);
           vec3 gap=diff-along*d;
-          if(dot(gap,gap)>8.91)continue;
+          float radiusSquared=i<${moored}?8.91:i==${moored}?.147:.343;
+          if(dot(gap,gap)>radiusSquared)continue;
           mat4 frame=boatFrame[i];
           vec3 local=(frame*vec4(P,1.)).xyz;
           vec3 ray=(frame*vec4(d,0.)).xyz;
-          vec4 c=meshRay(boatRoot[i],local,ray,limit);
+          vec4 c=meshRay(boatRoot[i],local,ray,limit,jibColor[min(i,${moored-1})]);
           if(c.w>0.){hit=c;limit=c.w;}
         }
         return hit;
@@ -50,143 +58,300 @@ export function ocean(scene,uniforms,dusk,day){
       uniform float horizon;
       varying vec3 ray;
       varying float rise;
-      vec3 sky(vec2 uv){
-        vec3 c=texture2D(dusk,uv).rgb;
-        vec3 d=texture2D(day,uv).rgb;
-        return mix(d,c,night);
+      // High, wind-sheared cloud at the edge of the sun. Project the
+      // weather field onto a shallow curved layer to avoid stretching it
+      // into a single row of pixels as the eye approaches the horizon.
+      float vapor(vec2 p){
+        vec4 a=texture2D(noiseMap,(p+.5)/256.);
+        vec4 b=texture2D(noiseMap,(p*2.17+a.gb*.719+.5)/256.);
+        vec4 c=texture2D(noiseMap,(p*5.68+b.ra*1.357+.5)/256.);
+        vec4 d=texture2D(noiseMap,(p*13.79+c.rg*1.781+.5)/256.);
+        return a.r*.39+b.g*.28+c.b*.21+d.a*.12;
       }
-      float streak(vec2 v,vec2 anchor,vec2 look,float radius,float depth){
-        vec2 a=v-anchor;
+      // Fold the mirrored panorama before computing texture derivatives.
+      // This avoids a one-pixel strip of the coarsest mip at the rear seam.
+      vec2 skyUV(vec2 p){
+        p.x=1.-abs(fract(.5*p.x)*2.-1.);
+        return p;
+      }
+      vec3 goldenHour(vec3 look,vec3 cloud,vec3 cirrus,float az,float altitude){
+        vec2 longUV=vec2(az+.462+.00078*t,.259+altitude*1.875);
+        vec3 detail=texture2D(day,skyUV(longUV)).rgb;
+        float wide=smoothstep(.204,.491,altitude);
+        detail=mix(detail,cloud,wide);
+        float angle=length(look-sunsetSun);
+        float mask=smoothstep(.349,.939,detail.r+.067*cirrus.r-.091*detail.b);
+        float height=smoothstep(.016,.237,altitude);
+        vec3 upper=mix(vec3(.934,.391,.133),vec3(.215,.249,.414),height);
+        upper=mix(upper,vec3(.086,.156,.291),smoothstep(.28,.761,altitude));
+        vec3 sky=mix(upper,vec3(.957,.459,.229),mask*.81);
+        sky+=vec3(.753,.671,.509)*(detail.g-.647)*.73;
+        sky+=vec3(.336,.238,.271)*(cirrus.r-.497)*.39;
+        vec2 proj=look.xz/(.224+max(.0,look.y));
+        vec2 wind=vec2(.0079,-.0031)*t;
+        vec2 uv=mat2(.824,.567,-.567,.824)*proj*vec2(5.73,9.136)+wind;
+        float column=vapor(uv);
+        float thickness=smoothstep(.381,.753,column)*smoothstep(.009,.134,altitude);
+        float shadow=vapor(uv+vec2(-.093,-.23));
+        float silver=sat(.59+2.06*(column-shadow));
+        vec3 vaporLight=mix(vec3(.297,.223,.289),vec3(1.293,.596,.216),silver);
+        sky=mix(sky,vaporLight,thickness*.537);
+        // Keep a white-hot centre. A thin edge of cloud absorbs red last.
+        float disk=1.-smoothstep(.0051,.0063,angle);
+        float glare=.043/(.049+angle)+.921*exp(-angle*33.);
+        float halo=exp(-angle*139.)*.629+disk*2.97;
+        sky+=vec3(1.,.632,.247)*glare*(1.-.531*thickness);
+        sky+=vec3(1.,.902,.677)*halo*(1.-.46*thickness);
+        return sky;
+      }
+      ${moonShader}
+      // Cloud relief comes from two exposures of the same landscape. Sample
+      // in angular coordinates, with parallax-free drift only above the hills.
+      vec3 skyColor(vec3 look,float az,float el,float midnight){
+        float v=.121+el*mix(.83,2.91,mapView);
+        v=v>.121?v:.121*exp((v-.121)/.121);
+        float clouds=smoothstep(.21,.39,v);
+        // At ground level let the original sky span a half turn. Warp the
+        // opposite half gently to vary the mountain silhouettes across bays.
+        float rear=roam*smoothstep(-.59,.98,look.z);
+        float longitude=mix(az+.5,.5*az+.65,roam)+rear*(.12*look.x+.043*sin(9.*look.x));
+        vec2 uv=vec2(longitude+.00053*t*clouds,v+.023*rear*clouds*sin(13.*look.x));
+        vec3 noon=texture2D(day,skyUV(uv)).rgb;
+        vec3 twilight=texture2D(dusk,skyUV(uv)).rgb;
+        if(nightfall>.999)return moonSky(look,el,twilight);
+        float high=smoothstep(.3,.94,v);
+        vec3 sky=mix(noon,twilight,night);
+        sky*=mix(vec3(1.),vec3(.8,.86,.99),high);
+        sky*=mix(vec3(1.),vec3(.108,.143,.226),midnight);
+
+        if(theater+roam>.001){
+          float altitude=asin(clamp(look.y,-1.,1.));
+          // Remap only the rear hemisphere so the wrap is an integral
+          // number of mirrored periods. Keep the forward cloud composition.
+          float arc=az*.72-sign(az)*.44*smoothstep(.885,2.,abs(az));
+          vec2 q=vec2(arc+.52,altitude*.704+.246);
+          q.x+=t*.00069;
+          vec3 cloud=texture2D(day,skyUV(q)).rgb;
+          vec3 cirrus=texture2D(dusk,skyUV(q+vec2(.084,-.037))).rgb;
+          vec3 hazeDay=mix(vec3(.933,.94,.96),vec3(.173,.445,.689),smoothstep(-.1,1.,altitude));
+          float glare=1.-sat(dot(look,sunKey));
+          vec3 blue=mix(hazeDay,cloud*vec3(.939,1.,1.04),.69);
+          blue+=vec3(1.,.916,.746)*(.35*exp(-glare*8.)+1.54*exp(-glare*115.));
+          vec3 sunset=goldenHour(look,cloud,cirrus,az,altitude);
+          vec3 concert=mix(blue,mix(sunset,sky,cue),night);
+          float sunsetView=1.-smoothstep(.1,1.43,length(look-sunsetSun));
+          float openSky=.184+.736*sunsetView;
+          float blend=theater*smoothstep(-.177,-.041,el);
+          blend+=roam*mix(.41,openSky,night)*smoothstep(-.019,.072,el);
+          sky=mix(sky,concert,blend);
+        }
+        // Fade to a tangent-plane cloud layer above the zenith of the
+        // panoramic photographs so the verticals never meet at a pinhole.
+        if(look.y>.794){
+          float mist=vapor(look.xz*vec2(8.23,5.13)+vec2(.0091*t,3.57));
+          vec3 noonTop=mix(vec3(.084,.294,.627),vec3(.649,.789,.858),smoothstep(.44,.751,mist));
+          vec3 duskTop=mix(vec3(.046,.063,.159),vec3(.387,.169,.228),smoothstep(.493,.829,mist));
+          duskTop*=mix(vec3(1.),vec3(.179,.218,.379),midnight);
+          sky=mix(sky,mix(noonTop,duskTop,night),smoothstep(.794,.994,look.y));
+        }
+        vec2 star=vec2(az,v)*vec2(1409.,583.);
+        float point=step(.9985,hash(floor(star)))*exp(-dot(fract(star)-.5,fract(star)-.5)*9.);
+        sky+=point*night*(1.-theater*(1.-cue))*smoothstep(.21,.63,v)*.43;
+        if(nightfall>.001)sky=mix(sky,moonSky(look,el,twilight),nightfall);
+        return sky;
+      }
+
+      // A gravity wave returns its elevation and both partial derivatives.
+      // Remove unresolved modes before computing Fresnel to avoid glitter
+      // crawling along wave crests as the camera moves.
+      vec3 wave(vec2 p,vec2 k,float amp,float offset,float footprint){
+        float frequency=length(k);
+        float phase=dot(k,p)+offset-t*sqrt(1.21*frequency);
+        amp*=1.-smoothstep(.61,3.24,footprint*frequency);
+        return amp*vec3(sin(phase),cos(phase)*k);
+      }
+      vec3 oceanSurface(vec2 p,float footprint){
+        ${principalWaves}
+        if(fx>.5){
+          a+=wave(p,vec2(6.71,12.89),.0029,5.12,footprint);
+          a+=wave(p,vec2(-11.24,18.97),.0017,2.41,footprint);
+          a+=wave(p,vec2(4.73,27.69),.0011,4.74,footprint);
+        }
+        return a;
+      }
+      float streak(vec2 p,vec2 anchor,vec2 look,float width,float falloff){
+        vec2 a=p-anchor;
         float z=-dot(a,look);
-        float x=abs(a.x*look.y-a.y*look.x);
-        float d=x/(radius+z*.11);
-        return exp(-d*d*1.65-abs(z)*depth)*smoothstep(-.4,1.,z);
+        float x=dot(a,vec2(look.y,-look.x))/(width+max(0.,z)*.074);
+        return exp(-x*x*1.82-abs(z)*falloff)*smoothstep(-.62,.71,z);
       }
       void main(){
         vec3 look=normalize(ray);
-        float horizontal=atan(look.x,-look.z)*.63661977+.5;
-        float elevation=atan(rise)-horizon;
-        float vertical=.121+elevation*mix(.68,2.91,mapView);
-        float stars=step(.9987,hash(floor(vec2(horizontal,vertical)*vec2(1397.,593.))));
-        // Compress the bottom of the distant panorama smoothly so a single
-        // row of pixels never stretches into vertical streaks on the ocean.
-        float atlasV=vertical>.121?vertical:.121*exp((vertical-.121)/.121);
-        vec3 skyColor=sky(vec2(horizontal,atlasV));
-        // A sunlit veil and cooler zenith in the front-of-stage daylight shot.
-        float sunward=1.-smoothstep(.033,.955,horizontal);
-        float air=sat(.193+elevation*.947-.459*sunward);
-        vec3 noon=mix(vec3(.881,.874,.858),vec3(.278,.558,.681),air);
-        noon=mix(noon,vec3(1.,.988,.969),.934*pow(sunward,1.53));
-        noon=mix(noon,skyColor,.036+.055*smoothstep(.73,1.3,elevation));
-        skyColor=mix(skyColor,noon,(1.-night)*theater*smoothstep(-.16,-.016,elevation));
-        float midnight=night*cue*(1.-mapView)*(1.-smoothstep(.192,.383,haze));
-        skyColor=mix(skyColor,skyColor*vec3(.078,.082,.126),midnight);
-        vec3 sunset=mix(vec3(.913,.511,.239),vec3(1.,.842,.553),smoothstep(-.024,.177,elevation));
-        sunset+=vec3(.081,.069,.087)*max(0.,.67-abs(horizontal-.49));
-        sunset+=(skyColor-vec3(.659,.332,.425))*.096;
-        vec3 west=mix(vec3(.96,.549,.23),vec3(1.,.823,.592),smoothstep(-.056,.171,elevation));
-        west+=vec3(.077,.093,.103)*(sunward-.38)*smoothstep(-.01,.156,elevation);
-        west-=vec3(.108,.128,.097)*smoothstep(.31,.892,horizontal)*smoothstep(.025,.292,elevation);
-        west+=(skyColor-vec3(.562,.281,.42))*.119;
-        sunset=mix(sunset,west,fan);
-        vec2 uvCloud=vec2(horizontal*8.,elevation*39.);
-        float alt=noise(uvCloud*vec2(.481,.81)+vec2(.007*t,3.));
-        float cirrus=noise(uvCloud*vec2(1.274,2.7)+alt*1.094+.013*t);
-        float cloud=(alt-.5)*.222+(cirrus-.5)*.094;
-        sunset+=vec3(.012,-.043,-.073)*smoothstep(-.033,.194,elevation)+vec3(.192,.326,.383)*cloud;
-        sunset*=mix(vec3(1.01,.951,.872),vec3(1.),smoothstep(.04,.218,elevation));
-        skyColor=mix(skyColor,sunset,night*(1.-cue)*theater*smoothstep(-.154,-.039,elevation));
-        skyColor+=vec3(.746,.713,.691)*theater*(1.-night)*(.096*cloud+.047*sunward);
-        skyColor+=stars*night*(1.-theater*(1.-cue))*smoothstep(.24,.79,vertical)*.26;
-        if(elevation>0.||look.y>-.001){gl_FragColor=vec4(skyColor,1.);return;}
-        vec2 p=cameraPosition.xz-look.xz*cameraPosition.y/look.y;
-        vec2 lv=normalize(look.xz);
-        // Wind ripples have a preferred direction, and appear foreshortened
-        // towards the horizon. Blend the two components before reflection.
-        vec2 wind=vec2(.986,-.167);
-        vec2 uv=vec2(dot(p,wind),dot(p,vec2(-wind.y,wind.x)));
-        vec2 q=uv*vec2(1.255,4.19);
-        float h=noise(q+vec2(.526,.109)*t);
-        float d=noise(uv*.413-.056*t);
-        float wave=noise(q*vec2(2.78,3.67)+vec2(.39*t,-.51*t)+h*.78);
-        float cap=noise(q*vec2(4.8,10.)+t*vec2(.57,.88)+wave*1.45);
-        float swell=.48*sin(dot(uv,vec2(2.16,6.83))+d*3.68-.917*t)+.52*sin(dot(uv,vec2(-1.01,9.3))+t*1.27+3.47*wave);
-        float s=.034*(wave-.5)+.033*(h-.5)+.017*(cap-.5)+swell*.009;
+        float az=atan(look.x,-look.z)*.63661977;
+        float el=pov>.5?asin(clamp(look.y,-1.,1.)):atan(rise)-horizon;
+        float midnight=max(nightfall,night*cue*(1.-mapView)*(1.-smoothstep(.192,.383,haze)));
+        vec3 panorama=skyColor(look,az,el,midnight);
+        if(roam>.5)for(int i=0;i<2;i++){
+          vec3 toShell=burstLight[i].xyz-cameraPosition;
+          float angle=max(0.,1.-dot(look,normalize(toShell)));
+          panorama+=burstColor[i]*burstLight[i].w*.179*exp(-angle*83.);
+        }
+        if(el>0.||look.y>-.002){
+          gl_FragColor=vec4(finish(panorama),1.);
+          return;
+        }
+        float distanceToSea=-cameraPosition.y/look.y;
+        vec2 p=cameraPosition.xz+look.xz*distanceToSea;
+        float footprint=distanceToSea/pixels;
+        vec2 lv=look.xz/max(.0001,length(look.xz));
+        vec2 wind=vec2(.12*t,-.21*t);
+        vec4 chop=texture2D(noiseMap,((p+wind*.23)*.591+.5)/256.);
+        // Close to the helm a wave must meet the point sampled on the
+        // boat. Reduce phase distortion and refine the sightline once.
+        vec3 swell=oceanSurface(p+chop.rg*.44*smoothstep(3.,12.,distanceToSea),footprint);
+        if(distanceToSea<6.&&look.y<-.036){
+          vec3 refined=oceanSurface(p+look.xz*swell.x/look.y,footprint);
+          swell=mix(refined,swell,smoothstep(3.,6.,distanceToSea));
+        }
+        p+=look.xz*swell.x/look.y;
+        vec4 ripple=texture2D(noiseMap,((p+wind)*vec2(3.1,8.3)+chop.ba*1.72)/256.);
+        vec4 micro=texture2D(noiseMap,((p-wind*.47)*vec2(14.,28.)+ripple.gb*1.89)/256.);
+        vec2 slope=swell.yz+(ripple.xy-.5)*vec2(.152,.253)+(micro.xy-.5)*vec2(.145,.213);
+        vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
+        float facing=sat(dot(N,-look));
+        vec3 reflected=reflect(look,N);
+        float fresnel=.0204+.9796*pow(1.-facing,5.);
         float strand=texture2D(shore,p/64.+.5).r;
-        float reef=sat(strand+(d-.48)*.159+(h-.5)*.114);
-        float shallow=smoothstep(.18,1.,reef);
-        float light=smoothstep(.69,.99,reef);
-        float sheen=smoothstep(.61,.84,cap*.54+.27*wave+.26*h);
-        vec3 seaDay=mix(vec3(.013,.308,.474),vec3(.071,.74,.699),shallow)+vec3(.35,.21,.13)*light;
-        vec3 seaNight=mix(vec3(.018,.061,.142),vec3(.009,.226,.299),shallow)+vec3(.025,.169,.158)*light;
-        vec3 color=mix(seaDay,seaNight,night)*(1.+s*3.98+(h-.5)*.16+(d-.5)*.27);
-        float reflectY=.226+min(.593,-elevation*1.63+s*1.39);
-        vec2 reflectUV=vec2(horizontal+s*.919,reflectY);
-        // Extended light sources give long glints instead of sharp-edged
-        // bands. A deeper refracted blue remains visible between wavelets.
-        vec3 skyReflection=mix(texture2D(day,reflectUV,1.773).rgb,
-            texture2D(dusk,reflectUV,1.41).rgb,night);
-        float along=exp(6.72*elevation);
-        float fresnel=pow(1.-min(1.,abs(look.y)),3.);
-        float skyAmount=.067+.222*fresnel+along*(.383+night*.273);
-        color=mix(color,skyReflection,sat(skyAmount+s*2.31-.092*shallow));
-        float glint=pow(sat(.486+.44*swell+.766*(cap-.497)+.493*(wave-.51)),7.);
-        float sunColumn=exp(-abs(horizontal-.421+s*2.97)*8.72);
-        color+=vec3(1.,.876,.654)*glint*(.041+.56*sunColumn)*(.35+.65*along)*(1.-.689*night);
-        float swellEdge=pow(sat(.44+.361*swell+.281*h),6.);
-        color+=vec3(.032,.17,.239)*swellEdge*(.141+.581*shallow);
-        color+=vec3(.99,.43,.192)*exp(-abs(horizontal-.452+s)*14.)*along*(.11+.87*sheen);
-        color+=vec3(.3,.533,.63)*sheen*(.087+.18*(1.-night)+.11*along);
-        float surf=fract(strand*4.9+h*.176+wave*.176+.14*cap-.056*t);
-        float lace=(1.-smoothstep(.012,.136,abs(surf-.49)))*smoothstep(.728,.977,strand);
-        float froth=sat(lace*.79+smoothstep(.894,1.012,reef)*(.45+.49*cap));
-        color=mix(color,mix(vec3(.852,.976,.916),vec3(.117,.62,.72),night),froth);
-        vec2 pos=p+vec2(lv.y,-lv.x)*(h*.95+wave*1.55+cap*.91-1.7);
-        vec3 lights=vec3(1.,.474,.125)*(streak(pos,vec2(0.,13.82),lv,1.42,.38)
-          +streak(pos,vec2(19.57,-6.76),lv,.62,.234)+streak(pos,vec2(-18.,.55),lv,1.05,.37)
+        float reef=sat(strand+.25*(chop.r-.5)+.083*(ripple.z-.5));
+        // Estimate optical depth through the reef along the refracted ray.
+        // Sand reflects light through the water twice, with red absorbed first.
+        vec3 transmitted=refract(look,N,1./1.333);
+        float height=.16+6.6*pow(1.-reef,1.65);
+        vec3 T=exp(-vec3(1.74,.674,.483)*height*(1.+.81/max(.55,-transmitted.y)));
+        vec3 deep=mix(vec3(.024,.221,.302),vec3(.014,.057,.119),night);
+        vec3 sand=mix(vec3(.47,.868,.786),vec3(.047,.332,.38),night);
+        vec3 under=deep*(1.-T)+sand*T;
+        if(strand>.28){
+          vec2 bed=p+transmitted.xz*height;
+          vec4 cell=texture2D(noiseMap,(bed*4.1+wind*.62+chop.rg*2.8)/256.);
+          vec2 focus=abs(cell.rg-cell.ba+slope*.58);
+          float lace=exp(-min(focus.x,focus.y)*26.);
+          under+=vec3(.108,.224,.172)*lace*T*(1.11-.73*night);
+        }
+        under*=.914+.167*chop.g+.126*(ripple.w-.5);
+        // Surface roughness broadens the environment reflection. Map the
+        // reflected ray to the sky itself, including its band of distant hills.
+        float angle=atan(reflected.x,-reflected.z)*.63661977;
+        float v=.127+asin(clamp(reflected.y,.0,1.))*.839;
+        vec2 sampleUV=vec2(mix(angle+.5,angle*.5+.65,roam),v);
+        float lod=clamp(2.1+footprint*16.,2.,6.);
+        vec3 reflection=mix(textureLod(day,sampleUV,lod).rgb,textureLod(dusk,sampleUV,lod).rgb,night);
+        vec3 waterPoint=vec3(p.x,max(.028,swell.x+.044),p.y);
+        float skyAccess=1.,contact=0.;
+        if(rt>.5 && theater<.5 && abs(p.x)<40. && abs(p.y)<35.){
+          vec3 hit=sceneRay(waterPoint,reflected,31.,false);
+          vec4 sail=boatRay(waterPoint,reflected,hit.y);
+          if(sail.w>.0||hit.x>.5){
+            vec3 image=sail.w>.0?sail.rgb:glossyLight(hit,waterPoint,reflected,reflection);
+            float dist=sail.w>.0?sail.w:hit.y;
+            contact=1.-smoothstep(.03,1.42,dist);
+            reflection=image;
+            fresnel+=.153+.059*contact;
+            skyAccess=.14;
+          }
+          if(night<.99){
+            vec3 vis=sceneRay(waterPoint,sunKey,10.,true);
+            if(boatRay(waterPoint,sunKey,4.5).w>.0)vis.z=0.;
+            under*=1.-.451*(1.-vis.z)*(1.-night);
+          }
+        }
+        // A rolling, broken meniscus at moored hulls even without tracing.
+        float hull=0.;
+        for(int i=0;i<${moored};i++){
+          vec2 rel=boatPosition[i].xz-p;
+          if(dot(rel,rel)<3.24){
+            vec2 local=(boatFrame[i]*vec4(waterPoint,1.)).xz;
+            float beam=.281*clamp(1.+.221*local.y,.68,1.32);
+            float radius=length(local/vec2(beam,1.237));
+            hull=max(hull,1.-smoothstep(.958,1.47,radius));
+          }
+        }
+        float grazing=pow(1.-sat(-look.y),2.);
+        fresnel+=.039+.159*grazing;
+        vec3 color=mix(under*(1.-.501*contact-.467*hull),reflection,sat(fresnel));
+        // A broad lobe catches the western sky, with a brighter core of
+        // sub-pixel sun reflections on those ripples facing the observer.
+        vec3 west=normalize(vec3(-.147,mix(.271,.076,night),-1.));
+        west=mix(west,sunsetSun,roam*night);
+        west=mix(west,sunKey,clockSky);
+        float sunDot=sat(dot(reflected,west));
+        float spark=pow(sunDot,497.)*1.637+pow(sunDot,43.)*.489;
+        color+=mix(vec3(1.46,1.14,.71),vec3(1.,.383,.214),night)*spark*skyAccess*(1.-.58*night)*(1.-nightfall);
+        float glint=pow(sat(.463+.927*slope.y+.46*(ripple.y-.38)),5.);
+        color+=vec3(.232,.419,.494)*glint*(1.-night*.69);
+        // Broken wave fronts follow the distance field, with patches of
+        // aerated water left behind the more energetic breakers.
+        float breakZone=smoothstep(.763,.984,strand);
+        float front=strand*5.83+swell.x*2.19+.34*chop.r+.115*ripple.r-.117*t;
+        float crest=1.-smoothstep(.022,.193,abs(fract(front)-.52));
+        float bubbles=smoothstep(.39,.81,.449*ripple.z+.551*micro.b);
+        float spray=breakZone*(crest*(.28+.691*bubbles)+.71*bubbles*smoothstep(.848,.994,reef));
+        spray+=hull*bubbles*.412;
+        for(int i=${moored+1};i<boatCount;i++){
+          vec2 rel=p-boatPosition[i].xz;
+          if(dot(rel,rel)>.381)continue;
+          float d=length(rel)+.039*(chop.b-.5)+.024*swell.y;
+          color*=.49+.51*smoothstep(.098,.326,d);
+          float bead=1.-smoothstep(.009,.058,abs(d-.147));
+          spray+=bead*(.208+.59*bubbles);
+        }
+        if(launch.w>.0){
+          vec2 rel=p-launch.xy;
+          vec2 aft=vec2(sin(launch.z),cos(launch.z));
+          float a=dot(aft,rel),x=abs(dot(rel,vec2(aft.y,-aft.x)));
+          float wake=max(.0,launch.w-.025);
+          float width=.095+.324*max(0.,a);
+          float keel=length(vec2(x/.172,a/.341));
+          color*=.69+.31*smoothstep(.72,1.45,keel);
+          float hullLine=length(vec2(x/(.079*clamp(1.+a,.65,1.35)),a/.24));
+          spray+=(1.-smoothstep(.978,1.42,hullLine))*(.151+.454*bubbles);
+          float trail=exp(-abs(x-width+.062*(ripple.g-.5))*24./(1.+a*a*.3));
+          trail+=.764*(1.-smoothstep(0.,width,x));
+          trail*=smoothstep(-.197,.219,a)*(1.-smoothstep(.113,.39+wake*.221,a));
+          spray+=trail*(.249+.924*bubbles+.346*micro.g)*min(1.,wake*1.8);
+        }
+        if(roam>.5)for(int i=0;i<2;i++){
+          vec3 light=normalize(burstLight[i].xyz-waterPoint);
+          float lobe=pow(sat(dot(light,reflected)),63.);
+          color+=burstColor[i]*burstLight[i].w*lobe*skyAccess*(.16+.71*fresnel);
+        }
+        color=mix(color,mix(vec3(.816,.921,.882),vec3(.163,.426,.485),night),sat(spray));
+        // At low incidence the sky dominates Fresnel. Attenuate that
+        // reflection too where the hull blocks its view of the sky.
+        color*=1.-hull*(.273+.478*grazing);
+        vec2 pos=p+vec2(lv.y,-lv.x)*(slope.x*6.+slope.y*2.57);
+        vec3 lights=vec3(1.,.474,.125)*(streak(pos,vec2(0.,13.82),lv,1.21,.31)
+          +streak(pos,vec2(19.57,-6.76),lv,.68,.234)+streak(pos,vec2(-18.,.55),lv,1.05,.37)
           +streak(pos,vec2(17.74,3.72),lv,1.05,.37));
         lights+=vec3(.92,.121,.43)*streak(pos,vec2(-9.,10.),lv,2.16,.208);
         lights+=vec3(.37,.099,.98)*streak(pos,vec2(7.8,10.8),lv,2.36,.21);
         lights+=vec3(.041,.52,.96)*streak(pos,vec2(16.,1.46),lv,1.93,.21);
-        float wavelet=smoothstep(.406,.81,cap*.64+wave*.36);
-        color+=lights*night*(.08+.46*wavelet+.93*sheen)*(.91+.21*thump);
-        // Reflect the island instead of relying on the sky alone. Steep
-        // rays see only close objects; the horizon can see beyond the shore.
-        if(rt>.5 && theater<.5 && abs(p.x)<40. && abs(p.y)<35.){
-          float rippleSlope=sin(46.*uv.y+4.79*h+.85*t+wave*3.)*.033;
-          vec2 slope=vec2(.119*(h-.5)+.091*(wave-.5),s*3.94+.093*(cap-.5)+rippleSlope);
-          vec3 normal=normalize(vec3(slope.x,1.,slope.y));
-          vec3 reflected=reflect(look,normal);
-          vec3 waterPoint=vec3(p.x,.063,p.y);
-          waterPoint.xz+=vec2(lv.y,-lv.x)*(.089*(h-.5)+.096*(wave-.5)+.133*rippleSlope);
-          vec3 hit=sceneRay(waterPoint,reflected,31.,false);
-          float F=.032+.968*pow(1.-abs(dot(normal,look)),5.);
-          vec4 sail=boatRay(waterPoint,reflected,hit.y);
-          if(sail.w>.0||hit.x>.5){
-            vec3 image=sail.w>.0?sail.rgb:glossyLight(hit,waterPoint,reflected,skyReflection);
-            if(sail.w>.0)hit.y=sail.w;
-            float contact=1.-smoothstep(.0,1.1,hit.y);
-            float strength=clamp(.226+.71*F+.135*contact+.073*swell,0.,.753);
-            // Very close to a hull or rock the image blends into the
-            // disturbed surface. Offset its meniscus along local ripples.
-            strength*=.61+.39*smoothstep(.08,.53,hit.y);
-            float windBreak=.456+.463*smoothstep(.034,.767,cap*.46+h*.28+wave*.26);
-            color=mix(color*(1.-.227*contact),image,strength*windBreak);
-            color+=vec3(.251,.357,.432)*froth*(.53+.27*wave)*(1.-.41*night);
-          }
-          // Occluded sunlight under the jetties and in the lee of the boats.
-          if(night<.99){
-            vec3 sun=normalize(vec3(-.611,.619,-.494));
-            vec3 vis=sceneRay(waterPoint,sun,10.,true);
-            if(boatRay(waterPoint,sun,4.5).w>.0)vis.z=0.;
-            color*=1.-.261*(1.-vis.z)*(1.-night);
-          }
-        }
-        float distanceMix=smoothstep(-.142,0.,elevation);
+        float facets=smoothstep(.511,.857,.51*ripple.g+.29*micro.x+.26*chop.r+.953*slope.y);
+        color+=lights*night*(.069+.649*facets+1.38*glint)*(.89+.25*thump);
         color*=mix(vec3(1.),vec3(.192,.28,.424),midnight);
-        color=mix(color,skyColor,distanceMix);
-        float ripple=noise(vec2(horizontal*42.,elevation*1101.)+wave*.517+t*vec2(.39,.72));
-        color+=vec3(.78,.879,.887)*(.13*(ripple-.5)+.054*(h-.5))*distanceMix*(1.-distanceMix)*mix(2.,.601,night);
+        if(nightfall>.001){
+          float beam=sat(dot(moonDirection,reflected));
+          float glimmer=pow(beam,913.)*1.634+pow(beam,86.)*.371;
+          float trace=glimmer*skyAccess*(.18+.82*fresnel);
+          color+=nightfall*(trace*vec3(.622,.862,1.16)+.374*lights*facets);
+          color+=vec3(.029,.176,.246)*nightfall*sat(spray);
+        }
+        // The coloured afterglow spreads over the whole distant stretch
+        // of sea, leaving the wind-ruffled foreground in deep blue shadow.
+        float path=exp(-abs(az+.063+roam*.237+slope.x*.76)*5.9);
+        color+=vec3(.28,.084,.041)*path*night*(1.-nightfall)*(.127+facets)*smoothstep(-.76,-.143,el);
+        float farSea=smoothstep(-.241,.007,el);
+        color=mix(color,panorama,farSea);
         gl_FragColor=vec4(finish(color),1.);
       }`
   });
@@ -195,4 +360,3 @@ export function ocean(scene,uniforms,dusk,day){
   scene.add(mesh);
   return horizon;
 }
-

@@ -1,0 +1,29 @@
+TMR Lands | Character and movement credits
+
+Character data
+The clothed meshes in assets/people.bin use MakeHuman's bundled core
+base mesh, adult shape targets, expression targets and default weights.
+Core assets released under Creative Commons CC0 1.0 Universal.
+Copyright 2020-2021 Data Collection AB, Joel Palmius and Jonas Hauquier.
+https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482
+https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Movement
+The source motion recordings are from the CMU Graphics Lab Motion Capture
+Database. Carnegie Mellon University created this database with support
+from NSF Grant #0196217.
+http://mocap.cs.cmu.edu/
+http://mocap.cs.cmu.edu/faqs.php
+
+Short segments of the following takes are retargeted, reduced to joint
+directions and relative positions, filtered and made cyclic for TMR Lands.
+Walks    007_04, 008_03, 007_12, 132_30
+Dances   060_03, 060_05, 061_02, 061_04, 061_10, 061_15
+
+Position samples are from the 2020 CMU data fit by the dm_control team.
+https://github.com/google-deepmind/dm_control/blob/main/dm_control/locomotion/mocap/cmu_mocap_data.py
+
+The festival guests are fictional. The portrait and fabric sheets, clothes,
+hair, accessories, facial animation and performance logic were made for
+this experience.

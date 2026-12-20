@@ -1,9 +1,12 @@
-import {T,Batch,PI,TAU,cos,sin,random,black,brass,gold,lamp,lit,alloy,paint,linen,timber,sides} from './model.js';
+import {T,Batch,PI,TAU,cos,sin,random,black,brass,gold,lamp,lit,alloy,paint,linen,timber,stone,sides} from './model.js';
+import {wheel as wheelSite} from './routes.js';
 import {stringLights} from './production.js';
+import {floatOnSea} from './swell.js';
+import {fleet} from './yacht.js';
 
 const steel=alloy(0x916357),iron=alloy(0x2a3648),white=lit(0xffdfa3,.518),oak=timber(0x874323);
-const center=[11.462,4.816,-8.047];
-const r=3.227,twist=-.34;
+const center=[wheelSite.x,wheelSite.y,wheelSite.z];
+const {r,angle:twist}=wheelSite;
 // The wheel is a rotating batch, while the gondolas counter-rotate on their own axles.
 function wheel(p){
   for(const s of sides){
@@ -17,6 +20,10 @@ function wheel(p){
       k.rod(i%2?lit(0xff4963,.94):white,[0,.23,0],[r*.258,r*.965,0],.012,.012,4,true);
       k.rod(brass,[0,r-.332,0],[r*.258,r*.965,0],.023,.023,4,true);
       k.rod(brass,[0,r,0],[0,r,-s*.19],.041);
+      if(s>0){
+        k.rod(iron,[0,r,0],[0,r,wheelSite.axle-.176],.03,.021,7);
+        k.rod(brass,[0,r-.219,0],[0,r,wheelSite.axle-.197],.014,.011,5);
+      }
       k.bulb(0,r,s*.04,0xffdc83,.049,.53,.8);
       for(let j=1;j<6;j++){
         const a=j*PI/72;
@@ -32,13 +39,25 @@ function wheel(p){
   }
 }
 function gondola(p,c){
-  p.cyl(c,0,-.417,0,.195,.237,.179,10);
-  p.cyl(gold,0,-.332,0,.25,.251,.039,10);
-  p.cyl(lit(0xffb160,1.131),0,-.223,0,.187,.21,.178,10);
-  for(let j=0;j<6;j++)p.at(0,0,0,TAU*j/6).cyl(iron,0,-.233,.19,.015,.015,.196,5);
-  p.cyl(c,0,-.096,0,.271,.061,.125,10);
-  p.cyl(gold,0,-.011,0,.045,.03,.117,6);
-  p.flare(0,-.227,.174,0xff9256,.722,.8);
+  p.cyl(iron,0,-.474,0,.201,.223,.041,16);
+  p.cyl(c,0,-.407,0,.221,.241,.108,16,1,true);
+  p.cyl(oak,0,-.443,0,.206,.206,.029,16);
+  p.ring(gold,0,-.349,0,.237,.013,false,20);
+  p.ring(lit(0xffb160,1.14),0,-.383,0,.234,.009,false,20);
+  for(const s of sides){
+    p.box(iron,0,-.408,s*.127,.284,.087,.091);
+    p.box(white,0,-.358,s*.127,.285,.013,.092);
+  }
+  for(let j=0;j<8;j++){
+    const k=p.at(0,0,0,j*TAU/8);
+    k.cyl(iron,0,-.226,.23,.007,.007,.263,5);
+    k.bulb(0,-.109,.251,0xffaf62,.012,.19,.417);
+  }
+  p.cyl(c,0,-.062,0,.284,.053,.067,14);
+  p.ring(gold,0,-.093,0,.279,.008,false,20);
+  p.cyl(gold,0,-.011,0,.045,.03,.104,6);
+  p.cyl(lamp,0,-.101,0,.073,.084,.011,10);
+  p.flare(0,-.132,.217,0xff9256,.372,.67);
 }
 function wheelBase(p){
   const q=p.at(...center,twist);
@@ -55,13 +74,42 @@ function wheelBase(p){
 function lightHouse(p){
   const q=p.at(19.57,.711,-6.76);
   const coral=0x9b3635;
-  q.cyl(iron,0,.123,0,.89,.866,.26,14);
+  q.cyl(paint(0x776862,12),0,.123,0,.89,.866,.26,28);
+  q.cyl(stone(0xc2ad93),0,.249,0,.902,.91,.031,28);
+  q.cyl(stone(0x5c5751),0,.028,0,.911,.91,.064,28);
+  q.cyl(stone(0x998a7d),0,.276,0,.777,.753,.045,28);
+  const frame=paint(0x175057);
+  q.box(frame,0,.154,.884,.181,.308,.103);
+  for(let i=-3;i<=3;i++)q.box(timber(i%2?0x79432d:0x874d37),i*.022,.145,.939,.021,.281,.009);
+  for(const s of sides){
+    q.box(stone(0xd8c4a5),s*.109,.157,.91,.037,.326,.079);
+    q.box(stone(0xab9983),s*.109,.016,.912,.053,.032,.091);
+    q.box(frame,0,.145+s*.076,.949,.143,.017,.008);
+    const f=q.at(s*.162,.234,.875);
+    f.box(iron,0,0,0,.027,.073,.037);
+    f.cyl(lamp,0,0,.028,.016,.019,.047,6);
+    f.cyl(frame,0,.033,.028,.026,.006,.021,6);
+    f.flare(0,.002,.031,0xffbe54,.33,.73);
+    f.light(0,0,.078,0xffb564,.492,.912);
+  }
+  q.box(stone(0xdbcaae),0,.315,.885,.279,.038,.154);
+  q.rod(brass,[.05,.14,.946],[.05,.14,.965],.01);
+  q.orb(gold,.05,.14,.969,.009);
+  q.rod(iron,[0,.199,.942],[0,.199,.954],.033,.033,16);
+  q.rod(lit(0xffbb64,1.),[0,.199,.954],[0,.199,.958],.027,.027,16);
+  q.ring(brass,0,.199,.961,.028,.004,true,16);
   for(let j=0;j<5;j++){
     const R=.723-.079*j;
-    q.cyl(j%2?coral:linen,0,.56+j*.629,0,R,R-.078,.638,18);
+    q.cyl(stone(j%2?coral:linen),0,.56+j*.629,0,R,R-.078,.631,24);
     for(let k=0;k<4;k++){
       const w=q.at(0,.56+j*.629,0,k*PI/2);
-      w.box(j%2?lamp:iron,0,0,R-.024,.112,.243,.054);
+      w.box(frame,0,0,R-.024,.122,.254,.067);
+      w.box(j%2?lamp:0x394251,0,0,R+.013,.098,.223,.018);
+      w.box(frame,0,0,R+.024,.009,.227,.008);
+      for(const side of sides){
+        w.box(frame,0,.044*side,R+.024,.108,.009,.008);
+        w.box(stone(0xaf957d),0,.134*side,R-.001,.161,.022,.112);
+      }
     }
   }
   q.cyl(iron,0,3.428,0,.428,.641,.191,18);
@@ -112,37 +160,24 @@ function balloon(p,c,ornament){
   p.light(0,-1.521,0,0xff5f13,2.282,2.94);
   p.light(.441,.072,.541,0xff8c29,1.684,.984);
 }
-function sailboat(p,c){
-  p.patch(linen,24,3,(u,v)=>[sin(TAU*u)*(.227+.231*v),.034+.36*v,cos(TAU*u)*(1.113+.38*v)]);
-  p.cyl(timber(0x9f5734),0,.384,0,.449,.449,.038,24,3.273);
-  p.cyl(iron,0,.319,0,.461,.462,.076,24,3.221);
-  p.box(linen,0,.531,.427,.489,.271,.79);
-  p.box(iron,0,.609,.427,.507,.086,.801);
-  p.box(linen,0,.689,.427,.563,.088,.882);
-  for(const s of sides)p.box(lamp,s*.253,.607,.436,.016,.047,.637);
-  p.rod(iron,[0,.249,-.193],[0,2.988,-.193],.038,.016,7);
-  for(const s of sides){
-    const q=p.at(0,0,-.192,.15*s);
-    q.patch(s>0?lit(0xf9dfbd,.23):lit(c,.21),7,8,(u,v)=>[sin(u*PI)*(1-v)*.254,(s>0?.863:.537)+v*(s>0?2.006:1.919),s*(u*(1-v)*1.189+.045)]);
-    q.rod(brass,[0,2.847,0],[0,.389,s*1.287],.007);
-  }
-  p.bulb(0,2.985,-.19,0xffdc83,.051,.654);
-  p.bulb(0,.648,1.22,0xffb97a,.049,.693);
-  p.light(.45,.713,.152,0xffbf6d,2.677,1.6);
-  p.light(-.539,.677,.131,0xffac69,2.572,1.513);
-}
+export const moorings=[
+  [-18.921,10.471,.96,.817,0xc55537],[17.021,10.473,-1.198,.787,0x3c6a96],
+  [-21.614,-7.614,.811,.85,0xd08442],[1.783,17.14,-.74,.82,0x8f3832],
+  [11.963,15.185,1.14,.617,0x186775],[21.553,.948,-1.12,.926,0xbd5841],
+  [-10.749,15.449,2.023,.519,0xf7bf63]
+];
 export function movement(make){
-  const add=(fn,vessel=false)=>{const b=new Batch(4096);fn(b.root);b.vessel=vessel;return make(b.finish())};
+  const add=fn=>{const b=new Batch(4096);fn(b.root);return make(b.finish())};
   const carousel=add(wheel);carousel.position.set(...center);
   carousel.rotation.order='YXZ';carousel.rotation.y=twist;
   const cars=[];
   for(let i=0;i<24;i++){
     const a=i*TAU/24;
     const car=add(p=>gondola(p,[0xa93556,0x256294,0xa33d36,0xf7a244][i%4]));
-    carousel.add(car);car.position.set(r*cos(a),r*sin(a),0);cars.push(car);
+    carousel.add(car);car.position.set(r*cos(a),r*sin(a),wheelSite.axle);cars.push(car);
   }
-  const animate=[t=>{
-    carousel.rotation.z=t*.063;
+  const animate=[(t,rotation)=>{
+    carousel.rotation.z=rotation??t*.063;
     for(const car of cars)car.rotation.z=-carousel.rotation.z;
   }];
   for(const [x,y,z,s,c] of [[-18.56,7.054,-8.942,1.143,0xbd253d],[18.51,7.97,-10.946,.854,0x176584],[-23.9,4.354,3.135,.627,0xbd8727]]){
@@ -150,11 +185,16 @@ export function movement(make){
     b.position.set(x,y,z);b.scale.setScalar(s);
     animate.push(t=>{b.position.y=y+.22*sin(t*.62+x);b.rotation.y=t*.049;b.position.x=x+.261*sin(t*.26+z)});
   }
-  for(const [x,z,a,s,c] of [[-18.921,10.471,.96,.817,0xc55537],[17.021,10.473,-1.198,.787,0x3c6a96],[-21.614,-7.614,.811,.85,0xd08442],[1.585,17.271,-.82,.82,0x8f3832],[11.963,15.185,1.14,.617,0x186775],[21.553,.948,-1.12,.926,0xbd5841],[-10.749,15.449,2.023,.519,0xf7bf63]]){
-    const b=add(p=>sailboat(p,c),true);
+  const yacht=fleet();
+  for(const [x,z,a,s,c] of moorings){
+    const b=make(yacht(c));
     b.position.set(x,0,z);b.rotation.y=a;b.scale.setScalar(s);
-    animate.push(t=>{b.position.y=.034+.049*cos(t*1.29+z);b.rotation.z=.062*sin(t*1.17+x);b.rotation.x=.029*cos(t*1.517+z)});
+    animate.push(t=>{
+      const wave=floatOnSea(x,z,t,a,1.36*s,.496*s);
+      b.position.y=wave.heave;
+      b.rotation.set(.8*wave.pitch,a,.85*wave.roll,'YXZ');
+    });
   }
-  return t=>{for(const step of animate)step(t)};
+  return (t,rotation)=>{for(const step of animate)step(t,rotation)};
 }
 

@@ -106,7 +106,7 @@ function cascades(scene,U,includeStage){
 // Every spark has a direction on a three-dimensional shell, speed and age.
 // Consecutive points on its trajectory form a tapered incandescent trail.
 function fireworks(scene,U){
-  const r=random(44219),rays=[];
+  const r=random(44219),rays=[],shells=[];
   // time shift, spread, aerial center, palette, number of stars
   const bursts=[
     [.768,2.845,-11.951,9.063,-12.954,0xffb151,139],
@@ -123,52 +123,140 @@ function fireworks(scene,U){
     [2.712,1.326,14.332,7.946,-13.972,0xf79181,85]
   ];
   for(const [start,scale,x,y,z,c,n] of bursts){
+    shells.push(x,y,z,...rgb(c),start,scale);
     for(let i=0;i<n;i++){
       const a=TAU*(i*.618+r(-.031,.031));
       const k=2*(i+.5)/n-1,depth=sqrt(1.-k*k);
       const v=scale*r(.76,1.22)*(i%5?.98:r(.33,.82));
       const dx=cos(a)*depth*v,dz=sin(a)*depth*v;
       const color=i%7?rgb(c):[1,.903,.664],seed=r(0,1);
-      for(let j=0;j<13;j++)rays.push(x,y,z,dx,v*k,dz,...color,start,seed,j/12);
+      rays.push(x,y,z,dx,v*k,dz,...color,start,seed);
     }
   }
-  const geo=buffer(rays,{position:3,velocity:3,flare:3,keyframe:3});
+  // Each star owns one trajectory. Project its tangent to extrude a
+  // subpixel ribbon without gaps, even during the fast initial expansion.
+  const strip=new T.InstancedBufferGeometry(),positions=[],index=[];
+  for(let j=0;j<=10;j++){
+    for(const edge of [-1,1])positions.push(edge,j/10,0);
+    if(j){const k=2*j;index.push(k-2,k-1,k,k,k+1,k-1)}
+  }
+  strip.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  strip.setIndex(index);
+  const data=new T.InstancedInterleavedBuffer(new Float32Array(rays),11);
+  for(const [i,name] of ['launch','velocity','flare','keyframe'].entries())
+    strip.setAttribute(name,new T.InterleavedBufferAttribute(data,i===3?2:3,i*3));
+  strip.instanceCount=rays.length/11;
   const mat=effect(U,`
-    attribute vec3 velocity,flare,keyframe;
-    varying vec3 color;varying float width;
+    attribute vec3 velocity,flare,launch;
+    attribute vec2 keyframe;
+    varying vec3 color;
+    varying float across;
     void main(){
-      float tail=keyframe.z,seed=keyframe.y;
-      float timer=mix(t,phase*.55,playing);
-      float age=mod(timer+keyframe.x,8.8);
-      if(age>2.37||night<.03||mapView<.012){
-        gl_Position=vec4(4.,4.,4.,1.);gl_PointSize=1.;return;
+      float tail=position.y,seed=keyframe.y;
+      float age=mod(mix(t,phase*.55,playing)+keyframe.x,8.8);
+      float visibleShow=max(mapView,.71*roam);
+      if(deskCue.x>.5){
+        age=deskCue.w-.17*keyframe.x;
+        visibleShow=age>=.0?.72:0.;
       }
-      float a=max(0.,age-min(.55,.73*age)*tail);
-      float size=1.-exp(-2.42*a);
-      vec3 point=position+velocity*size;
-      float zoomed=smoothstep(60.,144.,viewDepth);
-      point.y+=zoomed*12.4;
-      point+=velocity*size*zoomed*.43;
-      point.y-=a*a*.902;
+      if(age>2.37||night<.03||visibleShow<.012){
+        gl_Position=vec4(4.,4.,4.,1.);return;
+      }
+      float a=max(0.,age-min(.63,.891*age)*tail);
+      float farView=smoothstep(60.,144.,viewDepth);
+      vec3 speed=velocity*(1.+.43*farView);
+      float drag=exp(-2.42*a);
+      vec3 point=launch+speed*(1.-drag);
+      point+=vec3(.16*a*a,farView*12.4-a*a*.902,.0);
       vec4 eye=viewMatrix*vec4(point,1.);
-      float on=(1.-smoothstep(.829+seed*.121,1.472+seed*.874,age));
-      float spark=step(.964,fract(4.22*seed+1.29*sin(a*11.27+tail*1.417)));
-      float f=(.7+seed*.56+spark*.66)*(1.-tail*.93);
-      float flicker=.88+.12*sin(33.*a+seed*27.);
-      color=mix(flare,vec3(1.,.938,.786),.486*(1.-tail))*f*flicker*on*night*mapView;
-      float w=pixels/max(-eye.z,1.)*(.105-.071*tail+spark*.099);
-      color*=min(1.,w*.837)*(.68+.39*energy+.126*thump);
-      width=w;
-      gl_PointSize=clamp(w,1.,12.);
+      vec3 direction=mat3(viewMatrix)*(speed*(2.42*drag)+a*vec3(.32,-1.804,.0));
+      vec2 projected=direction.xy-eye.xy*direction.z/eye.z;
+      vec2 side=vec2(-projected.y,projected.x)/max(.0001,length(projected));
+      float px=max(.1,-eye.z)/pixels;
+      float width=(.024+.028*seed)*(.36+.64*(1.-tail));
+      eye.xy+=side*position.x*max(px*1.49,2.15*width);
+      across=position.x;
+      float burn=1.-smoothstep(.818+seed*.146,1.366+seed*.997,age);
+      float sparkle=.83+.17*sin(37.*a+seed*27.);
+      float head=exp(-tail*19.);
+      vec3 hot=mix(flare,vec3(1.,.91,.731),head*.75);
+      float fade=smoothstep(.016,.219,age)*pow(1.-tail,1.39);
+      color=hot*burn*fade*sparkle*night*visibleShow*(.59+.53*seed+1.47*head);
+      color*=min(1.,width/px*1.95)*(.78+.28*energy+.244*thump);
       gl_Position=projectionMatrix*eye;
     }`,`
-    varying vec3 color;varying float width;
+    varying vec3 color;
+    varying float across;
     void main(){
-      vec2 uv=gl_PointCoord-.5;float r2=dot(uv,uv);
-      float s=exp(-r2*mix(5.,22.,sat(width*.433)))+.143*exp(-r2*7.);
-      gl_FragColor=vec4(color*s,1.);
+      gl_FragColor=vec4(color*(exp(-across*across*8.)+.137*exp(-across*across*2.)),1.);
     }`);
-  add(scene,new T.Points(geo,mat),4);
+  add(scene,new T.Mesh(strip,mat),4);
+  // The warm, expanding smoke is lit by the same shell as the stars.
+  const vapor=effect(U,`
+    attribute vec3 flare;
+    attribute vec2 burst;
+    varying vec3 color;
+    varying vec2 seed;
+    void main(){
+      float age=mod(mix(t,phase*.55,playing)+burst.x,8.8);
+      float visibleShow=max(mapView,.72*roam);
+      if(deskCue.x>.5){
+        age=deskCue.w-.17*burst.x;
+        visibleShow=age>=.0?.72:0.;
+      }
+      if(age>3.5||night<.03||visibleShow<.012){
+        gl_Position=vec4(4.,4.,4.,1.);gl_PointSize=1.;return;
+      }
+      float farView=smoothstep(60.,144.,viewDepth);
+      vec3 center=position+vec3(age*age*.31,farView*12.4+age*.23,0.);
+      vec4 p=viewMatrix*vec4(center,1.);
+      float radius=(.38+2.19*(1.-exp(-2.23*age))+.34*age)*burst.y;
+      float flash=.45*exp(-age*3.31)+.079*(1.-smoothstep(.68,3.37,age));
+      color=mix(flare,vec3(.438,.46,.683),smoothstep(.06,1.93,age))*flash*night*visibleShow;
+      seed=vec2(position.x,burst.x+age*.53);
+      gl_Position=projectionMatrix*p;
+      gl_PointSize=clamp(radius*(1.+.43*farView)*pixels/max(1.,-p.z),1.,512.);
+    }`,`
+    varying vec3 color;
+    varying vec2 seed;
+    void main(){
+      vec2 p=gl_PointCoord-.5;
+      vec2 q=p*6.31+seed;
+      float v=noise(q);
+      float n=.51*v+.31*noise(q*2.18+v)+.18*noise(q*5.81+v);
+      float cloud=smoothstep(.18,.74,n)*(1.-smoothstep(.01,.49,length(p)));
+      gl_FragColor=vec4(color*(cloud+.47*exp(-dot(p,p)*21.)),1.);
+    }`);
+  add(scene,new T.Points(buffer(shells,{position:3,flare:3,burst:2}),vapor),3);
+  // Follow the very same shell clock as the GPU, also during a radio
+  // drop. Retain the two brightest flashes for the surface reflection.
+  const sources=U.burstLight.value,colors=U.burstColor.value;
+  const slots=bursts.map(([,scale,x,y,z,c])=>({x,y,z,scale,tint:rgb(c)}));
+  let previous=null;
+  return (listener,sound)=>{
+    sources[0].w=sources[1].w=0;
+    if(!listener||U.night.value<.03){previous=null;return}
+    const clock=U.playing.value?U.phase.value*.55:U.t.value;
+    const delta=previous===null?0:clock-previous;
+    previous=clock;
+    for(let i=0;i<bursts.length;i++){
+      const age=(clock+bursts[i][0])%8.8;
+      if(age>1.82)continue;
+      const {x,y,z,scale,tint}=slots[i];
+      if(age<delta&&delta<.55){
+        const dx=listener.x-x,dz=listener.z-z;
+        const distance=Math.hypot(dx,listener.y-y,dz);
+        const pan=sin(listener.yaw-Math.atan2(dx,dz));
+        sound?.boom?.(distance,pan,scale*U.night.value);
+      }
+      const power=clamp(age*14)*scale*Math.exp(-age*2.61)*U.night.value;
+      if(power<=sources[1].w)continue;
+      const primary=power>sources[0].w;
+      if(primary){sources[1].copy(sources[0]);colors[1].copy(colors[0])}
+      const slot=primary?0:1;
+      sources[slot].set(x,y,z,power);colors[slot].fromArray(tint);
+    }
+  };
 }
 
 // A bank of independently timed emitters above the backdrop. A volley is
@@ -213,11 +301,12 @@ function comets(scene,U){
     float fall;
     vec4 flight(){
       age=mod(mix(t,phase*.518,playing)+1.048-pack.x,4.144);
+      if(deskCue.x>.5)age=max(0.,deskCue.w-pack.x);
       float tail=mix(.807,.799,pack.w);
       d=pack.z;
       float a=max(0.,age-tail*d);
       fall=1.-smoothstep(.889+pack.y*.256,1.609+pack.y*.463,age);
-      fall*=smoothstep(-.024,.158,a)*cue;
+      fall*=smoothstep(-.024,.158,a)*max(cue,deskCue.x);
       vec3 p=position+a*velocity;
       p.y-=a*a*1.146;
       p.x+=a*sin(pack.y*12.1)*.066;
@@ -229,7 +318,7 @@ function comets(scene,U){
     attribute float edge;
     varying float dist;
     void main(){
-      if(cue<.01){gl_Position=vec4(4.,4.,4.,1.);return;}
+      if(max(cue,deskCue.x)<.01||deskCue.x>.5&&deskCue.w>2.33){gl_Position=vec4(4.,4.,4.,1.);return;}
       vec4 p=flight();
       vec3 delta=mat3(viewMatrix)*(velocity-vec3(0.,age*2.29,0.));
       vec2 direction=normalize(delta.xy-p.xy*delta.z/p.z);
@@ -251,7 +340,7 @@ function comets(scene,U){
   const mat=effect(U,shared+`
     varying float head;
     void main(){
-      if(cue<.01){gl_Position=vec4(4.,4.,4.,1.);gl_PointSize=1.;return;}
+      if(max(cue,deskCue.x)<.01||deskCue.x>.5&&deskCue.w>2.33){gl_Position=vec4(4.,4.,4.,1.);gl_PointSize=1.;return;}
       vec4 p=flight();
       float glow=.51+.55*sin(7.79*age+pack.y*29.+d*36.);
       head=1.-step(.0001,d);
@@ -409,6 +498,6 @@ export function effects(scene,U,park){
   cascades(park,U,scene);
   mist(scene,U,park);
   jets(scene,U);
-  fireworks(scene,U);
   comets(scene,U);
+  return fireworks(scene,U);
 }

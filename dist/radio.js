@@ -302,8 +302,24 @@ function* render(track) {
   return [L,R];
 }
 
+// The radio uses the full stereo print. Each distant sound system needs
+// only one source direction and a narrower bandwidth. Decimate after a
+// low-pass filter in the same worker, keeping all five feeds under 20 MB.
+function* printScore(request) {
+  if (typeof request==='number') return yield* render(request);
+  const [L,R] = yield* render(request.stage);
+  const mono = new Float32Array(Math.ceil(L.length/2));
+  const sum = i => L[i]+R[i];
+  for (let j=2; j<mono.length-2; j++) {
+    const i=j*2;
+    mono[j]=.25*sum(i)+.146*(sum(i-1)+sum(i+1))-.021*(sum(i-3)+sum(i+3));
+    if (!(j%131072)) yield;
+  }
+  return [mono];
+}
+
 function synthesize(track, callback) {
-  const generator = render(track);
+  const generator = printScore(track);
   let timer;
   function work() {
     const start = performance.now();
@@ -319,17 +335,18 @@ function synthesize(track, callback) {
 
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
   self.onmessage = ({data}) => {
-    const generator = render(data);
+    const generator = printScore(data);
     let result;
     do { result = generator.next(); } while (!result.done);
     postMessage(result.value, result.value.map(ch=>ch.buffer));
   };
 }
 
-// Only the current song and its imminent successor need decoded audio in memory.
-function prepare(context, track) {
+// Only the current song and its imminent successor need stereo buffers.
+function prepare(context, track, mono=false) {
   let worker, cancelRender;
-  const task = { track };
+  const task = { track, bpm:scores[track].bpm };
+  const request = mono?{stage:track}:track;
   task.result = new Promise(resolve => {
     task.cancel = () => {
       worker?.terminate();
@@ -338,23 +355,25 @@ function prepare(context, track) {
     };
     function finish(channels) {
       worker?.terminate();
-      const audio = context.createBuffer(2, channels[0].length, rate);
+      const audio = context.createBuffer(channels.length, channels[0].length, mono?rate/2:rate);
       channels.forEach((channel,i) => audio.copyToChannel(channel,i));
       resolve(audio);
     }
     const fallback = () => {
       worker?.terminate();
-      cancelRender = synthesize(track,finish);
+      cancelRender = synthesize(request,finish);
     };
     try {
       worker = new Worker(import.meta.url,{type:'module'});
       worker.onmessage = event => finish(event.data);
       worker.onerror = event => { event.preventDefault(); fallback(); };
-      worker.postMessage(track);
+      worker.postMessage(request);
     } catch { fallback(); }
   });
   return task;
 }
+
+export const stageFeed=(context,index)=>prepare(context,index,true);
 
 export class Radio {
   constructor({onChange = () => {}} = {}) {
@@ -376,6 +395,26 @@ export class Radio {
   set volume(value) {
     this._volume = clamp(value);
     if (this.bus) this.bus.gain.setTargetAtTime(this.volume, this.context.currentTime, .017);
+  }
+  // The sound system is a wide stereo source at the stage. A head turn
+  // changes the balance and softens upper frequencies behind the listener.
+  // Keep some sound in both ears even when looking directly sideways.
+  listen(direction=0, distance=0) {
+    if (this.direction===direction && this.distance===distance) return;
+    this.direction=direction;
+    this.distance=distance;
+    this._spatial();
+  }
+  _spatial(instant=false) {
+    if (!this.pan) return;
+    const a=this.direction??0;
+    const behind=(1-Math.cos(a))*.5;
+    const range=clamp(((this.distance??0)-4)/9);
+    const now=this.context.currentTime;
+    const ease=(p,v)=>instant?p.setValueAtTime(v,now):p.setTargetAtTime(v,now,.058);
+    ease(this.pan.pan,.419*Math.sin(a));
+    ease(this.tone.gain,-4.63*behind-1.64*range);
+    ease(this.level.gain,1-.093*behind-.186*range);
   }
   async seek(value) {
     const wasPlaying = this.playing;
@@ -407,7 +446,15 @@ export class Radio {
     if (!this.bus) {
       this.bus=ctx.createGain();
       this.bus.gain.value=this.volume;
-      this.bus.connect(ctx.destination);
+      if (ctx.createStereoPanner && ctx.createBiquadFilter) {
+        this.pan=ctx.createStereoPanner();
+        this.tone=ctx.createBiquadFilter();
+        this.tone.type='highshelf';
+        this.tone.frequency.value=2780;
+        this.level=ctx.createGain();
+        this._spatial(true);
+        this.bus.connect(this.tone).connect(this.pan).connect(this.level).connect(ctx.destination);
+      } else this.bus.connect(ctx.destination);
     }
     const revision = ++this.revision;
     clearTimeout(this.sleepTimer);

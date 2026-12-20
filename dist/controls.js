@@ -148,3 +148,90 @@ export function markerLayout(children,north){
   position.measure=largest;
   return position;
 }
+
+// Walking and looking can happen together. Keep held inputs separate
+// from the renderer's clock so a slow frame or a key repeat cannot teleport
+// the viewer. The touch stick owns only its pointer, leaving the canvas free.
+export function firstPersonControls(pad,active,renderer,free){
+  const held=new Set(),keys=['w','a','s','d','arrowleft','arrowright','arrowup','arrowdown'];
+  let pointer=null,side=0,ahead=0,frame=0,previous=0,sticks=null;
+  function move(dt){
+    const api=renderer();
+    const x=side+Number(held.has('d'))-Number(held.has('a'))+(sticks?.x||0);
+    const z=ahead+Number(held.has('w'))-Number(held.has('s'))+(sticks?.z||0);
+    const yaw=Number(held.has('arrowleft'))-Number(held.has('arrowright'))+(sticks?.yaw||0);
+    const pitch=Number(held.has('arrowdown'))-Number(held.has('arrowup'))+(sticks?.pitch||0);
+    if(free()){
+      api.input(x,z,held.has('shift')||Math.hypot(side,ahead)>.914||!!sticks?.sprint,yaw,pitch);
+      return;
+    }
+    if(yaw||pitch)api.rotate(yaw*dt*1.71,pitch*dt*1.26);
+    const speed=.213*dt/Math.max(1,Math.hypot(x,z));
+    api.walk(x*speed,z*speed,dt);
+  }
+  function update(now){
+    frame=0;
+    if(!active())return stop();
+    if(!held.size&&pointer===null&&!sticks)return stop();
+    move(Math.min(.16,Math.max(0,now-previous)/1000));
+    previous=now;
+    frame=requestAnimationFrame(update);
+  }
+  function start(){
+    if(frame)return;
+    previous=performance.now();
+    renderer()?.steering?.(true);
+    // A short discrete step keeps a single key tap useful.
+    move(.077);
+    frame=requestAnimationFrame(update);
+  }
+  function stop(){
+    if(frame)cancelAnimationFrame(frame);
+    renderer()?.steering?.(false);
+    if(free()&&(frame||held.size||pointer!==null))renderer()?.action('halt');
+    frame=0;held.clear();
+    pointer=null;sticks=null;side=ahead=0;
+    pad.firstElementChild.style.transform='';
+    pad.classList.remove('moving');
+  }
+  function steer(e){
+    if(e.pointerId!==pointer)return;
+    const rect=pad.getBoundingClientRect();
+    const x=e.clientX-rect.left-rect.width/2,z=rect.top+rect.height/2-e.clientY;
+    const radius=rect.width*.323,divisor=Math.max(radius,Math.hypot(x,z));
+    side=x/divisor;ahead=z/divisor;
+    pad.firstElementChild.style.transform='translate('+(side*radius)+'px,'+(-ahead*radius)+'px)';
+    start();
+  }
+  pad.addEventListener('pointerdown',e=>{
+    if(!active()||pointer!==null)return;
+    pointer=e.pointerId;pad.setPointerCapture(pointer);
+    pad.classList.add('moving');steer(e);
+  });
+  pad.addEventListener('pointermove',steer);
+  for(const name of ['lostpointercapture','pointercancel','pointerup']){
+    pad.addEventListener(name,e=>{if(e.pointerId===pointer)stop()});
+  }
+  window.addEventListener('keyup',e=>{
+    if(held.delete(e.key.toLowerCase())&&free()&&active())move(0);
+  });
+  window.addEventListener('mousemove',e=>{
+    if(!document.pointerLockElement||!active())return;
+    renderer().rotate(-e.movementX*.00232,e.movementY*.00206);
+  });
+  window.addEventListener('blur',stop);
+  document.addEventListener('visibilitychange',stop);
+  return {
+    stop,
+    gamepad(value){
+      if(!value&&!sticks)return;
+      sticks=value;
+      if(sticks)start();
+      else if(!held.size&&pointer===null)stop();
+    },
+    press(key){
+      if(!active()||!keys.includes(key)&&!(free()&&key==='shift'))return false;
+      held.add(key);start();return true;
+    }
+  };
+}

@@ -4,12 +4,17 @@
 import {T} from './model.js';
 
 const width=2048,leafSize=6;
+// Seven moorings, one launch and three pairs of race marks. Instances
+// sharing geometry reuse a single tree even if they move independently.
+export const moored=7,seaObjects=moored+1+6;
 export function preciseUniforms(){
   return {
     nearTree:{value:null},glassRoots:{value:new T.Vector2(-1,-1)},
-    boatRoot:{value:new Int32Array(7).fill(-1)},
-    boatFrame:{value:Array.from({length:7},()=>new T.Matrix4())},
-    boatPosition:{value:Array.from({length:7},()=>new T.Vector3())}
+    boatCount:{value:0},
+    boatRoot:{value:new Int32Array(seaObjects).fill(-1)},
+    jibColor:{value:Array.from({length:moored},()=>new T.Vector3())},
+    boatFrame:{value:Array.from({length:seaObjects},()=>new T.Matrix4())},
+    boatPosition:{value:Array.from({length:seaObjects},()=>new T.Vector3())}
   };
 }
 export function buildPrecision(U,batches,boats){
@@ -33,12 +38,14 @@ export function buildPrecision(U,batches,boats){
       const sky=.5+.5*N[a+1],ao=.22+.78*access.array[a/3*2]/255;
       const sun=Math.max(0,-N[a]*.611+N[a+1]*.619-N[a+2]*.494)*access.array[a/3*2+1]/255;
       const channel=k=>{
-        const base=pigment.array[a+k]/255,light=spill.array[a+k]/118;
+        const base=type===29?1:pigment.array[a+k]/255,light=spill.array[a+k]/118;
         const noon=base*((.441+.45*sky)*ao+sun*.547+.212*light+.297*emission);
         const dusk=base*((.124+.196*sky)*ao+.741*light+emission)+.067*light;
         return Math.min(255,Math.round(157*noon))+256*Math.min(255,Math.round(157*dusk));
       };
-      data.push(P[a],P[a+1],P[a+2],channel(0),
+      // A negative first channel marks the jib. Apply its per-instance
+      // colour after the intersection so every rig can share this tree.
+      data.push(P[a],P[a+1],P[a+2],type===29?-1-channel(0):channel(0),
         P[b]-P[a],P[b+1]-P[a+1],P[b+2]-P[a+2],channel(1),
         P[c]-P[a],P[c+1]-P[a+1],P[c+2]-P[a+2],channel(2));
     }
@@ -83,8 +90,12 @@ export function buildPrecision(U,batches,boats){
     build(hall.geometry,(x,y,z,t)=>z> -6.55&&Math.abs(x)<4.4&&t<16),
     build(tidal.geometry,(x,y,z,t)=>t!==5&&(z+.05)*Math.cos(-.34)+(x-13.35)*Math.sin(-.34)>.093)
   );
+  const roots=new Map();
   boats.forEach(({batch},i)=>{
-    U.boatRoot.value[i]=build(batch.geometry,()=>true);
+    const key=batch.geometry.attributes.position;
+    if(!roots.has(key))roots.set(key,build(batch.geometry,()=>true));
+    if(batch.sailTint)U.jibColor.value[i].fromArray(batch.sailTint);
+    U.boatRoot.value[i]=roots.get(key);
   });
   const rows=Math.ceil(data.length/(4*width));
   const padded=new Float32Array(4*width*rows);
@@ -93,13 +104,21 @@ export function buildPrecision(U,batches,boats){
   texture.minFilter=texture.magFilter=T.NearestFilter;
   texture.needsUpdate=true;
   U.nearTree.value=texture;
-  return ()=>{
-    boats.forEach(({group},i)=>{
-      group.updateWorldMatrix(true,false);
-      U.boatFrame.value[i].copy(group.matrixWorld).invert();
-      U.boatPosition.value[i].copy(group.position);
-    });
-  };
+  return ()=>updateBoatFrames(U,boats);
+}
+
+// The waterline also uses these transforms with ray tracing disabled.
+export function updateBoatFrames(U,boats){
+  U.boatCount.value=0;
+  boats.forEach(({group},i)=>{
+    if(i>=moored&&(!U.roam.value||!group.visible)){
+      U.boatPosition.value[i].set(1000,1000,1000);return;
+    }
+    U.boatCount.value=i+1;
+    group.updateWorldMatrix(true,false);
+    U.boatFrame.value[i].copy(group.matrixWorld).invert();
+    U.boatPosition.value[i].copy(group.position);
+  });
 }
 
 export const triangleShader=`
@@ -108,7 +127,7 @@ export const triangleShader=`
   vec4 entryAt(int i){
     return texelFetch(nearTree,ivec2(i & 2047,i >> 11),0);
   }
-  vec4 meshRay(int root,vec3 start,vec3 dir,float limit){
+  vec4 meshRay(int root,vec3 start,vec3 dir,float limit,vec3 tint){
     if(root<0)return vec4(0.);
     int address=root;
     int end=int(entryAt(address).w);
@@ -145,8 +164,14 @@ export const triangleShader=`
       }
     }
     if(closest>=limit)return vec4(0.);
+    bool jib=pigment.x<0.;
+    if(jib)pigment.x=-pigment.x-1.;
     vec3 evening=floor(pigment/256.);
     vec3 daylight=pigment-256.*evening;
-    return vec4(mix(daylight,evening,night)/157.,closest);
+    vec3 color=mix(daylight,evening,night)/157.;
+    return vec4(jib?color*tint:color,closest);
+  }
+  vec4 meshRay(int root,vec3 start,vec3 dir,float limit){
+    return meshRay(root,start,dir,limit,vec3(1.));
   }
 `;
