@@ -176,7 +176,7 @@ export function accessories(person,lod,style=0){
     };
     const silver=person.cut===8;
     trainer(b,j,m,s,silver,person.cut===9);
-    ticket(b,j,m,silver?1:style);
+    ticket(b,j,m,silver||style>=6?1:style);
   }
   if(person.cut<8)necklace(b,person,style);
   return cache[slot]=b.finish();

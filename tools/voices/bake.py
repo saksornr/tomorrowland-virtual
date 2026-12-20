@@ -88,12 +88,15 @@ class Studio:
         style = (1 - blend) * self.voice(a) + blend * self.voice(b)
         spoken = line.replace("’", "'")
         spoken = spoken.replace("Understory", "Under story")
-        who = PROPER_NAME.search(spoken)
+        # Keep each name in sentence order, including lines like
+        # “Dre plays drums. CJ makes us sound good.”
+        names = PROPER_NAME.findall(spoken)
         sounds = self.phonemes.phonemize(PROPER_NAME.sub("Ralph", spoken), lang=lang)
-        if who:
+        if names:
             marker = self.phonemes.phonemize("Ralph", lang=lang)
-            assert marker in sounds
-            sounds = sounds.replace(marker, NAMES[who.group()])
+            head, *parts = sounds.split(marker)
+            assert len(names) == len(parts), (key, line, sounds)
+            sounds = head + "".join(NAMES[name] + tail for name, tail in zip(names, parts))
         tokens = self.phonemes.tokenize(sounds)
         assert 0 < len(tokens) == len(sounds) < 500
         if key in {"five", "lead", "clap", "switch", "finish", "play"} or "." in key:
@@ -193,8 +196,7 @@ def bake(studio, cache, dest, part, name, script):
     for key, line in script.items():
         if name == "sidecast":
             part = int(key.split(".")[0])
-        who = PROPER_NAME.search(line)
-        version = "deess-1" + (NAMES[who.group()] if who else "")
+        version = "deess-1" + "/".join(NAMES[name] for name in PROPER_NAME.findall(line))
         stamp = json.dumps([version, ROLES[part], key, line]).encode()
         take = cache / (hashlib.sha256(stamp).hexdigest() + ".clip")
         if not take.exists():

@@ -23,6 +23,7 @@ import {venue} from '../dist/venues.js';
 import {bowl} from '../dist/arena.js';
 import {audience} from '../dist/crowd.js';
 import {terrace} from '../dist/terrace.js';
+import {residents,leads} from '../dist/leads.js';
 import {reliefs} from '../dist/reliefs.js';
 const dir=fileURLToPath(new URL('../dist/',import.meta.url));
 const read=path=>readFileSync(dir+path);
@@ -35,7 +36,8 @@ for(const name of pictures){
  assert.equal(data.readUInt32LE(4)+8,data.length,name);
 }
 const routes=['mainstage',...stages.map(s=>s.id).slice(1)];
-const views=['island','island-day','mali','play-mali','cj','play-cj','roam','roam-day','roam-blue','roam-eyes','roam-day-eyes','roam-blue-eyes'];
+const views=['island','island-day',...residents.map(p=>p.id),...leads.map(p=>'play-'+p.id),
+  'roam','roam-day','roam-blue','roam-eyes','roam-day-eyes','roam-blue-eyes'];
 for(const route of routes){
   for(const l of ['day','gold','blue']){
     for(const k of cameraList(routes.indexOf(route)).keys())views.push(route+'-'+l+'-'+k);

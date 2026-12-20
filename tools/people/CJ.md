@@ -2,6 +2,8 @@
 
 CJ is a fictional 30-year-old live sound engineer from Long Beach. The design adapts the short hair, athletic frame, white tank and jeans of a supplied game screenshot into an original adult character. He carries a watch from his dad and works with Dre, a drummer, and Toni, a photographer. Their [stories](../../dist/cj.js) connect at a sidewalk show and an early recording session.
 
+[Neckwear](../../dist/neckwear.js) fits Dre’s headphones and Toni’s camera to each person’s shirt. The padded cups and camera lens use turned profiles, with smaller details reserved for close range. The straps, body and lens move together on Toni’s chest.
+
 ## Body, clothing and movement
 
 - [cj.py](cj.py) shapes CJ’s jaw, brows, cheeks and shoulders on an adult MakeHuman base and preserves the eyelid and mouth movements. Follow the [character build guide](README.md) to rebuild the three mesh resolutions.

@@ -1,5 +1,5 @@
-// Only the browser recognizer and UI are simulated. No audio device or
-// network connection is used. Advance the timers at the turn boundaries.
+// Simulate the browser recognizer, UI and audio scheduling. Advance the
+// timers at turn boundaries without a network connection or audio device.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';

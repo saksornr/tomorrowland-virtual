@@ -20,7 +20,8 @@ for(const [i,s] of ['mainstage','grove','tidal','bloom','afterglow'].entries()){
     angles.push([s+'-'+mode+'-people',i,4,mode,true]);
   }
 }
-for(const guest of ['mali','cj'])angles.push([guest,-3,1,'gold'],['play-'+guest,-3,0,'gold']);
+for(const guest of ['mali','cj','dre','toni'])angles.push([guest,-3,1,'gold']);
+for(const lead of ['cj','mali'])angles.push(['play-'+lead,-3,0,'gold']);
 const layout=[['wide',1600,1000],['tall',504,1092],['square',1000,1000]];
 // Finish the close POV plates first, including the direction facing
 // the crowd. A rerun can refresh just these with the people argument.

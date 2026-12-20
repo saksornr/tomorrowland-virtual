@@ -5,6 +5,8 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {T,PI,TAU,sides} from '../dist/model.js';
 import {decodePeople,participant} from '../dist/ensemble.js';
+import {accessories} from '../dist/accessories.js';
+import {dre,toni} from '../dist/cj.js';
 import {faces} from '../dist/faces.js';
 import {perform,sampleClip,danceClock} from '../dist/choreography.js';
 import {transport} from '../dist/radio.js';
@@ -102,6 +104,35 @@ for(const f of faces){
   assert(along.normalized&&along.count===chart.count);
   for(let v=0;v<along.count;v++){
     if(chart.getX(v)===17||person.cut===9)close(tangent.fromBufferAttribute(along,v).length(),1,.009);
+  }
+}
+// Check both the close-up rig and the simplified shadow/crowd mesh.
+// Reselecting a standard guest with the same body must remove the prop.
+for(const guest of [dre,toni]){
+  const person=actors[guest.build];
+  assert.equal(guest.build,faces[guest.face].build);
+  for(const lod of [0,1]){
+    const prop=accessories(person,lod,guest.accessory);
+    geometry(prop);
+    actor.select(person,guest.face,lod,guest.hair,false,guest.seed,guest.accessory);
+    assert(actor.mesh.children.some(part=>part.visible&&part.geometry===prop));
+    const {position,bone,chart}=prop.attributes;
+    const parts=new Set();
+    let left=0,right=0,nape=0;
+    for(let i=0;i<position.count;i++){
+      if(bone.getX(i)!==2)continue;
+      parts.add(chart.getX(i));
+      const x=position.getX(i),y=position.getY(i);
+      assert(y>.62&&y<.88&&Math.abs(x)<.105);
+      if(Math.abs(x)<.01&&y>.827&&position.getZ(i)>.029)nape++;
+      if(x<-.025)left++;
+      if(x>.025)right++;
+    }
+    assert(left>40&&right>40&&nape>0&&parts.has(22)&&parts.has(37));
+    assert.equal(parts.has(52),guest===toni); // woven shoulder straps
+    assert.equal(parts.has(53),guest===toni); // glass lens
+    actor.select(person,guest.face,lod,guest.hair);
+    assert(!actor.mesh.children.some(part=>part.geometry===prop));
   }
 }
 actor.record(actors[0],-1);

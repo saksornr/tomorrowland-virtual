@@ -30,11 +30,138 @@ function front(person){
   };
 }
 
+// A small lathe for the turned aluminium, padded cups and camera lens.
+// Each profile runs from back to front. A boxier exponent rounds only
+// the edges of the camera body. All distances scale with the wearer.
+function turned(b,kind,place,profile,n=24,box=1){
+  const curve=t=>Math.sign(t)*Math.pow(Math.abs(t),box);
+  b.panel(kind,b.fine?n:Math.ceil(n*.51),profile.length-1,(u,v,i,j)=>{
+    const [h,r,d=r,shade=1]=profile[j];
+    const x=curve(cos(TAU*u)),y=curve(sin(TAU*u));
+    return [place(x*r,y*d,h),shade,x*r/.015,y*d/.015];
+  });
+}
+
+function headphones(b,sample){
+  const n=b.fine?22:13;
+  const band=[];
+  // The yoke rests on the shoulders behind the neck. Put the padded
+  // cups against the actual garment and rotate each one slightly out.
+  for(let i=0;i<=n;i++){
+    const a=(i/n-.5)*3.316;
+    band.push(V(.061*sin(a),.835+.013*sin(a)**2,.051*cos(a)-.005));
+  }
+  b.cord(22,band,.0058,.961);
+  b.cord(37,band.map(p=>p.clone().add(V(0,.0038,0))),.0027);
+  for(const s of [-1,1]){
+    const cx=.049*s,y=.786;
+    const z=Math.min(sample(cx,y),sample(cx,y-.021),sample(cx-.01*s,y-.017))-.006;
+    const ear=(a,h,d)=>V(cx+.849*a+s*(.515*d+.103*h),y+.982*h+.19*d,
+      z+.524*s*a+.159*h-.835*d);
+    const anchor=band[s<0?0:n],hinge=ear(.021*s,.014,.011);
+    const pivot=V(s*.064,.841,-.033);
+    const elbow=V(s*.068,.821,Math.min(-.058,sample(s*.067,.815)-.008));
+    b.cord(22,[anchor,pivot,elbow,hinge],.0058);
+    b.cord(37,[anchor,pivot,elbow,hinge].map(p=>p.clone().add(V(s*.0051,.001,0))),.00137);
+    b.oval(37,hinge.x,hinge.y,hinge.z,.004,.0046,.004,.89,9);
+    turned(b,22,ear,[[-.008,.005],[-.005,.021,.022,.8],[.001,.024,.026],
+      [.007,.023,.025],[.009,.021,.023],[.011,.02],[.015,.0195],
+      [.018,.0179],[.02,.013],[.0203,0]]);
+    turned(b,37,ear,[[.009,.021,.022],[.01,.0215,.0225],[.012,.021,.022],[.013,.02,.021]]);
+    if(!b.fine)continue;
+    turned(b,19,ear,[[.017,.0184],[.0175,.0188],[.0187,.0176],[.019,.0163]],30);
+    turned(b,37,ear,[[.02,.0125],[.0206,.0119],[.0209,.0106],[.02,.01]]);
+    const studs=[.004,.007,.005,.003];
+    for(let i=0;i<4;i++){
+      const x=(i-1.5)*.0028;
+      b.cord(37,[ear(x,-studs[i],.0203),ear(x,studs[3-i],.0203)],.00072);
+    }
+  }
+}
+
+function filmCamera(b,sample){
+  const height=.691,span=.038;
+  let back=0;
+  for(const x of [-.033,-.018,0,.018,.033]){
+    for(const y of [-.022,0,.022])back=Math.min(back,sample(x,height+y));
+  }
+  back-=.0036;
+  const body=(x,y,d)=>V(x-.062*y,height+y+.062*x+.105*d,back+.105*y-d);
+  const lens=(x,y,d)=>body(x+.004,y-.003,d);
+  // Webbing travels over both shoulders and tapers at the anchor rings.
+  for(const s of [-1,1]){
+    // Both halves meet across the nape. Rotate the strap edges with
+    // the turn over the shoulder, then run flat down the chest.
+    const wrap=b.fine?14:7,path=[];
+    for(let i=0;i<=wrap;i++){
+      const a=i/wrap*TAU*.25;
+      path.push(V(.048*s*sin(a),.841+.006*sin(a)**2,.018+.026*cos(a)));
+    }
+    path.push(V(.048*s,.845,-.009));
+    const n=b.fine?29:15;
+    const end=body(span*s,.013,.009);
+    for(let i=1;i<=n;i++){
+      const t=i/n,x=s*(.048-.009*t),y=mix(.844,end.y,t);
+      const hit=Math.min(sample(x,y),sample(x-.005,y),sample(x+.005,y));
+      path.push(V(x,y,Math.min(hit-.005,-.015*(1-t)+end.z*t)));
+    }
+    path[path.length-1]=end;
+    for(let pass=0;pass<13;pass++)for(let i=wrap+1;i<path.length-1;i++){
+      path[i].z=Math.min(path[i].z,(path[i-1].z+path[i+1].z)*.5);
+    }
+    b.panel(52,2,path.length-1,(u,t,i,j)=>{
+      const p=path[j].clone();
+      const a=Math.min(1,j/wrap)*TAU*.25;
+      const half=(u-.5)*(.0102-.0057*clamp((t-.85)/.14));
+      p.x+=half*sin(a);
+      p.y-=s*half*.25*cos(a);
+      p.z+=s*half*cos(a);
+      return [p,.92+.08*sin(t*Math.PI),u,t*12.1];
+    },true);
+    b.oval(37,end.x,end.y,end.z,.0034,.0034,.0034,.953,10);
+  }
+  // Stacked case, silver top plate, shutter, winding wheel and finder.
+  turned(b,22,body,[[0,.034,.019],[.003,.038,.022],[.017,.038,.022],
+    [.02,.036,.02],[.0206,.034,.018],[.0206,0]],32,.175);
+  const plate=(x,y,d)=>body(x,y+.016,d);
+  turned(b,37,plate,[[0,.0378,.007],[.019,.0378,.007],[.021,.0364,.006],[.021,0]],24,.139);
+  const finder=(x,y,d)=>body(x-.019,y+.016,d);
+  turned(b,22,finder,[[.021,.008,.0043],[.022,.0073,.0039],[.0222,0]],20,.271);
+  if(b.fine){
+    for(const x of [-.029,.027]){
+      const wheel=(a,h,d)=>body(x+a,.022+d,.01-h);
+      const r=x<0?.006:.008;
+      turned(b,22,wheel,[[0,r],[.004,r],[.0045,r*.92],[.005,0]],18);
+      const p=body(x,.027,.01);
+      b.oval(x<0?37:19,p.x,p.y,p.z,.003,.0017,.003,.961,10);
+    }
+    const grip=(x,y,d)=>body(x-.029,y-.005,d);
+    turned(b,22,grip,[[.017,.009,.016],[.024,.008,.016],[.026,.006,.015],[.0263,0]],20,.37);
+    const flash=(x,y,d)=>body(x+.024,y+.016,d);
+    turned(b,26,flash,[[.021,.008,.0034],[.0216,.0074,.0031],[.0217,0]],18,.251);
+    const point=body(-.006,.016,.022);
+    b.oval(19,point.x,point.y,point.z,.0018,.0018,.0012,.971,7);
+  }
+  turned(b,37,lens,[[.02,.018],[.022,.0186],[.024,.0181],[.025,.0165]],32);
+  turned(b,22,lens,[[.023,.0165],[.029,.0169],[.031,.0164],[.035,.0164],
+    [.037,.0167],[.038,.0162],[.0384,.013],[.036,.012],[.032,.011],[.032,0]],32);
+  if(b.fine){
+    for(let i=0;i<3;i++){
+      const d=.026+.0026*i;
+      turned(b,i===0?19:37,lens,[[d,.0165],[d+.0006,.0172],[d+.0013,.0166]],32);
+    }
+    turned(b,37,lens,[[.0383,.015],[.0386,.0142],[.0383,.0138]],32);
+  }
+  turned(b,53,lens,[[.033,.0119],[.035,.009],[.0366,.004],[.0369,0]],32);
+}
+
 export function necklace(b,person,style){
   if(!style||style===4)return;
   b.bone=2;
   const street=style===5,lanyard=street||style===2;
   const sample=front(person);
+  if(style===6)return headphones(b,sample);
+  if(style===7)return filmCamera(b,sample);
   const y=lanyard?.678:style===1?.731:.773;
   const n=b.fine?27:15;
   const fall=lanyard?.047:style===1?.042:.039;

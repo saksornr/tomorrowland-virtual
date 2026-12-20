@@ -72,7 +72,7 @@ const follow=[
   ['Where did you start singing?','How many of you are there?'],
   ['In a queue?','Do you still get lost?'],
   ['How did you save up?','Did you tell them you made it?'],
-  ['Do you miss the waves?','Are you moving back?'],
+  ['Ever miss the waves?','Are you moving back?'],
   ['What’s your best trade so far?','What did you give them?'],
   ['Does your dad dance?','What’s his favorite record?']
 ];
@@ -84,7 +84,7 @@ function record(lead){
     lines['detail'+i]=detail;
   });
   lines.moredre='What happened next?';
-  lines.detaildre=cjHere?'Did we keep it?':'Did he use it?';
+  lines.detaildre=cjHere?'We kept that take, right?':'Did he use it?';
   lines.moretoni='Did you get the shot?';
   lines.detailtoni='How did they react?';
   if(cjHere){

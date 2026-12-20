@@ -319,7 +319,7 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
       if(near){
         actor=close[n]??=participant(U);
         if(!actor.mesh.parent)group.add(actor.mesh);
-        actor.select(person,index,lod,style,shades,seed,other.featured?1:jewels);
+        actor.select(person,index,lod,style,shades,seed,other.featured?.accessory??(other.featured?1:jewels));
         actor.record(person,filming?(i===6?0:i):-1);
         n++;
       }else{

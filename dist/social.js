@@ -274,7 +274,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     const origin={cj:'Your first gig?',dre:'How’d you meet Toni?',toni:'Old photographs?'};
     const crew=chat.bandmate?{
       band:'How’s the crew?',
-      ...(resident.id==='dre'?{detail:'Did we keep it?',story1:'You and Toni?',more1:'That first show?',detail1:'Where was I?'}:
+      ...(resident.id==='dre'?{detail:'We kept that take?',story1:'You and Toni?',more1:'That first show?',detail1:'Where was I?'}:
         {detail1:'My birthday gift?'})
     }:null;
     options.replaceChildren(...list.map((action,i)=>{

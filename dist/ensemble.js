@@ -166,8 +166,9 @@ const vertex=`
       p.y+=length(trailing.xy)*.104*free;
       p.z-=abs(trailing.z)*.293*free;
     }
-    if(bone.x==2.&&chart.x<38.&&chart.x>=19.&&chart.x!=31.&&chart.x!=32.&&chart.x!=33.&&chart.x!=34.){
-      float sway=1.-smoothstep(.606,.821,p.y);
+    if(bone.x==2.&&(chart.x>=52.||chart.x>=19.&&chart.x<=30.||chart.x>=35.&&chart.x<=37.)){
+      // The optical elements and camera case hang as one rigid piece.
+      float sway=1.-smoothstep(.606,.821,max(.724,p.y));
       p.x+=.294*trailing.x*sway*sway;
       p.z-=.41*length(trailing.xy)*sway;
     }
@@ -439,6 +440,18 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+streetSh
       specColor=vec3(.52,.59,.67);
       rough=.336;
     }
+    if(kind==52.){
+      float border=smoothstep(.32,.416,abs(uv.x-.5));
+      float cord=cos(uv.x*124.)*cos(uv.y*47.);
+      pigment=mix(vec3(.102,.094,.092),vec3(.66,.411,.228),border)*(.927+.164*pore+.071*cord);
+      micro=.000044*cord;
+      rough=.781;
+    }else if(kind==53.){
+      float ring=smoothstep(.47,.76,length(uv));
+      pigment=mix(vec3(.053,.047,.071),vec3(.145,.217,.239),ring);
+      specColor=vec3(.035,.047,.061);
+      rough=.157;
+    }
     if(skin>.5){
       pigment*=.966+.037*pore+.031*coarse;
       micro+=.000011*(pore-.5);
@@ -459,7 +472,7 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+streetSh
       pigment=vec3(.759,.478,.248);
       specColor=vec3(.617,.314,.116);
       rough=.316;
-    }else if(kind>=38.)silver(kind,rest,world,uv,V,N,pigment,micro,rough,specColor,sparkle);
+    }else if(kind>=38.&&kind<=47.)silver(kind,rest,world,uv,V,N,pigment,micro,rough,specColor,sparkle);
     N=emboss(world,N,micro);
     rough=filterRoughness(N,rough);
     float depth=-(viewMatrix*vec4(world,1.)).z;
@@ -554,6 +567,13 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+streetSh
     vec3 col=sqrt(max(vec3(.0),pigment*pigment*irradiance+specular));
     col+=rim*(sheen*(light*(1.-.623*shadow)+kick*edgeLight)+vec3(.047,.046,.059)*up);
     if((kind>=38.&&kind<=47.&&kind!=45.)||kind==50.)col+=reflection(N,V,main,light,beam,sparkle,shadow);
+    if(kind==53.){
+      vec3 R=reflect(-V,N);
+      float sky=smoothstep(-.17,.32,R.y);
+      float window=1.-smoothstep(.11,.27,length(uv-vec2(-.235,.284)));
+      col+=mix(vec3(.043,.017,.066),vec3(.049,.157,.194),sky);
+      col+=window*vec3(.16,.18,.193)+.41*reflection(N,V,main,light,beam,sparkle,shadow);
+    }
     if(kind==21.){
       vec3 R=reflect(-V,N);
       col+=mix(vec3(.081,.061,.093),gel*.417,smoothstep(-.041,.298,R.y));

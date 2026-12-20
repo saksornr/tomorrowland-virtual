@@ -2,6 +2,7 @@
 // It doubles as the gallery for browsers that cannot create a GL context.
 import {stages,cameraList} from './data.js';
 import {media} from './media.js';
+import {atGate,playing} from './leads.js';
 import {nearestLight,readTime} from './daylight.js';
 export const routes=['mainstage',...stages.slice(1).map(s=>s.id)];
 export const urlStage=()=>routes.indexOf(location.hash.slice(1).toLowerCase().split('/')[0]);
@@ -34,7 +35,8 @@ export function preview(stage,shot,light,pins,facingCrowd=false){
   const roam=document.body.dataset.view==='roam';
   const eyes=document.body.dataset.camera==='eyes';
   const stop=roam&&light==='gold'?preset(true).arrival:null;
-  const name=eyes&&(stop==='mali'||stop==='cj')||!eyes&&(stop==='play-mali'||stop==='play-cj')?stop:roam?
+  const featured=eyes?atGate(stop):playing(stop);
+  const name=featured?stop:roam?
     'roam'+(light==='gold'?'':'-'+light)+(eyes?'-eyes':''):
     stage<0?light==='day'?'island-day':'island':routes[stage]+'-'+light+'-'+(facingCrowd?'people':shot);
   const map=document.body.dataset.view==='map';

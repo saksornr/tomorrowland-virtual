@@ -6,12 +6,12 @@ export const cj={
   tone:[.661,.393,.266],roots:[.102,.074,.071],shirt:0xf5f5f0,accent:0x94b7d2
 };
 export const dre={
-  id:'dre',name:'Dre',job:'Drummer',voice:18,tag:8,face:3,build:1,hair:1,
+  id:'dre',name:'Dre',job:'Drummer',accessory:6,voice:18,tag:8,face:3,build:1,hair:1,
   x:-1.192,z:10.391,yaw:-2.667,height:.224,seed:2.131,favorite:1,
   tone:[.573,.371,.273],roots:[.136,.094,.079],shirt:0x263747,accent:0xf8b966
 };
 export const toni={
-  id:'toni',name:'Toni',job:'Photographer',voice:19,tag:9,face:27,build:5,hair:7,
+  id:'toni',name:'Toni',job:'Photographer',accessory:7,voice:19,tag:9,face:27,build:5,hair:7,
   x:-.798,z:10.381,yaw:2.476,height:.214,seed:3.925,favorite:3,
   tone:[.604,.372,.263],roots:[.153,.103,.076],shirt:0xdb7046,accent:0xf8de93
 };

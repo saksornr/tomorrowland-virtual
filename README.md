@@ -79,7 +79,7 @@ On touchscreens, use the left stick to move and drag elsewhere to look. Push the
 
 ## CJ and the festival crew
 
-[Play as CJ](https://tomorrowland.saksorn.com/#roam/sunset/play-cj) to start at the festival gate with Dre and Toni. CJ is the starting character in a new Free Roam game. Older passports keep their character, clothes, stamps, lap times and friends. Walk with **W A S D** or the touch stick, drag to look around, switch cameras with **C** and dance with **G**. Open the passport with **M** and choose **Find Dre** or **Find Toni**. They remember CJ and tell the story of their first gigs from their own perspective.
+[Play as CJ](https://tomorrowland.saksorn.com/#roam/sunset/play-cj) to start at the festival gate with Dre and Toni. CJ is the starting character in a new Free Roam game. Older passports keep their character, clothes, stamps, lap times and friends. Walk with **W A S D** or the touch stick, drag to look around, switch cameras with **C** and dance with **G**. Open the passport with **M** and choose **Find Dre** or **Find Toni**. Look for Dre’s gold-trimmed headphones and Toni’s film camera. They remember CJ and tell the story of their first gigs from their own perspective.
 
 [Meet CJ](https://tomorrowland.saksorn.com/#roam/sunset/eyes/cj) to talk to him in first person. Press **T** or tap his name. Ask about the snare he recorded in his dad’s garage, or choose **More → Love your outfit** to hear about his watch. Share a story or a dance and choose **Be friends** to trade wristbands. Open the friends list with **J** to return to the gate or invite him to a show. See [CJ’s design notes](tools/people/CJ.md) for the character, clothing and portrait.
 
