@@ -42,11 +42,13 @@ ROLES = [
     ("af_nova", "af_heart", .41, 1.075, .97),
     ("bf_lily", "bf_emma", .38, 1.10, .986),
     ("af_kore", "af_heart", .37, 1.09, 1.015),
+    ("af_heart", "af_bella", .44, 1.066, 1.027),
 ]
 
 # Keep the same vowel and stress in every introduction and repeated
 # name, regardless of the punctuation that comes immediately after it.
 NAMES = {
+    "Mali": "mɑːlˈiː",
     "Javier": "hˌɑːviˈɛɹ", "Eli": "ˈiːlaɪ", "Luis": "lʊˈiːs",
     "Remy": "ɹˈɛmi", "Caleb": "kˈeɪləb", "Reece": "ɹˈiːs",
     "Kian": "kˈiːən", "Amir": "əmˈɪɹ", "Bea": "bˈiː",

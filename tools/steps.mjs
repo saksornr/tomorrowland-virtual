@@ -7,11 +7,17 @@ import {stairs} from '../dist/routes.js';
 import {tread,stature} from '../dist/gait.js';
 import {visitorRig} from '../dist/visitor.js';
 import {fitTraveller} from '../dist/skeleton.js';
+import {mali} from '../dist/mali.js';
 import {participant} from '../dist/ensemble.js';
 
 export function checkSteps(field,people){
-  const person=people[0],guest=participant({});
-  guest.select(person,1,0,3,false);
+  checkFootwear(field,people,0,1,3);
+  checkFootwear(field,people,mali.build,mali.face,mali.hair);
+}
+
+function checkFootwear(field,people,build,face,hair){
+  const person=people[build],guest=participant({});
+  guest.select(person,face,0,hair,false);
   const bind=fitTraveller(person);
   const matrices=Array.from({length:16},()=>new T.Matrix4());
   const animate=visitorRig(matrices);
@@ -19,7 +25,7 @@ export function checkSteps(field,people){
   const {chart,position}=guest.mesh.children[1].geometry.attributes;
   for(let i=0;i<position.count;i++){
     const kind=chart.getX(i);
-    if(position.getY(i)>=.012||kind!==12&&kind!==13)continue;
+    if(position.getY(i)>=.012||kind!==12&&kind!==13&&kind!==22)continue;
     const p=new T.Vector3().fromBufferAttribute(position,i);
     shoes[Number(p.x>0)].push(p);
   }
@@ -32,7 +38,7 @@ export function checkSteps(field,people){
     let left=(up?1:-1)*Math.tan(angle)*(len*.5-.06);
     // Approach beside the obstacle at the centre of the west landing.
     if(!angle&&!field.valid(x-s*.16,z-c*.16))left=w*.161;
-    const j=new Journey(field);
+    const j=new Journey(field,()=>{},{asMali:build===mali.build});
     j.reset({x:x+s*along+c*left,z:z+c*along-s*left,yaw:stair.angle+angle+(up?0:PI)});
     j.move(0,1,sprint);
     let samples=0;
@@ -61,5 +67,5 @@ export function checkSteps(field,people){
   for(const flight of stairs)for(const angle of [0,.246,-.514]){
     for(const up of [true,false])for(const sprint of [true,false])cross(flight,angle,up,sprint);
   }
-  console.log('Stair approaches and skinned soles passed.',{cases,placements,maxDepthMM:Math.ceil(worst*8000)});
+  console.log('Stair approaches and skinned soles passed.',{build,cases,placements,maxDepthMM:Math.ceil(worst*8000)});
 }

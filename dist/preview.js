@@ -31,8 +31,11 @@ export function preview(stage,shot,light,pins,facingCrowd=false){
   if(document.body.classList.contains('ready')&&!document.body.classList.contains('still'))return;
   light=nearestLight(light);
   const w=innerWidth,h=innerHeight;
-  const name=document.body.dataset.view==='roam'?
-    'roam'+(light==='gold'?'':'-'+light)+(document.body.dataset.camera==='eyes'?'-eyes':''):
+  const roam=document.body.dataset.view==='roam';
+  const eyes=document.body.dataset.camera==='eyes';
+  const stop=roam&&light==='gold'?preset(true).arrival:null;
+  const name=stop==='mali'&&eyes?'mali':stop==='play-mali'&&!eyes?'play-mali':roam?
+    'roam'+(light==='gold'?'':'-'+light)+(eyes?'-eyes':''):
     stage<0?light==='day'?'island-day':'island':routes[stage]+'-'+light+'-'+(facingCrowd?'people':shot);
   const map=document.body.dataset.view==='map';
   const type=w/h<(map?.688:.802)?'tall':map&&w/h<1.223?'square':'wide';
@@ -62,4 +65,3 @@ const initial=preset(dusk);
 document.body.dataset.view=initial.roaming?'roam':initial.stage<0?'map':'stage';
 if(initial.roaming)document.body.dataset.camera=initial.first?'eyes':'follow';
 preview(initial.stage,initial.shot,initial.light,null,initial.facingCrowd);
-

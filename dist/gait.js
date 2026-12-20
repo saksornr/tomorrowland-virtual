@@ -114,8 +114,10 @@ function support(body,yaw,turn,s,reach,roll){
     const delta=h-body.y;
     return Math.abs(delta)<.091?delta/stature-along*rise-.052*(1-level):-1;
   }
-  return Math.max(sample(-.013,.111),sample(.013,.111),sample(0,-.047),sample(-.031,.055),sample(.031,.055),
-    sample(-.027,-.023),sample(.027,-.023));
+  // Include the trailing edge of the round heel pad. The hip and
+  // ankle rotate on different axes when placing a foot at low speed.
+  return Math.max(sample(-.013,.113),sample(.013,.113),sample(0,-.053),
+    sample(-.034,.055),sample(.034,.055),sample(-.029,-.032),sample(.029,-.032));
 }
 
 // In stance the ankle travels backwards at exactly the ground speed.

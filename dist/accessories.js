@@ -4,7 +4,7 @@ import {necklace} from './neckwear.js';
 
 const V=(...v)=>new T.Vector3(...v);
 const power=x=>Math.sign(x)*Math.abs(x)**.74;
-function trainer(b,j,m,s){
+function trainer(b,j,m,s,boot=false){
   const ankle=j('ankle');
   const n=b.fine?22:12;
   b.bone=11+7*m;
@@ -19,8 +19,37 @@ function trainer(b,j,m,s){
       return [q,.78+.22*v,u,v];
     });
   }
-  panels(sole,13);panels(shoe,12);
+  panels(sole,boot?22:13);panels(shoe,boot?45:12);
   b.oval(22,ankle.x,.003,ankle.z-.031,.032,.003,.073,.723,b.fine?16:9);
+  if(boot){
+    // The boot rim follows the shin. Overlap the instep flex panel so
+    // the ankle stays closed at the extremes of the dance steps.
+    b.bone=10+7*m;
+    const knee=j('knee');
+    const point=(u,h,r)=>{
+      const a=TAU*u;
+      return ankle.clone().lerp(knee,(h-ankle.y)/(knee.y-ankle.y))
+        .add(V(r*sin(a),0,-r*1.09*cos(a)));
+    };
+    const cuff=(kind,rings)=>b.panel(kind,n,rings.length-1,(u,v,i,k)=>{
+      const [h,r]=rings[k];
+      return [point(u,h,r),.8+.2*v,u,v];
+    });
+    cuff(45,[[.027,.019],[.045,.027],[.062,.028],[.069,.026],[.075,.0285],[.086,.027],
+      [.093,.0295],[.097,.0285],[.115,.0318],[.123,.034],[.126,.033],[.127,.022]]);
+    cuff(22,[[.104,.03],[.105,.032],[.115,.034],[.117,.032]]);
+    cuff(41,[[.062,.027],[.064,.029],[.066,.028]]);
+    for(let i=0;i<(b.fine?7:4);i++){
+      const a=.049+i*(b.fine?.009:.016);
+      for(const sign of [-1,1]){
+        const u=.063*sign;
+        const hole=point(u,a,.03+.004*clamp((a-.071)/.04));
+        b.oval(41,hole.x,hole.y,hole.z,.0026,.00255,.00186,.9,6);
+        b.cord(22,[hole,point(0,a+.003,.037),point(-u,a+.008,.032)],.0015);
+      }
+    }
+    return;
+  }
   const change=ankle.clone().add(V(.02*s,-.007,-.036));
   if(!b.fine)return;
   b.cord(20,[change.clone().add(V(s*.008,.001,-.024)),
@@ -106,8 +135,10 @@ export function accessories(person,lod,style=0){
     const j=k=>{
       const p=V(...person.joints[k]);p.x*=s;return p;
     };
-    trainer(b,j,m,s);ticket(b,j,m,style);
+    const silver=person.cut===8;
+    trainer(b,j,m,s,silver);
+    ticket(b,j,m,silver?1:style);
   }
-  necklace(b,person,style);
+  if(person.cut!==8)necklace(b,person,style);
   return cache[slot]=b.finish();
 }

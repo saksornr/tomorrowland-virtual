@@ -35,7 +35,7 @@ for(const name of pictures){
  assert.equal(data.readUInt32LE(4)+8,data.length,name);
 }
 const routes=['mainstage',...stages.map(s=>s.id).slice(1)];
-const views=['island','island-day','roam','roam-day','roam-blue','roam-eyes','roam-day-eyes','roam-blue-eyes'];
+const views=['island','island-day','mali','play-mali','roam','roam-day','roam-blue','roam-eyes','roam-day-eyes','roam-blue-eyes'];
 for(const route of routes){
   for(const l of ['day','gold','blue']){
     for(const k of cameraList(routes.indexOf(route)).keys())views.push(route+'-'+l+'-'+k);
@@ -256,4 +256,3 @@ const count=draw.population;
 console.log({sets:sets.length,views:galleryCount,pictures:pictures.length,vertices:set.reduce((n,b)=>n+b.count,0),
   islandPeople:count(false),concertPeople:count(true)});
 console.log('All camera presets, photos, lighting, geometry, schedules and beat cues passed.');
-

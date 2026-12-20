@@ -15,6 +15,7 @@ import {stature} from '../dist/gait.js';
 import {Journey} from '../dist/journey.js';
 import {terrain} from '../dist/terrain.js';
 import {startingSpot,eyes,attendeeFrame} from '../dist/attendee.js';
+import {mali} from '../dist/mali.js';
 import {performers,script,guestName,thread} from '../dist/cast.js';
 import {readBank,articulate} from '../dist/speech.js';
 import {calls,exchanges,sideLines,sideKey} from '../dist/sidecast.js';
@@ -30,7 +31,7 @@ function banks(){
   for(const [index,name] of performers.entries()){
     const b=Uint8Array.from(read('voices/'+name+'.bin')).buffer;
     const clip=readBank(b),text=script(index);
-    for(let j=0;j<8;j++){
+    for(let j=0;j<(index===mali.voice?1:8);j++){
       const firstName=guestName(index,j);
       assert(text['hello'+j].includes(firstName)&&text['name'+j].includes(firstName));
       names.add(firstName);
@@ -64,7 +65,7 @@ function banks(){
     }
     assert.equal(length,b.byteLength,name);
   }
-  assert.equal(names.size,128);
+  assert.equal(names.size,129);
   const raw=Uint8Array.from(read('voices/sidecast.bin')).buffer,side=readBank(raw);
   let length=4+new DataView(raw).getUint32(0,true);
   for(const [index] of performers.entries()){
@@ -279,6 +280,49 @@ function stageTest(draw,scene,U){
   }
 }
 
+function guestAtGate(j,s,render){
+  assert(j.travel({type:'mali'}));
+  render(0,true);
+  const person=s.chosen;
+  assert.equal(person?.name,mali.name);
+  const at=3*person.k/s.stride;
+  assert.deepEqual([...s.roles[5].looks.slice(at,at+3)],[mali.face,mali.hair,0]);
+  const session=s.begin(person,{stage:-1,x:j.x,z:j.z,yaw:j.yaw,island:j.island});
+  assert(safeSeat(session.seat));
+  const book=new Friends(memory);
+  const chat=new Conversation(session,book);
+  assert.equal(chat.say('How old are you?').key,'age');
+  assert.equal(chat.say('Tell me about yourself').key,'story0');
+  assert.equal(chat.say('That dress looks great').key,'style');
+  for(const action of ['make','crystal','flower']){
+    assert.equal(chat.next,action);
+    assert(script(person.voice)[chat.reply(action).key]);
+  }
+  assert.equal(chat.say('Do you play piano?').key,'story1');
+  assert.equal(chat.say('Who won?').key,'more1');
+  assert.equal(chat.say('What did you play?').key,'detail1');
+  assert.equal(chat.reply('more').key,'more0');
+  assert.equal(chat.say('How did you fix it?').key,'detail0');
+  assert.equal(chat.reply('join').key,'join');
+  chat.reply('dance');chat.reply('finish');
+  assert.equal(new Conversation(session,new Friends(memory)).greeting,'encore');
+  s.end(true);
+  j.character(true);
+  assert(new Journey(j.field,()=>{},j.data).asMali);
+  render(0,true);
+  assert(!s.list.some(g=>g.id===person.id),'Guest duplicated the playable avatar');
+  j.character(false);
+  render(0,true);
+  assert.equal(s.chosen?.id,person.id);
+  j.first=false;
+  assert(j.travel({type:'mali',play:true}));
+  assert(j.asMali&&j.viewpoint(1.6).hero);
+  j.character(false);
+  j.first=true;
+  j.reset();
+  return person;
+}
+
 function pathTest(draw,U,field){
   const j=new Journey(field),s=draw.social;
   j.first=true;
@@ -295,6 +339,7 @@ function pathTest(draw,U,field){
     draw(camera,0,false,j);
     draw.animate(camera);
   };
+  const featured=guestAtGate(j,s,render);
   render(0,true);
   const face=s.chosen;
   assert(face&&face.i===5,'Group not visible in portrait at the gate');
@@ -352,7 +397,7 @@ function pathTest(draw,U,field){
   assert.equal(a[k],seat.place.x);assert.equal(a[k+2],seat.place.z);
   assert.equal(again.name,session.name);
   s.end(true);
-  for(const [stage,venue] of stages.entries()){
+  for(const guest of [face,featured])for(const [stage,venue] of stages.entries()){
     s.stage=stage;
     const spot=startingSpot(stage);
     const eye=eyes(stage,spot);
@@ -362,18 +407,20 @@ function pathTest(draw,U,field){
     camera.rotation.set(-.04,yaw,0,'YXZ');
     camera.updateProjectionMatrix();camera.updateMatrixWorld();
     draw(camera,0,stage===0,spot);draw.animate(camera);
-    const invited=s.invite(face.id,camera);
-    assert(invited,'No room for '+face.name+' at '+venue.name);
+    const invited=s.invite(guest.id,camera);
+    assert(invited,'No room for '+guest.name+' at '+venue.name);
     const visit=s.begin(invited,{stage,x:spot.x,z:spot.z,yaw});
-    assert(visit.invited&&visit.id===face.id&&visit.i===stage);
-    assert.equal(visit.voice,face.voice);
+    assert(visit.invited&&visit.id===guest.id&&visit.i===stage);
+    assert.equal(visit.voice,guest.voice);
     assert.notEqual(visit.position,visit.id);
     s.advance(true);s.frame(camera,yaw,.04);
     draw(camera,0,stage===0,spot);draw.animate(camera);
     assert(Number.isFinite(visit.depth)&&visit.depth<.42,'Visitor at '+venue.name);
+    if(guest===featured)assert(scene.getObjectByName('Nearby festival guests').children.some(
+      child=>child.visible&&child.geometry===actors[mali.build].shapes[0]()));
     s.end(true);
     draw(camera,0,stage===0,spot);draw.animate(camera);
-    assert(s.list.some(g=>g.id===face.id),'Guest stays at '+venue.name);
+    assert(s.list.some(g=>g.id===guest.id),'Guest stays at '+venue.name);
     s.visitor=null;
   }
   s.stage=-1;
@@ -382,8 +429,8 @@ function pathTest(draw,U,field){
 }
 // Follow both hands through a complete phrase. The center of the
 // partner's face sits .521 half-frames above the optical axis.
-function sharedSightline(actors){
-  const person=actors[0],fit=fitTraveller(person);
+function sharedSightline(actors,person){
+  const fit=fitTraveller(person);
   const pose=Array.from({length:16},()=>new T.Matrix4());
   const joints=Array.from({length:19},()=>new T.Matrix4());
   const rig=visitorRig(pose);
@@ -482,7 +529,8 @@ const field=terrain(unpack('island.walk'));
 const scene=new T.Scene(),U=worldUniforms();
 U.monitors={value:true};U.motion.value=1;
 const actors=decodePeople(unpack('people.bin'));
-sharedSightline(actors);
+sharedSightline(actors,actors[0]);
+sharedSightline(actors,actors[mali.build]);
 highFive(actors);
 const draw=audience(scene,{at:()=>[0,0,0]},U,field,[],actors);
 draw.social.enabled=true;

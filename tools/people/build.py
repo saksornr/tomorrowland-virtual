@@ -14,6 +14,7 @@ from tailor import clothes
 from anatomy import anatomy
 from phrases import capture
 from rows import rows
+from mali import couture, likeness
 
 # Cut, shape interpolation, build, mass. Each cut takes many different
 # prints, grooms, heights, accessories, face maps and movement clips.
@@ -26,6 +27,7 @@ CAST = [
     (True,(.14,.15,.71), .25,.17),
     (True,(.16,.68,.16), .07,.01),
     (True,(.51,.16,.33), .18,.35),
+    (True,(.095,.815,.09), .18,.123),
 ]
 
 
@@ -61,12 +63,17 @@ def build(root, count, mocap):
         s.shape(*row)
         s.female = row[0]
         s.cut = i
+        if i == 8:
+            likeness(s)
         s.head_mask = s.p[np.array(s.faces['body']),1].max(axis=1)>.856
         actor = dict(joints=joints(s),cut=i,female=row[0],scalp=measure(s),shapes=[])
         for fine in [True,False]:
             pieces = list(head(s,weights,fine))
-            pieces.extend(anatomy(s,weights,fine))
-            pieces.extend(clothes(s,weights,fine))
+            if i == 8:
+                pieces.extend(couture(s,weights,fine))
+            else:
+                pieces.extend(anatomy(s,weights,fine))
+                pieces.extend(clothes(s,weights,fine))
             actor['shapes'].append(pack(pieces,chunks))
         actor['shapes'].append(pack(list(rows(pieces)),chunks,False))
         print(i,actor['shapes'],flush=True)

@@ -178,10 +178,11 @@ export function passages(regions,stride,footprints,terrain){
   const turns=new Float32Array(regions[5].length/stride);
   const clocks=new Float64Array(turns.length);
   const animate=promenade(regions[5],stride,terrain,footprintsAt[5],place,turns,clocks);
-  let previousHold=null;
-  function move(owner,pos,concert,clock,hold=null){
+  let previousHold=null,previousHidden=-1;
+  function move(owner,pos,concert,clock,hold=null,hidden=-1){
     if(!owner&&!previous)return;
-    const x=pos.x,z=pos.z,reset=previous!==owner||concert!==previousConcert;
+    const x=pos.x,z=pos.z,reset=previous!==owner||concert!==previousConcert||hidden!==previousHidden;
+    previousHidden=hidden;
     const travel=reset?1:Math.hypot(x-eyeX,z-eyeZ);
     const crossing=!reset&&travel<.177;
     const vx=crossing&&travel?(x-eyeX)/travel:0,vz=crossing&&travel?(z-eyeZ)/travel:0;
@@ -207,7 +208,7 @@ export function passages(regions,stride,footprints,terrain){
       const street=i===5&&!!owner.mode;
       const lane=!street&&crossing;
       for(let k=0;k<data.length;k+=stride){
-        if(data[k+20]===5)continue;
+        if(data[k+20]===5||i===5&&k===hidden)continue;
         const a=data[k]-x,b=data[k+2]-z;
         if(a*a+b*b>(street?5.76:lane?1:.164)||Math.abs(data[k+1]-pos.y)>.376)continue;
         const d=Math.hypot(a,b),key=(i<<20)+k;

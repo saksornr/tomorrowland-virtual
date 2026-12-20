@@ -1,5 +1,6 @@
 import {coast,groveHill,ridge,contour,islets} from './geography.js';
 import {stops,paths,plazaPath,ports} from './routes.js';
+import {media} from './media.js';
 import {icon} from './icons.js';
 import {directions} from './directions.js';
 import {gates,clock} from './coastal.js';
@@ -134,7 +135,8 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
   function start(from,first){
     map??=chart();
     last=0;mode=null;
-    const destination=typeof from==='string'?stops.find(s=>address(s)===from):
+    const gate=from==='mali'||from==='play-mali';
+    const destination=gate?{type:'mali',play:from==='play-mali'}:typeof from==='string'?stops.find(s=>address(s)===from):
       stops.find(s=>s.type==='stage'&&s.stage===from);
     renderer().explore(destination,first);
     if(from==='coastal-run')tour().race();
@@ -229,6 +231,25 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
       '<div class="passportText"><b>'+body.seen.size+' of '+stops.length+' stamps</b><p>'+
       (body.complete?'Headliner outfit unlocked. Visit a market to change.':'Use each activity to fill your passport and unlock the Headliner outfit.')+'</p>'+
       '<p>Pin a stop to follow the gold route on foot or by boat. Travel takes you there now.</p></div>';
+    const character=document.createElement('section');
+    character.className='character';
+    character.innerHTML='<img width="66" height="66" alt=""><div><b>Mali</b><small>'+
+      (body.asMali?'Playing as Mali':'Festival gate · Costume designer')+'</small></div>'+
+      '<button id="meetMali" class="primary">'+icon('chat',17)+'Meet Mali</button>'+
+      '<button id="playMali">'+icon('person',17)+(body.asMali?'Switch back':'Play as Mali')+'</button>';
+    character.querySelector('img').src=media('mali-portrait.webp');
+    character.querySelector('#meetMali').onclick=()=>{
+      waypoint=null;last=0;tips.textContent='';
+      dismiss();start('mali',true);viewChange('mali');
+    };
+    character.querySelector('#playMali').onclick=()=>{
+      const play=!body.asMali;
+      body.character(play);
+      if(play&&body.walking)body.frameOutfit();
+      dismiss();viewChange(-1);
+      toast(play?'Playing as Mali':'Back in your festival outfit');
+    };
+    node.append(character);
     const race=document.createElement('button');
     race.id='course';
     race.innerHTML=icon('flag',22)+'<span><b>Coastal Run</b><small>1.17 km · '+

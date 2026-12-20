@@ -1,3 +1,4 @@
+import {mali,maliStories} from './mali.js';
 import {thread,acceptSuggestion} from './cast.js';
 
 // A small, offline dialogue system. Typed and dictated lines take the
@@ -61,6 +62,22 @@ export function interpret(text,last,misses=0,person){
   const matched=intents.find(([,test])=>test.test(line))?.[0];
   if(['boundary','sorry','bye','repeat','rest','no','comfort'].includes(matched)&&
     !(matched==='no'&&['ask','crew','when'].includes(last)))return matched;
+  if(person?.voice===mali.voice){
+    // The piano duet is a second thread. Listeners can follow it
+    // without losing their place in the story of the broken clasp.
+    if((last==='story1'||last==='more1')&&
+       (maliStories[1][3].test(line)||/\b(who won|what happened|tell me more|then what|go on|really|which one)\b/.test(line))){
+      return last==='story1'?'more1':'detail1';
+    }
+    if(/\b(piano|duet|instruments?|contest|hobbies|hobby)\b/.test(line)||
+       /\byour sister\b/.test(line)&&!['story','more'].includes(last))return 'story1';
+    if(/\b(how old|your age|birthday|age)\b/.test(line))return 'age';
+    if(/\b(jasmine|name mean|named you|your grandma|your grandmother)\b/.test(line))return 'flower';
+    if(/\b(crystals?|necklace|headpiece|headband|jewel(le)?ry|sparkles?|stones?|gems?|earrings?)\b/.test(line))return 'crystal';
+    if(/\b(shoes|boots|feet)\b/.test(line))return 'shoes';
+    if(/\b(stitch(ed)?|sew|handmade|how long|you make|you made|who made|designed|make it)\b/.test(line)&&
+       (['style','crystal'].includes(last)||/\b(it|this|that|outfit|dress|skirt|clothes|clothing|top|costume)\b/.test(line)))return 'make';
+  }
   if(last==='musicTalk'){
     if(/\b(bass|bassline|drop|beat|drums?|first one|first option)\b/.test(line))return 'bass';
     if(/\b(melod(y|ies)|tune|sing|singing|lyrics|chorus|second one|both)\b/.test(line))return 'melody';
@@ -174,6 +191,15 @@ export class Conversation{
   get next(){
     const r=this.memory;
     if(r.upset)return 'sorry';
+    if(this.person.voice===mali.voice){
+      if(this.last==='play')return 'story1';
+      if(this.last==='story1')return 'more1';
+      if(this.last==='more1')return 'detail1';
+      if(this.last==='detail1')return 'musicTalk';
+      if(this.last==='style')return 'make';
+      if(this.last==='make')return 'crystal';
+      if(this.last==='crystal'||this.last==='name')return 'flower';
+    }
     if(this.last==='ask')return 'new';
     if(this.last==='musicTalk')return 'bass';
     if(this.last==='song')return 'play';
@@ -215,7 +241,7 @@ export class Conversation{
       if(this.dancing)r.dances++;
       this.dancing=false;
     }
-    if(['story','more','detail','style','song','play','first','clap','five','moves','new','back','home','solo',
+    if(['story','more','detail','story1','more1','detail1','style','crystal','flower','make','shoes','song','play','first','clap','five','moves','new','back','home','solo',
         'bass','melody','visiting','kindred','laterOn',
         'together','arrived','awhile','okay','kind','photo','comfort','joke','mood','tip',
         'finish','rest','laugh'].includes(action))r.shared=true;

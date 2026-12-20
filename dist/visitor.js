@@ -3,6 +3,7 @@
 // silhouette for shadows and for play before the portrait data arrives.
 import {T,PI,TAU,cos,sin,clamp,mix,sides,Batch,paint,random} from './model.js';
 import {head} from './lighting.js';
+import {mali} from './mali.js';
 import {bodyShadow} from './grounding.js';
 import {brdf} from './materials.js';
 import {solarShader} from './sunlight.js';
@@ -387,9 +388,15 @@ export function visitorRig(matrices){
     // torso twist. It hangs still when the character stops walking.
     const lag=gait*(.029+.068*run)*sin(stride-.61);
     pivot(15,1,-.006,.663,.092,-.051*gait*(1.-cos(2.*stride-.3)),-lag,lag+.048*dance*wave);
-    const glance=clamp(Math.atan2(sin(body.yaw-body.heading),cos(body.yaw-body.heading)),-.724,.724);
-    pivot(2,1,0,.819,0,clamp(-body.pitch,-.279,.281)-.65*lean+.016*breath+.111*dance*nod,
-      glance*.61-.631*twist+.096*dance*wave,-.61*cant);
+    // A close orbit can put the camera in front of the visitor. Meet
+    // the lens there and let the shoulders settle before the next step.
+    const front=(body.frontView||0)*idle;
+    const pose=body.asMali?front*(.81+.19*(motion?cos(body.time*.93):1)):0;
+    const angle=body.yaw-body.heading;
+    const look=Math.atan2(sin(angle),cos(angle));
+    const glance=mix(clamp(look,-.724,.724)*.61,-sin(look)*.883,front);
+    pivot(2,1,0,.819,0,clamp(-body.pitch,-.279,.281)*(1-.664*front)-.65*lean+.016*breath+.111*dance*nod,
+      glance-.631*twist+.096*dance*wave,-.61*cant-.044*pose);
     for(const [m,s] of sides.entries()){
       const a=3+6*m;
       if(rest){
@@ -426,13 +433,17 @@ export function visitorRig(matrices){
       const spread=pair?.126+.071*s*swingBeat-.066*portrait:close?.127-.114*dance:.127+dance*(.192+.281*air+.111*sin(phase*PI*.523+s));
       const inward=pair?(.082+.182*portrait+.035*pair.high)*s+.091*swingBeat-.68*twist:
         s*(.075+.229*portrait);
-      pivot(a,1,.129*s,.749,0,seat?.82:mix(cast-.135-.39*run*gait+lift,raised,dance),
-        s*.041+(close?inward*dance:0),seat?-s*.064:s*(spread+.069*gait+.523*jump));
+      const handOnHip=m?0:pose;
+      const arm=seat?.82:mix(cast-.135-.39*run*gait+lift,raised,dance);
+      pivot(a,1,.129*s,.749,0,mix(arm,-.206,handOnHip),
+        s*.041*(1-handOnHip)+(close?inward*dance:0),
+        seat?-s*.064:mix(s*(spread+.069*gait+.523*jump),-.793,handOnHip));
       const curl=mix(1.146+.177*sin(phase*PI+s),.816+.163*nod,air);
       const paired=pair?.822-.296*pair.high-.136*nod*bounce+.073*cos(phase*PI+s):0;
-      pivot(a+1,a,.131*s,.59,0,seat?.463:mix(flex,pair?paired:close?.496-.063*nod:curl,dance),-s*.076);
-      pivot(a+2,a+1,.131*s,.419,-.017,mix(.09,close?-.34+.072*wave:.09+.177*wave,dance),
-        s*(.21+(close?1.934:.39)*dance),close?.576*dance*s:0);
+      const bend=seat?.463:mix(flex,pair?paired:close?.496-.063*nod:curl,dance);
+      pivot(a+1,a,.131*s,.59,0,mix(bend,1.174,handOnHip),-s*.076*(1-handOnHip),.937*handOnHip);
+      pivot(a+2,a+1,.131*s,.419,-.017,mix(.09,close?-.34+.072*wave:.09+.177*wave,dance)+.087*handOnHip,
+        s*(.21+(close?1.934:.39)*dance)-.263*handOnHip,close?.576*dance*s:.143*handOnHip);
       if(pair&&close&&dance>0){
         // Guide the wrist by rotating the complete limb at the shoulder.
         // Measure the sightline in the player's local frame. At eye level
@@ -463,44 +474,63 @@ export function visitorRig(matrices){
 
 // Keep the torso visible below the wearer's chin. Cut the hidden head
 // out of the index buffer so no hair or eyelid crosses the near plane.
-function belowEyes(full){
+function belowEyes(full,highNeck=false){
   const view=new T.BufferGeometry();
   const {position,chart}=full.attributes;
   for(const [name,attr] of Object.entries(full.attributes))view.setAttribute(name,attr);
   const index=full.index.array,kept=[];
   for(let i=0;i<index.length;i+=3){
     const v=index[i],kind=chart.getX(v);
-    if(kind===0?position.getY(v)>.811:kind<8)continue;
+    if(kind===0?!highNeck&&position.getY(v)>.811:kind<8)continue;
     kept.push(v,index[i+1],index[i+2]);
   }
   return view.setIndex(kept);
 }
 
 function traveller(parent,U,pose,uniforms,people){
-  const actor=participant(U),person=people[0];
+  const actor=participant(U),rig=actor.mesh;
   actor.wearer.value=1;
-  actor.select(person,1,0,3,false);
-  const fit=fitTraveller(person);
-  const rig=actor.mesh,third=rig.geometry,first=belowEyes(third);
   parent.add(rig);
   rig.scale.setScalar(scale);
-  actor.dye.set(-1,-1,4.61,0);
-  actor.hair.set(.172,.117,.081);
-  actor.tone.set(.729,.469,.336);
+  const views=new Map();
+  let person;
+  const outfit=asMali=>{
+    const next=people[asMali?mali.build:0];
+    if(person!==next){
+      person=next;
+      actor.select(person,asMali?mali.face:1,0,asMali?mali.hair:3,false,asMali?4.136:0,asMali?1:0);
+      actor.dye.set(-1,-1,4.61,0);
+      actor.hair.fromArray(asMali?mali.roots:[.172,.117,.081]);
+      actor.tone.fromArray(asMali?mali.tone:[.729,.469,.336]);
+      if(!views.has(person)){
+        const third=rig.geometry;
+        views.set(person,{third,first:belowEyes(third,asMali),fit:fitTraveller(person)});
+      }
+    }
+    return views.get(person);
+  };
   return (body,mesh,embodied,phase)=>{
     rig.visible=mesh.visible;
     if(!rig.visible)return;
+    const {third,first,fit}=outfit(!!body.asMali);
     rig.position.copy(mesh.position);
     rig.quaternion.copy(mesh.quaternion);
     rig.geometry=embodied?first:third;
     actor.trim.visible=!embodied;
     actor.tee.copy(uniforms.jersey.value);
     actor.accent.copy(uniforms.sling.value);
+    if(body.asMali)actor.accent.set(.692,.533,.801);
     actor.show.copy(uniforms.keyLight.value);
     actor.spill.copy(uniforms.localLight.value);
     actor.key.set(-.18,.51,-.84).normalize();
     const dance=body.dance,still=!U.motion.value,time=still?0:body.time;
     actor.dye.x=[-1,0,7,12,10][body.outfit];
+    if(body.asMali&&!still){
+      const walk=clamp(body.speed/.233);
+      actor.trailing.set(.014*walk*sin(body.stride-.617)+.021*dance*sin(phase*PI-.34),
+        .007*dance*cos(phase*TAU-.41)+.004*walk*sin(2*body.stride-.67),
+        .002*sin(time*1.51)+.008*walk+.009*dance*cos(phase*PI));
+    }else actor.trailing.set(0,0,0);
     playerExpression(actor,time,phase,dance,still);
     fit(actor.joints,pose,embodied?clamp(2.5*dance-1.5):0,phase);
     for(const [i,s] of sides.entries()){
@@ -570,5 +600,6 @@ export function visitor(parent,U,lights,renderer,cast=()=>null){
     if(body.near?.color)wash.setFromColor(new T.Color(body.near.color).convertLinearToSRGB());
     wash.multiplyScalar(.834+.173*U.thump.value);
     wearer?.(body,mesh,embodied,phase);
+    if(wearer&&body.asMali)mesh.visible=false;
   };
 }

@@ -15,6 +15,8 @@ Open [the island](http://127.0.0.1:8586/) or choose a starting point below. The 
 | View | Local link |
 | --- | --- |
 | Walk in from the festival gates | [Free Roam](http://127.0.0.1:8586/#roam/sunset) |
+| Meet Mali at the gate | [First-person conversation](http://127.0.0.1:8586/#roam/sunset/eyes/mali) |
+| Walk the islands as Mali | [Third-person view](http://127.0.0.1:8586/#roam/sunset/play-mali) |
 | Stand in the MainStage crowd | [Attendee POV](http://127.0.0.1:8586/#mainstage/sunset/pov) |
 | Face the dancers | [Turn around at MainStage](http://127.0.0.1:8586/#mainstage/sunset/pov/people) |
 | Run the MainStage lighting rig | [Light desk](http://127.0.0.1:8586/#mainstage/sunset/desk) |
@@ -71,6 +73,14 @@ Choose **Free Roam** or press **R** to start. Open the festival passport with **
 | Go back | Escape | B |
 
 On touchscreens, use the left stick to move and drag elsewhere to look. Push the stick to the edge to run. Tap the compass to open the passport. The gold button changes with the activity. In Attendee POV you can also slide two fingers to walk.
+
+## Meet or play as Mali
+
+[Mali](https://tomorrowland.saksorn.com/#roam/sunset/eyes/mali) is a 29-year-old costume designer from Bangkok. Tap **Talk to Mali** at the gate or press **T**. Choose **More → Love your outfit** to ask about the beadwork and the blue crystal in her headpiece. Ask about the piano to hear her story about playing with her sister. Trade wristbands and invite her to dance at any of the five stages.
+
+[Play as Mali](https://tomorrowland.saksorn.com/#roam/sunset/play-mali) starts with the camera facing her. Walk with **W A S D** or the touch stick, drag to look around, press **C** for first person and **G** to dance. In Free Roam, tap the passport or press **M** to change characters wherever you are. **Switch back** restores your previous outfit. The browser remembers your character between visits. Meeting Mali again as a guest restores your other character and keeps your friendship.
+
+See [Mali’s design notes](tools/people/Mali.md) for the costume, shaders and portrait.
 
 ## Meet the crowd
 
@@ -152,13 +162,13 @@ For developers making changes, regenerate the relevant assets in this order.
 2. After changing static scene geometry, run `node tools/bake.mjs 208` with a C++17 compiler named g++ and OpenMP available. The first pass covers the island and stage. The second computes visibility for the extended audience space. A per-mesh signature prevents a stale light field being applied to changed geometry.
 3. Run `node tools/bounce.mjs 512` and `node tools/volumes.mjs` to generate the indirect lighting and the two ray grids. The first script uses the same compiler as the visibility pass. Run `node tools/bounce.mjs --test` to check emitter color, indirect light and occlusion against controlled scenes.
 4. Run `node tools/walk.mjs` to rasterize the walkable surfaces and obstacles at roughly 17 cm per cell. `node tools/play.mjs` checks the destinations, routes, race and vehicle poses.
-5. With the preview running, use `node tools/gallery.cjs` with Playwright Chromium and sharp available. Override the base URL with `FESTIVAL_URL` if needed. To regenerate a subset, pass names such as `tall`, `mainstage-blue-0` or `wide/island`. The fallback images and four album covers are captured from the live scene. Pass `people` for just the views facing the dancers. Run `node tools/people/monitors.cjs` after changing the stage gallery to update the guests’ phone screens.
+5. With the preview running, use `node tools/gallery.cjs` with Playwright Chromium and sharp available. Override the base URL with `FESTIVAL_URL` if needed. To regenerate a subset, pass names such as `tall`, `mainstage-blue-0` or `wide/island`. The fallback images and four album covers are captured from the live scene. Pass `people` for the views facing the dancers or `mali play-mali` for both views of Mali. Run `node tools/people/monitors.cjs` after changing the stage gallery to update the guests’ phone screens.
 6. Run `node tools/check.mjs` again and check the foreground, aerial and portrait views in a browser. Serve only `dist`. Rebuild the portable HTML separately if you distribute it.
 
 ## Credits
 
 The island uses original scene meshes, generated texture artwork and original Web Audio music. Its clothed characters use the [MakeHuman core assets](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.md) under CC0. Walking and dancing are adapted from the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) using the [2020 position fit](https://github.com/google-deepmind/dm_control/blob/main/dm_control/locomotion/mocap/cmu_mocap_data.py). The [character credits](dist/vendor/Characters.LICENSE.txt) travel with the offline edition.
 
-The 16 guest voices use original combinations of [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) English voices and the [ONNX Community conversion](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX). See the [voice credits](dist/vendor/Voices.LICENSE.txt). Only the generated recordings and timing data ship with the game.
+The 17 guest voices use original combinations of [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) English voices and the [ONNX Community conversion](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX). See the [voice credits](dist/vendor/Voices.LICENSE.txt). Only the generated recordings and timing data ship with the game.
 
 The full press photographs are external references. The local vendor directory includes Three.js r170 under the MIT license and Cinzel and DM Sans under the SIL Open Font License, with license texts beside the files.

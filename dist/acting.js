@@ -53,6 +53,30 @@ function gesture(p,side,amount,lift,cycle,open){
   p.shrug=mix(p.shrug,.13+.335*up,amount);
 }
 
+// Waiting by the entrance, Mali rests one hand at the side of her
+// skirt. Let the wrist lead as she swaps between that and a loose arm.
+// Her feet stay planted while the hip carries the change of weight.
+export function waitingPose(actor,args,session){
+  const hold=(1-args.join)*(1-args.walk)*(1-(session?.weight??0));
+  if(hold<.0001)return;
+  const pose=actor.posture;
+  const shift=args.still?1:ease(.572+.697*cos(args.time*.877));
+  const weight=hold*(.15+.85*shift),p=pose.sides[0];
+  pose.hip.z-=.069*weight;
+  pose.hip.y+=.071*weight;
+  pose.chest.z+=.041*weight;
+  pose.chest.y-=.107*weight;
+  pose.shift.x-=.022*weight;
+  pose.head.z-=.053*weight;
+  pose.head.y+=.083*weight;
+  p.upper.lerp(vector.set(-.709,-.693,.146),weight).normalize();
+  p.lower.lerp(vector.set(.394,-.823,-.413),weight).normalize();
+  p.palm.lerp(vector.set(.589,-.714,-.379),weight).normalize();
+  p.twist=mix(p.twist,.517,weight);
+  p.grip=mix(p.grip,.154,weight);
+  actor.expression.x=mix(actor.expression.x,.467,hold*.76);
+}
+
 export function recognize(actor,args,age){
   const weight=ease((age-.16)/.396)*ease((2.54-age)/.72);
   if(!weight)return;
@@ -102,7 +126,8 @@ export function react(actor,args,s){
   const open=r?.jaw||0,accent=r?.accent||0;
   const first=key.startsWith('hello')||key.startsWith('remember')||['meet','friend','welcome','again','encore','part','later'].includes(key);
   const laugh=['laugh','joke','finish','moves','style','play','join','five','encore','photo','kind','kindred','quick','high','different'].includes(key);
-  const soft=['comfort','sorry','soon','gentle'].includes(key);
+  const jewellery=actor.source?.featured&&(key==='crystal'||key==='style'||key==='make');
+  const soft=['comfort','sorry','soon','gentle','flower'].includes(key);
   const defensive=key==='boundary',question=['ask','checkIn','musicTalk','noise','invite'].includes(key);
   const spoken=speaking(r);
   const listener=s.attention||0;
@@ -133,6 +158,9 @@ export function react(actor,args,s){
   const glance=s=>Math.tanh(12*sin(s));
   actor.gaze.x=mix(actor.gaze.x,-.189*args.look+.049*glance(1.93*t+seed)+side*.255*aside,w);
   actor.gaze.y=mix(actor.gaze.y,.035*glance(t*1.633+seed+.64)+.084*args.tilt-.079*aside,w);
+  // She glances down at her beadwork for a beat, then reconnects.
+  const embroidery=jewellery&&!args.still?w*(1-dance)*bell((age-.733)*2.252):0;
+  actor.gaze.y-=.288*embroidery;
   const lean=defensive?.09:question?-.119:key==='five'?-.177:-.042;
   pose.chest.x+=w*((lean+.008*breathe)*attention+.021*accent-.119*listener+.039*chuckle);
   pose.shift.y+=w*.005*chuckle;
@@ -144,6 +172,9 @@ export function react(actor,args,s){
   pose.head.x=mix(pose.head.x,args.tilt-.949*pose.chest.x+bow+.058*dance*sin(pair?.beats*PI||0),w);
   pose.head.y=mix(pose.head.y,args.look-.881*pose.chest.y-.061*aside*side+shake,w);
   pose.head.z=mix(pose.head.z,-.53*pose.chest.z+side*(.026*rock+(question?.128:.059)*attention+.092*listener),w);
+  pose.head.x-=.128*embroidery;
+  pose.head.z+=.053*embroidery;
+  pose.chest.y+=.121*side*embroidery;
   for(const [i,sign] of sides.entries()){
     const p=pose.sides[i];
     // Shift weight onto the planted foot while pivoting to face us.

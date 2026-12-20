@@ -35,7 +35,9 @@ const cast=[
  [163,1042,65,1121,162,1177,60,0xbb8781,0x54251d,0,6],
  [476,1043,62,1121,478,1176,56,0xc8968f,0x774427,0,4],
  [790,1042,73,1128,791,1186,59,0x7e5e5b,0x4b291c,0,5],
- [1105,1040,66,1117,1110,1175,59,0xcf9691,0x537883,0,7]
+ [1105,1040,66,1117,1110,1175,59,0xcf9691,0x537883,0,7],
+ // Mali has a full-resolution, independently authored face map.
+ [641,475,209,818,650,957,171,0xe4ab94,0x512e20,0,8]
 ];
 
 export const faces=cast.map(([x,y,r,n,a,b,w,cheek,iris,beard,build],index)=>({
@@ -78,7 +80,7 @@ export const sculptShader=shapeShader+`
 `;
 
 export const faceShader=`
-  uniform sampler2D faces,faces2;
+  uniform sampler2D faces,faces2,mali;
   uniform vec4 eyeMap,mouthMap;
   uniform vec3 irides,cheek,skull,hairColor;
   uniform vec2 gaze;
@@ -109,6 +111,10 @@ export const faceShader=`
     vec2 at=vec2(mix(mouthMap.x,eyeMap.x,t)+x*mix(mouthMap.z,eyeMap.z,t),
                  mix(mouthMap.y,eyeMap.w,y/.38));
     if(y>.38)at.y=mix(eyeMap.w,eyeMap.y,(y-.38)/.62);
+    if(id>31.5){
+      float brow=smoothstep(1.071,1.182,y)*(1.-smoothstep(1.33,1.51,y));
+      at.y+=brow*(26.-28.*smoothstep(.32,1.515,abs(x)));
+    }
     float dx=abs(abs(x)-1.);
     float eyelid=1.-smoothstep(.33,.635,dx);
     float gap=max(.0,1.-dx*dx*3.28);
@@ -117,12 +123,15 @@ export const faceShader=`
     float inside=1.-smoothstep(1.54,2.19,abs(x));
     inside*=smoothstep(.011,.031,skull.z-p.z);
     inside*=smoothstep(-.701,-.427,y)*(1.-smoothstep(1.567,1.941,y));
-    vec2 cell=at/313.5-tile;
+    bool solo=id>31.5;
+    // Fade the portrait below the roots of her animated strands.
+    if(solo)inside*=1.-smoothstep(1.388,1.607,y);
+    vec2 cell=solo?at/1254.:at/313.5-tile;
     inside*=smoothstep(.01,.114,min(cell.x,1.-cell.x));
     inside*=smoothstep(.0,.178,min(cell.y,1.-cell.y));
-    vec2 sampleAt=(tile+clamp(cell,.018,.982))*.25;
+    vec2 sampleAt=solo?clamp(cell,.001,.999):(tile+clamp(cell,.018,.982))*.25;
     sampleAt.y=1.-sampleAt.y;
-    vec3 pigment=id<16.?texture2D(faces,sampleAt).rgb:texture2D(faces2,sampleAt).rgb;
+    vec3 pigment=solo?texture2D(mali,sampleAt).rgb:id<16.?texture2D(faces,sampleAt).rgb:texture2D(faces2,sampleAt).rgb;
     vec3 tex=clamp(pigment/cheek,vec3(.073),vec3(1.58));
     float lip=(1.-smoothstep(.84,1.09,abs(x)))*(1.-smoothstep(.063,.151,abs(y)));
     float nose=1.-smoothstep(.066,.522,length(vec2(x,y-.463)));
@@ -143,10 +152,13 @@ export const faceShader=`
       result=mix(result,min(result,fibre+result*.137),mass*.884);
       oil*=1.-.916*mass;
     }
-    return mix(result,hairColor*.69,roots(p));
+    float root=roots(p);
+    if(solo)root*=.33+.67*smoothstep(1.612,1.817,y);
+    return mix(result,hairColor*.69,root);
   }
   vec3 cornea(vec2 uv){
     vec2 u=uv-gaze;
+    if(mouthMap.w>31.5)u*=.904;
     float r=length(u);
     float margin=max(.025,.6*fwidth(r));
     float iris=1.-smoothstep(.887-margin,1.+margin,r);

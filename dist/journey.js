@@ -1,6 +1,7 @@
 // A fixed-size integration step makes movement independent of quality,
 // motion preference and GPU pacing. Coordinates use the island world space.
 import {PI,TAU,cos,sin,clamp,mix} from './model.js';
+import {mali} from './mali.js';
 import {entrance,ports,headings,stops,wheel} from './routes.js';
 import {sailing,recordWake} from './navigation.js';
 import {line,gates,advanceTrial} from './coastal.js';
@@ -22,6 +23,7 @@ export class Journey {
     this.field=field;
     this.events=events;
     this.seen=new Set(stops.filter(p=>saved.seen?.includes?.(p.id)).map(p=>p.id));
+    this.asMali=saved.asMali===true;
     this.outfit=Number.isInteger(saved.outfit)?clamp(saved.outfit,0,this.complete?4:3):0;
     this.best=Number.isFinite(saved.best)&&saved.best>30?saved.best:null;
     this.time=0;
@@ -37,8 +39,24 @@ export class Journey {
   get complete(){return this.seen.size===stops.length}
   get walking(){return this.mode==='walk'}
   get seated(){return this.mode==='wheel'||this.mode==='beach'||this.mode==='light'}
+  get frontView(){
+    if(!this.walking||this.first||this.zoom<=1)return 0;
+    return clamp(-cos(this.yaw-this.heading)*1.24)*clamp((this.zoom-1)*2);
+  }
   get walkingView(){return this.seated?this.beforeRide:this.first}
-  get data(){return {seen:[...this.seen],outfit:this.outfit,best:this.best}}
+  get data(){return {seen:[...this.seen],outfit:this.outfit,best:this.best,asMali:this.asMali}}
+  character(playAsMali){
+    if(this.asMali===playAsMali)return;
+    this.asMali=playAsMali;
+    this.events({type:'character'});
+  }
+  frameOutfit(){
+    this.stop();
+    this.first=false;
+    this.yaw=this.heading+PI+.12;
+    this.pitch=.177;
+    this.zoom=1.51;
+  }
   reset(start=entrance,island=0){
     const position=this.field.nearest(start.x,start.z,1.21);
     if(!position)return false;
@@ -60,6 +78,22 @@ export class Journey {
   }
   travel(spot){
     let start=spot;
+    if(spot.type==='mali'){
+      const play=!!spot.play;
+      // Frame the whole outfit at first. The conversation focuses on
+      // her face after the player chooses to speak.
+      const nearby={x:mali.x-.26*sin(mali.yaw),z:mali.z-.26*cos(mali.yaw)};
+      if(!this.reset(play?mali:nearby))return false;
+      this.character(play);
+      if(play&&!this.first){
+        this.frameOutfit();
+      }else if(!play){
+        this.yaw=this.heading=facing(this,mali);
+        this.pitch=.246;
+        this.zoom=1.204;
+      }
+      return true;
+    }
     if(spot.type==='fountain')start={x:0,z:6.209,yaw:0};
     if(spot.type==='wheel')start={x:spot.x,z:spot.z,yaw:facing(spot,wheel)};
     if(spot.type==='market')start={x:spot.x,z:spot.z+1.108,yaw:0};
@@ -155,7 +189,8 @@ export class Journey {
       case 'stage':
         this.events({type:'concert',stage:s.stage});break;
       case 'market':
-        this.outfit=(this.outfit+1)%(this.complete?5:4);
+        if(this.asMali)this.character(false);
+        else this.outfit=(this.outfit+1)%(this.complete?5:4);
         note=outfits[this.outfit]+' outfit';break;
       case 'fountain':
         this.show=17;this.yaw=facing(this,s);this.pitch=-.188;note='Fountain show';break;
@@ -183,7 +218,7 @@ export class Journey {
         note='Launch ready';break;
       }
     }
-    if(finish)this.outfit=4;
+    if(finish){this.outfit=4;this.character(false)}
     this.refresh();
     this.events({type:'activity',spot:s,note,finish,fresh});
     return true;
@@ -315,7 +350,10 @@ export class Journey {
     const rideTilt=wheelRide&&this.first?mix(-.103,.308,clamp((this.y-1.33)/6.19)):0;
     const pitch=clamp(this.pitch+rideTilt,-1.45,1.42),yaw=this.yaw,s=sin(yaw),c=cos(yaw);
     const eye=this.first;
-    const h=rest?.027:wheelRide?.094:boat?.145:this.air+(eye?.207:.176);
+    // Ease from the over-the-shoulder view into centred, full-length
+    // framing as the player orbits to see their outfit up close.
+    const front=this.frontView;
+    const h=rest?.027:wheelRide?.094:boat?.145:this.air+(eye?.207:.176-.048*front);
     const bob=this.bob||0;
     const centerY=this.y+h+(eye?bob*sin(this.stride*2):0);
     const portrait=clamp(1.15-aspect);
@@ -354,7 +392,7 @@ export class Journey {
       const arm=(wheelRide?2.03:boat?.836:.452+.044*run)*(1+.422*portrait)/this.zoom;
       length=boat||wheelRide?arm:this.field.boom(this.x,centerY,this.z,yaw,pitch,arm);
       // Offset over the shoulder and centre the view in tight spaces.
-      side=boat||wheelRide?0:.068*clamp((length-.158)/.22);
+      side=boat||wheelRide?0:.068*clamp((length-.158)/.22)*(1-front)*(1-.62*portrait);
     }else if(!boat&&!wheelRide)side=bob*cos(this.stride);
     const along=cos(pitch)*length+(eye&&this.walking?-.018:0);
     const rail=wheelRide&&eye?.11:0;

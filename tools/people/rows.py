@@ -1,5 +1,6 @@
 """Small skinned figures beyond the first few rows of a crowd."""
 import numpy as np
+from mali import BODICE, SHORTS
 from geometry import Piece, FACE, SKIN, TOP, LEG
 
 
@@ -34,7 +35,7 @@ def rows(pieces):
             p = g.p+.327*g.deltas[:,0]+.88*g.deltas[:,1]
             p[p[:,1]>.842,1] += .012
             yield Piece.create(p,g.tri,SKIN,g.rig,g.uv,g.ao).reduce(711)
-        elif kind==TOP:
+        elif kind in (TOP,BODICE):
             yield g.reduce(437)
-        elif kind==LEG:
+        elif kind in (LEG,SHORTS):
             yield g.reduce(276)

@@ -522,6 +522,19 @@ body[data-travel=light] #eyes{display:none}
 .passport{padding:0 19px 22px}
 .passport canvas{width:100%;border:1px solid var(--edge);border-radius:17px;display:block}
 .passportText{padding:16px 3px}
+.character{
+  margin-bottom:11px;padding:13px;border:1px solid #9bc3fe42;border-radius:16px;
+  background:radial-gradient(95% 138% at 0 0,#8daeed38,transparent),linear-gradient(118deg,#332b42b0,#24213fa6);
+  display:grid;grid-template-columns:1fr 1fr;gap:11px 8px;align-items:center;position:relative
+}
+.character img{position:absolute;left:13px;top:12px;width:58px;height:58px;object-fit:cover;border-radius:50%;border:1.5px solid #f7deafcb}
+.character div{grid-column:span 2;min-height:58px;display:grid;align-content:center;gap:3px;padding-left:71px}
+.character b{font-family:Cinzel,serif;color:#ffe9c3;letter-spacing:.045em;font-size:19px}
+.character small{color:#d0cedf;font-size:12px;line-height:1.33}
+.character button{min-width:0;border-radius:28px;font-size:13px;font-weight:680;gap:6px;padding:8px;min-height:42px}
+.character button:last-child{background:#f5eeee0d;border:1px solid #dadbfa45;color:#f6efef}
+.character button:last-child:hover{background:#f6eeee21}
+@media(max-width:374px){.character button{font-size:12px;padding:7px 4px}.character button svg{display:none}}
 .passportText b{color:var(--gold);font-size:15px}
 .passportText p{font-size:13px;line-height:1.46;color:var(--muted);margin-top:5px}
 :is(#course,#runDesk,#openAlbum){

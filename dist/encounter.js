@@ -2,6 +2,7 @@
 // a conversation. The rig is pooled. Only the immutable zone and offset
 // can identify someone through a redraw, a quality change or a reunion.
 import {T,clamp,mix,sin,cos,PI} from './model.js';
+import {mali} from './mali.js';
 import {guestName} from './cast.js';
 
 const ease=x=>clamp(x)**2*(3-2*clamp(x));
@@ -11,6 +12,7 @@ const scratch=new T.Vector3();
 
 function profile(i,k,voice,seed){
   const id=(i<<20)+k;
+  if(voice===mali.voice)return {id,voice,variant:0,name:mali.name,story:0,favorite:0,rate:1};
   const bits=Math.floor(seed*17671)>>>0;
   const variant=(bits>>>3)%8;
   return {id,voice,variant,name:guestName(voice,variant),story:bits&1,

@@ -8,7 +8,7 @@ const smooth=x=>clamp(x)**2*(3-2*clamp(x));
 function base(b,on,r,style){
   const tied=style===5||style===8;
   const cropped=style===0||style===3||style===1||style===9;
-  const parted=style===4||style===6;
+  const parted=style===4||style===6||style===10;
   const curly=style===1||style===7;
   const top=style===1?.008:style===7?.017:cropped?.0031:tied?.0036:.0051;
   const n=b.fine?88:40;
@@ -34,9 +34,10 @@ function base(b,on,r,style){
   if(b.fine){
     for(let k=0;k<152;k++){
       const a=r(-PI,PI),d=r(-.19,.179);
-      const edge=r(.0009,.0047),f=r(.54,1.19);
+      const edge=r(.0009,.0047)*(style===10?.48:1),f=r(.54,1.19);
       b.strand(t=>{
-        const p=on(a+t*d,t*.171*f,.00029+top*t*.892);
+        const root=style===10?.033*Math.sign(a-.137)*(1.-t):0;
+        const p=on(a+t*d+root,t*.171*f,.00029+top*t*.892);
         p.y-=(1.-t)*edge;
         return p;
       },4,r(.00027,.00083),r(.589,.84),r(1,80),on.center);
@@ -48,13 +49,14 @@ function base(b,on,r,style){
 // lift away from the hairline and the longer ones fall past a temple.
 function parting(b,on,r,style){
   const short=style===6;
+  const silken=style===10;
   const offset=short?-.317:.134;
   const n=b.fine?77:28;
   for(let i=0;i<n;i++){
     const side=i<(short?.622:.455)*n?1:-1;
     const start=r(.021,.687),base=offset+side*r(.011,.121);
-    const arch=r(.004,.012),fall=r(.891,1.342);
-    const end=r(.027,.104),lift=r(.28,.83);
+    const arch=r(.004,.012)*(silken?.706:1),fall=silken?r(1.079,1.286):r(.891,1.342);
+    const end=silken?r(.096,.163):r(.027,.104),lift=r(.28,.83);
     const loose=r()<.216;
     const width=(loose?.00063:r(.00129,.0037))*(b.fine?1:1.46);
     // Keep a few shorter locks brushing the brow instead of forming an
@@ -68,6 +70,12 @@ function parting(b,on,r,style){
       p.y-=f*f*end*.71+rise*(fringe?.017:.0037);
       p.x+=side*(.006*f+.005*rise*lift);
       p.z-=.0124*f+.002*rise;
+      if(silken){
+        // Carry the parting around the temple rather than crossing the
+        // forehead ornament. Break up the straight edge by the ears.
+        p.x+=side*.003*sin(PI*t*1.67)*f;
+        p.z+=f*(.006*lift-.0033*rise);
+      }
       return p;
     },b.fine?14:7,width,r(.74,1.026),r(2,97),on.center);
   }
@@ -212,6 +220,64 @@ function fall(b,on,r,short){
   }
 }
 
+// A loose side part with a heavier lock brought forward on the right.
+// The long, overlapping guides pass over the collarbone and the fitted
+// bodice. Weighted tips spread out as they clear the shoulder blades.
+function silk(b,on,r){
+  const count=b.fine?344:116;
+  for(let i=0;i<count;i++){
+    const k=i/count;
+    const side=k<.27?1:-1;
+    const front=k<.299;
+    const u=front?(side===1?k/.27:(k-.27)/.029):(k-.299)/.701;
+    const a=front?side*(1.07+.56*u):mix(1.38,TAU-1.175,u);
+    const tip=front?(side===1?.593:.716):.57;
+    const fine=r()<.147;
+    const width=r(.0055,.0091)*(b.fine?1:1.68)*(fine?.238:1.);
+    const start=r(.71,.977),offset=r(.0051,.0119);
+    const layer=r(-1,1),radius=r(.957,1.085);
+    const end=tip+r(-.029,.051)+.024*cos(2.*PI*u)+.009*layer;
+    const phase=r(.0,TAU);
+    const root=on(a,.14,offset);
+    const locks=[on(a-.139,start,.006),on(a-.117,start*.832,offset+.0034),
+      on(a-.094,start*.576,offset+.001),on(a-.067,start*.38,offset),root];
+    if(front){
+      const x=side===1?.055+.03*u:.048+.009*u;
+      const spread=side===1?.007:.0;
+      for(const [y,change,z] of [
+        [.885,.0,-.032],[.848,.002,-.038],[.818,.002,-.05],
+        [.792,.003,-.074],[.757,.007,-.12],[.726,.008,-.142],[.686,.006,-.136],
+        [.655,.003,-.121],[.629,-.003,-.104],[.57,spread,-.092]
+      ]){
+        if(y<end)break;
+        const angle=smooth((.916-y)/.117);
+        const spill=smooth((.818-y)/.087);
+        const X=side*(mix(.051+.009*u,x,angle)+change+.0026*layer);
+        const Z=z+.005*layer+spill*(.026*u*u*(side===1?1:0)-.005+.002*cos(phase));
+        locks.push(vec(X,y,Z));
+      }
+      const last=locks.at(-1);
+      locks.push(vec(last.x+side*r(-.005,.009),end,last.z+.008+layer*.003));
+    }else{
+      const sweep=smooth((Math.abs(PI-a)-.73)/1.06);
+      const fan=sin(a)*radius;
+      for(const [y,w,d,curve] of [[.884,.062,.063,.041],[.85,.071,.066,.02],
+        [.83,.077,.077,.009],[.796,.083,.079,.003],[.756,.086,.082,.006],
+        [.691,.093,.081,.012],[.631,.095,.089,.009],[.57,.097,.104,.013]]){
+        if(y<end)break;
+        const flow=sin(24.*y+phase);
+        locks.push(vec(fan*w+.003*flow,y,d-sweep*curve+.009*layer+.004*sin(12.*a+17.*y)));
+      }
+      const last=locks.at(-1);
+      locks.push(vec(last.x+.003*layer,end,last.z+.005));
+    }
+    const rail=new T.CatmullRomCurve3(locks);
+    const anchor=on.center.clone();
+    if(front)anchor.x=side*.071;
+    b.strand(t=>rail.getPoint(t),b.fine?31:19,width,r(.73,.994),r(1,121),anchor);
+  }
+}
+
 function gather(b,on,r,bun){
   const tie=on(PI,bun?.632:.479,bun?.013:.017);
   const n=b.fine?63:24;
@@ -287,6 +353,56 @@ function jewelry(b,on,person,shades){
   if(shades)b.cord(22,[vec(-.005,y+.002,z-.02),vec(0,y+.003,z-.021),vec(.005,y+.002,z-.02)],.00153);
 }
 
+function circlet(b,person){
+  // A pair of independently draped strands, joined at the temples.
+  // The central stone sits on bare forehead below the parting.
+  const n=b.fine?36:19;
+  const jewel=(p,r,h=r)=>b.oval(42,p.x,p.y,p.z,r,h,r*.87,.978,b.fine?8:5);
+  for(const side of sides){
+    const band=(u,l)=>{
+      const a=u*1.67;
+      const s=sin(a);
+      const x=.0471*s;
+      const edge=Math.pow(Math.max(0,1.-s**2.39),.43);
+      const dip=sin(u*PI);
+      const y=.9507+.011*u-(l?.0094:.0029)*dip;
+      const z=-.0141-.05857*edge-.0019*dip+.00051*l;
+      return vec(side*x,y,z);
+    };
+    for(let l=0;l<2;l++){
+      const chain=Array.from({length:n+1},(_,i)=>band(i/n,l));
+      b.cord(41,chain,l?.00048:.00071,.98);
+      for(let i=2;i<n;i+=b.fine?2:3){
+        const p=chain[i].clone();
+        p.z-=.00028;
+        const r=(i%8===0?.00137:.00086)*(b.fine?1:1.43);
+        jewel(p,r,r*1.09);
+      }
+    }
+    for(let k=0;k<3;k++){
+      const p=band(.493,.0).add(vec(side*.0028*(k-1),.001*sin(k*1.8),-.00091));
+      jewel(p,.00171,.00216);
+    }
+    const [x,y,z]=person.joints.ear;
+    const ear=vec(x*side,y,z-.0024);
+    const point=ear.clone().add(vec(side*.001,-.019,-.001));
+    b.cord(41,[ear,point],.00068);
+    jewel(ear,.00241);
+    jewel(point,.00283,.00514);
+    for(let i=1;i<4;i++)jewel(ear.clone().lerp(point,i/4),.00155);
+  }
+  const base=vec(0,.95025,-.07338);
+  b.oval(41,base.x,base.y,base.z,.00443,.0045,.00128);
+  for(let i=0;i<8;i++){
+    const a=i*PI/4;
+    jewel(base.clone().add(vec(.00324*sin(a),.00328*cos(a),-.00082)),.00106);
+  }
+  // The heirloom she points out in conversation, set inside a rosette.
+  b.oval(47,base.x,base.y,base.z-.0011,.0028,.0028,.0026,.978,b.fine?10:6);
+  b.cord(41,[base,base.clone().add(vec(0,-.007,0))],.00049);
+  jewel(base.clone().add(vec(0,-.00755,-.00023)),.00192,.00322);
+}
+
 export function groom(person,style,lod,shades){
   const id=style*4+lod*2+Number(shades);
   const cache=person.grooms??=new Map();
@@ -301,9 +417,11 @@ export function groom(person,style,lod,shades){
     case 4:case 6:fall(b,on,rand,style===6);parting(b,on,rand,style);break;
     case 5:case 8:gather(b,on,rand,style===5);break;
     case 9:fade(b,on,rand);break;
+    case 10:silk(b,on,rand);parting(b,on,rand,style);break;
   }
   flyaways(b,on,rand,style);
-  jewelry(b,on,person,shades);
+  if(style===10)circlet(b,person);
+  else jewelry(b,on,person,shades);
   const geometry=b.finish();
   cache.set(id,geometry);
   return geometry;

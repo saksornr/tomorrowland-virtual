@@ -1,3 +1,5 @@
+import {mali,maliLines,maliStories} from './mali.js';
+
 // The same lines drive the captions and the recording session in
 // tools/voices. Each guest keeps a name, story, taste and history.
 const names=[
@@ -16,7 +18,8 @@ const names=[
   'Cleo Rose Skye Tia Jo Camila Izzy Sienna',
   'Jade Nia Kira Stella Amara Hazel Ada Lia',
   'Lily Freya Lara Chloe Gemma Poppy Dani Kate',
-  'Riley Nora Grace Eden April Alicia Samira Lex'
+  'Riley Nora Grace Eden April Alicia Samira Lex',
+  mali.name
 ].map(group=>group.split(' '));
 
 const introductions=[
@@ -133,7 +136,7 @@ const threads=[
   ['Best trade?', 'What did you give?', 'A little silver star. I made it on the train this morning.', /jewel|boat|bracelet|trade|give/],
   ['Does he dance?', 'Favorite record?', 'He played this old piano track every Sunday. Still makes me think of home.', /dad|father|house|record/]
 ];
-export const thread=person=>threads[person.voice+16*person.story];
+export const thread=person=>person.voice===mali.voice?maliStories[person.story]:threads[person.voice+16*person.story];
 
 const tracks=[
   ['Golden Hour. That melody gets stuck in my head for days.',
@@ -620,6 +623,7 @@ function delivery(voice,topic){
 // A yes after a change of subject refers to this particular guest's
 // suggestion. Keep these branches in the same order as the takes above.
 export function acceptSuggestion(voice,topic){
+  if(voice===mali.voice)return topic==='redirect'?'song':'story';
   const topics=topic==='redirect'?['tip','song','dance','story']:['dance','story','ask','story'];
   return topics[delivery(voice,topic)];
 }
@@ -627,6 +631,7 @@ export function acceptSuggestion(voice,topic){
 // One sound bank per performer, with alternate introductions. A single
 // tap never has to download a whole festival's worth of audio.
 export function script(voice){
+  if(voice===mali.voice)return {...maliLines};
   const out={home:home[voice]};
   for(const [topic,options] of Object.entries(lines)){
     if(topic!=='met')out[topic]=options[delivery(voice,topic)];

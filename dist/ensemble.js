@@ -6,6 +6,7 @@ import {solarShader} from './sunlight.js';
 import {faces,sculptShader,faceShader} from './faces.js';
 import {groom} from './groom.js';
 import {fibres} from './fibres.js';
+import {silverShader} from './silver.js';
 import {fabricShader} from './textiles.js';
 import {accessories} from './accessories.js';
 import {badgeShader} from './neckwear.js';
@@ -40,7 +41,7 @@ export function decodePeople(raw){
   const length=new DataView(raw).getUint32(0,true);
   const {version,people}=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,length)));
   let cursor=4+length;
-  if(version!==3||people.length!==8)throw Error('Invalid cast');
+  if(version!==3||people.length!==9)throw Error('Invalid cast');
   for(const actor of people){
     actor.shapes=actor.shapes.map(([n,count])=>{
       const start=cursor;
@@ -62,7 +63,7 @@ const vertex=`
   uniform vec3 articulation;
   uniform vec3 trailing;
   uniform vec2 curl,point;
-  uniform float filming;
+  uniform float filming,cut;
   uniform vec3 skull;
   ${sculptShader}
   uniform mat4 joints[19];
@@ -83,14 +84,32 @@ const vertex=`
         // upper back. The tips swing a little behind the shoulders.
         float tail=1.-smoothstep(.651,.919,p.y);
         float tip=fract(chart.w);
-        p+=trailing*tail*(.76+.24*tip);
-        p.y+=.023*features.w*tail;
-        bind=bind*(1.-tail*.756)+joints[2]*(tail*.756);
+        float follow=tail*.756;
+        if(cut==8.){
+          // Transfer the weight past the nape. Restrict movement toward
+          // the torso while the free ends continue to follow each step.
+          follow=1.-smoothstep(.783,.928,p.y);
+          float free=1.-smoothstep(.645,.818,p.y);
+          vec3 drift=trailing*tail*(.15+.83*free);
+          p+=vec3(drift.xy,drift.z*(.17+.71*free));
+        }else{
+          p+=trailing*tail*(.76+.24*tip);
+          p.y+=.023*features.w*tail;
+        }
+        bind=bind*(1.-follow)+joints[2]*follow;
       }
       vec3 root=vec3(skull.x,clamp(p.y,.927,.942),skull.z);
       vec3 delta=(p-root)*vec3(1.29,1.,1.);
       delta.y=max(-.026,delta.y);
       n=normalize(normalize(delta)+.234*n);
+    }
+    if(cut==8.&&chart.x>=41.&&p.y<.903){
+      // Pivot the earring and the connecting links together. Shorten
+      // the vertical drop as the stones swing away from the lobe.
+      float lengthBelow=max(0.,.9002-p.y);
+      vec2 sway=trailing.xz*13.18;
+      p.xz+=lengthBelow*sway;
+      p.y+=lengthBelow*(1.-sqrt(max(.001,1.-dot(sway,sway))));
     }
     combed=mat3(modelMatrix)*mat3(bind)*along;
     local=p;
@@ -98,6 +117,7 @@ const vertex=`
     vec3 w=strength/max(.0001,dot(strength,vec3(1.)));
     mat4 bind=joints[int(bone.x)]*w.x+joints[int(bone.y)]*w.y+joints[int(bone.z)]*w.z;
     vec3 motion=expression;
+    if(cut==8.)motion.xy*=vec2(.887,.786);
     if(chart.x<.5||chart.x>7.5)motion=vec3(0.);
     if(chart.x==.0){
       float flex=position.x<.0?curl.x:curl.y;
@@ -139,7 +159,13 @@ const vertex=`
       p+=normalize(n)*(.00154*fold*stretch*sleeve);
       p.z+=hem*.163*trailing.x*sin(65.*p.x+16.*p.z);
     }
-    if(bone.x==2.&&chart.x>=19.&&chart.x!=31.&&chart.x!=32.&&chart.x!=33.&&chart.x!=34.){
+    if(chart.x==43.){
+      float free=chart.w*chart.w;
+      p.x+=trailing.x*.385*free;
+      p.y+=length(trailing.xy)*.104*free;
+      p.z-=abs(trailing.z)*.293*free;
+    }
+    if(bone.x==2.&&chart.x<38.&&chart.x>=19.&&chart.x!=31.&&chart.x!=32.&&chart.x!=33.&&chart.x!=34.){
       float sway=1.-smoothstep(.606,.821,p.y);
       p.x+=.294*trailing.x*sway*sway;
       p.z-=.41*length(trailing.xy)*sway;
@@ -153,7 +179,7 @@ const vertex=`
   }
 `;
 
-const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+screenShader+badgeShader+handShader+`
+const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+silverShader+screenShader+badgeShader+handShader+`
   uniform vec3 expression;
   varying vec4 details;
   varying vec3 world,norm,rest,local;
@@ -178,7 +204,7 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+screenSh
     vec3 N=normalize(norm),V=normalize(cameraPosition-world);
     vec2 uv=details.zw;
     float kind=floor(details.x+.5);
-    if(kind==0.&&rest.y<.145)kind=14.;
+    if(kind==0.&&rest.y<(cut==8.?.113:.145))kind=14.;
     float occ=details.y,rough=.62;
     vec3 pigment=complexion;
     vec3 specColor=vec3(.028);
@@ -188,7 +214,7 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+screenSh
     float coarse=noise((rest.xy+rest.z*vec2(-.23,.72))*291.);
     float pore=noise((rest.xy+rest.z*vec2(-.26,.36))*1451.);
     vec3 emission=vec3(0.);
-    float coverage=1.,glint=0.;
+    float coverage=1.,glint=0.,sparkle=0.;
     #ifdef HEADWEAR
     if(kind==16.||kind==17.){
       float tip=uv.y;
@@ -253,6 +279,15 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+screenSh
       rough=.526-oil*.49+.11*(coarse-.5)+fuzz*.18;
       micro=(.000011+.000047*fuzz)*(pore-.5);
       sheen=.093;
+      if(cut==8.){
+        float brow=1.-smoothstep(.124,.257,abs(uv.y-1.23));
+        float cheekbone=1.-smoothstep(.14,.427,length(vec2((abs(uv.x)-1.39)*.62,uv.y-.667)));
+        float lips=(1.-smoothstep(.694,1.033,abs(uv.x)))*(1.-smoothstep(.079,.154,abs(uv.y)));
+        pigment*=mix(vec3(1.),vec3(1.032,.913,.946),cheekbone);
+        float glitter=step(.758,hash(floor(uv*vec2(28.,46.))))*brow*smoothstep(.87,1.378,abs(uv.x));
+        specColor+=vec3(.051*lips+.013*cheekbone+.026*glitter);
+        rough=max(.251,rough-.113*lips-.094*glitter);
+      }
     }else if(kind==3.){
       pigment=vec3(.078,.052,.051);
     }else if(eye){
@@ -375,6 +410,7 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+screenSh
       pigment*=vec3(1.+.021*neck,.999,.986-.038*neck);
     }
     #endif
+    if(kind>=38.)silver(kind,rest,world,uv,V,N,pigment,micro,rough,specColor,sparkle);
     N=emboss(world,N,micro);
     rough=filterRoughness(N,rough);
     float depth=-(viewMatrix*vec4(world,1.)).z;
@@ -438,6 +474,16 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+screenSh
       irradiance+=indirect*(.17+.83*sat(dot(N,soft)));
       specular+=indirect*.37*ggx(N,V,soft,specColor,max(.38,rough));
     }
+    // Warm pools of light from the promenade fixtures. A broad upward
+    // source gives faces a soft catchlight under the arch at sunset.
+    float gate=pov*roam*night*(1.-.54*nightfall)*(1.-smoothstep(.44,1.41,depth));
+    if(gate>.001){
+      vec3 source=normalize(V*.72+vec3(.35,.246,.051));
+      float mask=gate*(.44+.56*high)*(.39+.61*up)*(1.-.54*shadow);
+      vec3 wash=vec3(.461,.372,.331)*mask;
+      irradiance+=wash*(.14+.86*sat(dot(N,source)));
+      specular+=wash*ggx(N,V,source,specColor,max(.34,rough))*.693;
+    }
     #ifdef HEADWEAR
     if(kind==16.||kind==17.)specular/=1.+specular*9.7;
     if(kind==17.){
@@ -457,6 +503,7 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+screenSh
     #endif
     vec3 col=sqrt(max(vec3(.0),pigment*pigment*irradiance+specular));
     col+=rim*(sheen*(light*(1.-.623*shadow)+kick*edgeLight)+vec3(.047,.046,.059)*up);
+    if(kind>=38.&&kind!=45.)col+=reflection(N,V,main,light,beam,sparkle,shadow);
     if(kind==21.){
       vec3 R=reflect(-V,N);
       col+=mix(vec3(.081,.061,.093),gel*.417,smoothstep(-.041,.298,R.y));
@@ -577,9 +624,15 @@ export function participant(U){
     const shape=(index+1)*1.786+seed*.091;
     features.set(.064*Math.sin(shape),.107*Math.cos(shape*1.866),
       .058*Math.sin(shape*2.483),.904*Math.cos(shape*1.364));
+    if(person.cut===8){
+      features.set(.021,-.108,-.047,-.218);
+      style=10;shades=false;
+      hair.set(.101,.063,.059);
+    }
     uniforms.beard.value=face.beard;
     jewelry.set(jewels===4?0:1,person.female&&Math.sin(9.11*seed)>.31?.959:0,
       jewels===3?Math.sign(Math.sin(5.77*seed)):0);
+    if(person.cut===8)jewelry.set(1,.902,0);
     mesh.geometry=person.shapes[lod]();
     skull.fromArray(person.joints.head);
     palm.copy(handFrame(person));

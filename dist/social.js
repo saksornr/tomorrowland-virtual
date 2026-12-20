@@ -1,3 +1,4 @@
+import {mali,maliStories} from './mali.js';
 import {stages} from './data.js';
 import {icon} from './icons.js';
 import {Conversation,Friends,safeSeat} from './conversation.js';
@@ -17,6 +18,10 @@ const choices={
   first:['First time here?','pin'],ask:['Ask me something','chat'],
   join:['Be friends','addFriend'],dance:['Dance together','dance'],
   song:['Favorite song?','lineup'],tip:['Island tips','compass'],
+  make:['How long to make it?','chat'],crystal:['The blue crystal?','heart'],
+  flower:['Tell me about her','chat'],story1:['Do you play piano?','lineup'],
+  more1:[maliStories[1][0],'chat'],detail1:[maliStories[1][1],'chat'],
+  musicTalk:['What about music?','lineup'],
   style:['Love your outfit','heart'],mood:['How are you?','sun'],
   moves:['Nice moves!','dance'],clap:['Cheer together','hand'],
   five:['High five','hand'],
@@ -178,6 +183,10 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     if(!face){toast('Look at someone nearby to talk');return}
     const justCalled=view.social.call?.id===face.id;
     startModal();
+    if(face.voice===mali.voice&&view.journey?.asMali){
+      view.journey.character(false);
+      toast('Switched back to your festival outfit');
+    }
     guest=view.talk(face,speech,seat);
     if(!guest){stopModal();toast('Move closer to a guest');return}
     chat=new Conversation(guest,book,!!seat);
@@ -432,6 +441,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
         actions.className='friend-actions';
         row.insertBefore(actions,meet);actions.append(meet,invite);
       }
+      if(world().journey?.asMali&&face.voice===mali.voice)meet.textContent='Switch & meet';
       meet.setAttribute('aria-label','Meet '+face.name+' again at '+place);
       meet.onclick=()=>{
         close(true);

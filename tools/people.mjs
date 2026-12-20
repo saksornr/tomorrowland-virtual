@@ -26,11 +26,12 @@ const read=key=>readFileSync(new URL('../dist/assets/'+key,import.meta.url));
 const unpack=key=>Uint8Array.from(gunzipSync(read(key))).buffer;
 const close=(a,b,tolerance=1.e-5)=>assert(Math.abs(a-b)<tolerance,`${a} differs from ${b}`);
 const data=unpack('people.bin'),actors=decodePeople(data);
-assert.equal(actors.length,8);
+assert.equal(actors.length,9);
+assert(read('mali-portrait.webp').length>20000);
 assert.throws(()=>decodePeople(data.slice(0,-8)),/Incomplete/);
-for(const key of ['faces','faces2','prints','prints-woven','monitors'])assert(read(key+'.webp').length>65536);
-assert.equal(new Set(faces.map(f=>f.eye.join(','))).size,32);
-assert.equal(new Set(faces.map(f=>f.build)).size,8);
+for(const key of ['faces','faces2','mali','prints','prints-woven','monitors'])assert(read(key+'.webp').length>65536);
+assert.equal(new Set(faces.map(f=>f.eye.join(','))).size,33);
+assert.equal(new Set(faces.map(f=>f.build)).size,9);
 checkSteps(terrain(unpack('island.walk')),actors);
 
 function geometry(g){
