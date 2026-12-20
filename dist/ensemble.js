@@ -427,6 +427,17 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+screenSh
     specular*=1.-.863*shadow;
     specular+=ggx(N,V,bounceL,specColor,rough)*bounce*bounce*.521;
     specular+=ggx(N,V,edge,specColor,rough)*kick*kick*.46*high;
+    // Keep some warm light reflected from the lanterns and timber in
+    // the foreground during the saturated blue cue. A broad off-axis
+    // lobe preserves the modelling of the eyes, cheeks and mouth.
+    float close=pov*night*max(blue,.37*nightfall)*(1.-smoothstep(.19,.894,distance(world,cameraPosition)));
+    if(close>.001){
+      vec3 soft=normalize(.83*V+vec3(-.454,.338,.072));
+      float level=close*(.36+.64*high)*(.85+.15*up)*(1.-.39*shadow);
+      vec3 indirect=level*vec3(.496,.246,.142);
+      irradiance+=indirect*(.17+.83*sat(dot(N,soft)));
+      specular+=indirect*.37*ggx(N,V,soft,specColor,max(.38,rough));
+    }
     #ifdef HEADWEAR
     if(kind==16.||kind==17.)specular/=1.+specular*9.7;
     if(kind==17.){

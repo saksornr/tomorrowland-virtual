@@ -345,6 +345,7 @@ const fragment=head+brdf+solarShader+portraitShader+`
 export function visitorRig(matrices){
   const steer=grip(scale);
   const delta=new T.Matrix4(),offset=new T.Matrix4(),euler=new T.Euler();
+  const shoulder=new T.Vector3(),wrist=new T.Vector3();
   const route=new Float32Array(31),music=new Float32Array(31);
   function pivot(idx,parent,x,y,z,rx,ry=0,rz=0){
     delta.makeRotationFromEuler(euler.set(rx,ry,rz,'YXZ'));
@@ -416,16 +417,40 @@ export function visitorRig(matrices){
       const high=1.876+.271*s*wave+.146*nod;
       const swingBeat=pair?sin(phase*PI*.5)*pair.swing*dance:0;
       const bounce=pair?.bounce||0;
-      const raised=pair?1.277+.689*pair.high-.197*s*swingBeat-.114*bounce*nod:
+      // Relax the arms between phrases. Counter the spine's rotation
+      // with a little shoulder abduction to leave a clear sightline
+      // between the hands, even at the extreme of the bounce.
+      const pulseArm=sin(phase*PI+s*1.31);
+      const raised=pair?.904+(1.027-.064*portrait)*pair.high-.17*s*swingBeat-.128*bounce*nod+.132*pulseArm:
         close?1.961+.096*s*wave+.024*nod:mix(.362+.715*low,high,air);
-      const spread=pair?.063+.092*s*swingBeat:close?.127-.114*dance:.127+dance*(.192+.281*air+.111*sin(phase*PI*.523+s));
+      const spread=pair?.126+.071*s*swingBeat-.066*portrait:close?.127-.114*dance:.127+dance*(.192+.281*air+.111*sin(phase*PI*.523+s));
+      const inward=pair?(.082+.182*portrait+.035*pair.high)*s+.091*swingBeat-.68*twist:
+        s*(.075+.229*portrait);
       pivot(a,1,.129*s,.749,0,seat?.82:mix(cast-.135-.39*run*gait+lift,raised,dance),
-        s*(.041+(close?.075+.229*portrait:0)*dance)+.162*swingBeat,seat?-s*.064:s*(spread+.069*gait+.523*jump));
+        s*.041+(close?inward*dance:0),seat?-s*.064:s*(spread+.069*gait+.523*jump));
       const curl=mix(1.146+.177*sin(phase*PI+s),.816+.163*nod,air);
-      const paired=pair?.816-.319*pair.high-.143*nod*bounce:0;
+      const paired=pair?.822-.296*pair.high-.136*nod*bounce+.073*cos(phase*PI+s):0;
       pivot(a+1,a,.131*s,.59,0,seat?.463:mix(flex,pair?paired:close?.496-.063*nod:curl,dance),-s*.076);
       pivot(a+2,a+1,.131*s,.419,-.017,mix(.09,close?-.34+.072*wave:.09+.177*wave,dance),
         s*(.21+(close?1.934:.39)*dance),close?.576*dance*s:0);
+      if(pair&&close&&dance>0){
+        // Guide the wrist by rotating the complete limb at the shoulder.
+        // Measure the sightline in the player's local frame. At eye level
+        // the camera sits .018 world units ahead of the body.
+        shoulder.set(.129*s,.749,0).applyMatrix4(matrices[1]);
+        wrist.set(.131*s,.419,-.017).applyMatrix4(matrices[a+1]);
+        const depth=-(wrist.z+.018/scale)*cos(body.pitch)+(.2075/scale-wrist.y)*sin(body.pitch);
+        const radius=Math.max(.061,depth*(body.cone??.59));
+        const flank=radius*(.478+1.074*(1-portrait)**2);
+        const x=wrist.x*s;
+        const guided=clamp(x,.447*radius,flank);
+        const turn=s*dance*clamp(.922*(x-guided)/Math.max(.135,shoulder.z-wrist.z),-.239,.342);
+        if(turn){
+          delta.makeRotationY(turn).setPosition(shoulder);
+          delta.multiply(offset.makeTranslation(-shoulder.x,-shoulder.y,-shoulder.z));
+          for(let n=a;n<=a+2;n++)matrices[n].premultiply(delta);
+        }
+      }
       if(body.mode==='boat')steer(matrices,body,a,s);
       const foot=stance?.feet[m];
       pivot(a+3,0,s*.055,.508,0,foot?.hip??1.55,stance?.turn??0,
@@ -483,7 +508,8 @@ function traveller(parent,U,pose,uniforms,people){
       const rest=.31+.055*sin(time*2.16+s)+.137*running(body.speed);
       const signal=body.pair?dance*body.pair.high*clamp((-s*sin(phase*PI*.5)-.359)*1.73):
         dance*clamp((sin(phase*PI*.25+s*1.681)-.701)*4.);
-      const curl=body.mode==='boat'?.755:mix(rest,(-.061+.074*pulse)+signal*.821,dance);
+      const hand=body.pair?.392*(1-body.pair.high)+.082*pulse:-.061+.074*pulse;
+      const curl=body.mode==='boat'?.755:mix(rest,hand+signal*.821,dance);
       actor.curl.setComponent(i,curl);
       actor.point.setComponent(i,signal);
     }
@@ -509,7 +535,7 @@ export function visitor(parent,U,lights,renderer,cast=()=>null){
   return (body,camera)=>{
     const session=camera.session;
     if(session){
-      body={...body,walking:body.walking,yaw:session.yaw,pitch:session.tilt,heading:session.yaw,pair:session.pair,touch:session.touch,
+      body={...body,walking:body.walking,yaw:session.yaw,pitch:session.tilt,heading:session.yaw,pair:session.pair,touch:session.touch,cone:session.cone,
         dance:Math.max(session.dance,session.hands)};
     }
     if(!wearer&&cast()){

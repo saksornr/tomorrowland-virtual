@@ -11,6 +11,7 @@ import {decodePeople,participant} from '../dist/ensemble.js';
 import {meetPalm,fitTraveller} from '../dist/skeleton.js';
 import {perform} from '../dist/choreography.js';
 import {visitorRig} from '../dist/visitor.js';
+import {stature} from '../dist/gait.js';
 import {Journey} from '../dist/journey.js';
 import {terrain} from '../dist/terrain.js';
 import {startingSpot,eyes,attendeeFrame} from '../dist/attendee.js';
@@ -300,6 +301,63 @@ function pathTest(draw,U,field){
   console.log('Same guest identity and follow-up conversation on all five dance floors passed');
   console.log('Gate guest',face.name,'and returning pedestrian',session.name,'passed');
 }
+// Follow both hands through a complete phrase. The center of the
+// partner's face sits .521 half-frames above the optical axis.
+function sharedSightline(actors){
+  const person=actors[0],fit=fitTraveller(person);
+  const pose=Array.from({length:16},()=>new T.Matrix4());
+  const joints=Array.from({length:19},()=>new T.Matrix4());
+  const rig=visitorRig(pose);
+  const camera=new T.PerspectiveCamera(58,1,.01,20);
+  camera.position.set(0,.2075,0);
+  const point=new T.Vector3();
+  const body={mode:'walk',first:true,air:0,lean:0,speed:0,dance:1,stride:0,yaw:0,heading:0};
+  const frames=256;
+  let count=0;
+  for(const aspect of [.4,.46,1,1.48,16/9,2.08]){
+    const portrait=Math.max(0,Math.min(1,1.37-aspect));
+    body.cone=.56+.078*Math.max(0,1.11-aspect);
+    body.pitch=Math.atan(body.cone*.521);
+    camera.rotation.x=-body.pitch;
+    camera.fov=2*Math.atan(body.cone)*180/PI;
+    camera.aspect=aspect;
+    camera.updateProjectionMatrix();camera.updateMatrixWorld();
+    for(let move=0;move<3;move++){
+      const duet=new Duet({bpm:120},{variant:0},0);
+      duet.lead(move);
+      let framesInView=0;
+      for(let frame=0;frame<frames;frame++){
+        body.time=4+frame*4/frames;
+        const pair=body.pair=duet.sample(body.time*1000);
+        rig(body,pair.beats,1,portrait,actors.curves);
+        fit(joints,pose,1,pair.beats);
+        for(let m=0;m<2;m++){
+          let seen=false;
+          for(const key of ['hand','finger-5-1','finger-2-1','finger-3-1','finger-3-3']){
+            point.fromArray(person.joints[key]);
+            if(!m)point.x*=-1;
+            point.applyMatrix4(joints[8+m*7]).multiplyScalar(stature);
+            point.z+=.018;
+            if(point.z>-.005)continue;
+            point.project(camera);
+            assert(Math.hypot(point.x*aspect,(point.y-.521)*.868)>.29,
+              'Sightline crossed at '+[aspect,move,frame,key]);
+            if(Math.max(Math.abs(point.x),Math.abs(point.y))<1)seen=true;
+          }
+          if(seen)framesInView++;
+        }
+        count++;
+      }
+      assert(framesInView>frames*.45,'Hands missing from the frame');
+      duet.finish(8000);
+      assert.equal(duet.sample(8000).weight,1);
+      const release=duet.sample(8280).weight;
+      assert(release>.42&&release<.58);
+      assert.equal(duet.sample(8600),null);
+    }
+  }
+  console.log('Dance sightlines and releases passed for',count,'poses');
+}
 function highFive(actors){
   let worst=0;
   const point=new T.Vector3(.023,.1835,-.051);
@@ -345,6 +403,7 @@ const field=terrain(unpack('island.walk'));
 const scene=new T.Scene(),U=worldUniforms();
 U.monitors={value:true};U.motion.value=1;
 const actors=decodePeople(unpack('people.bin'));
+sharedSightline(actors);
 highFive(actors);
 const draw=audience(scene,{at:()=>[0,0,0]},U,field,[],actors);
 draw.social.enabled=true;

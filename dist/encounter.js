@@ -242,6 +242,7 @@ export class Encounters{
     s.tilt=mix(tilt,mix(pitch,.267,step),w)+nod;
     const approaching=s.approach?1-ease((s.time-1.82)/.938):0;
     camera.fov=mix(camera.fov,mix(mix(fov,51,approaching*ease((d-.18)*5.23)),aspect<.85?87:70,step),w);
+    s.cone=Math.tan(camera.fov*PI/360);
     camera.updateProjectionMatrix();
     head.set(-sin(s.yaw)*cos(s.tilt),-sin(s.tilt),-cos(s.yaw)*cos(s.tilt));
     camera.lookAt(head.add(eye));

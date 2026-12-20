@@ -218,7 +218,7 @@ const lines={
   checkIn:[
     'How are you feeling now? You doing alright?',
     'How are you holding up? Still having fun?',
-    'Hey, how about you? How’s your night going?',
+    'Hey, how about you? How’s it going so far?',
     'You doing okay with the crowd?'
   ],
   visiting:[
@@ -509,7 +509,7 @@ const lines={
     'Alright, I’m in! Come on, follow me.',
     'Oh, absolutely! I’ll go first.',
     'I thought you’d never ask. Come on!',
-    'Yeah! Right here. Watch my feet.',
+    'Yeah! Come on, sway with me.',
     'Sure! Let’s catch the beat together.'
   ],
   lead:[
