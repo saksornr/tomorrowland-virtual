@@ -265,10 +265,14 @@ export async function mount(canvas,options){
     journey.update(dt,reduced,clock);
     options.sounds?.update(journey);
   }
+  function leaveCrowd(){
+    social.changeView();
+    options.sounds?.hush?.();
+    options.nearby?.(social);
+  }
   function enter(start,first){
     if(!journey)return false;
-    social.end(true);
-    social.visitor=null;social.stage=-1;
+    leaveCrowd();
     if(!signs)signs=wayfinding(playground,U,batches);
     resetCues();
     guests.cheer(null);
@@ -819,8 +823,7 @@ export async function mount(canvas,options){
     },
     touch(v){drag=v;if(!v&&travelLod)request()},
     focus(i=-1,preset=0,panel=false){
-      social.end(true);
-      social.visitor=null;social.stage=-1;
+      leaveCrowd();
       const wasAttending=attending()||exploring||desk();
       resetCues();
       if(exploring){journey.stop();exploring=false;frozen=false}

@@ -1,8 +1,13 @@
 # Festival dialogue
 
-The player needs only the static site. All 1,552 dialogue clips are already
-rendered. Each of the 16 voices has a bank of 97 lines, including eight
-introductions and two three-part stories. Some names have explicit
+The player needs only the static site. All 1,792 clips are rendered.
+Each of the 16 voices has a bank of 97 lines, including eight
+introductions and two three-part stories. There are 1,552 direct replies
+in total. A separate bank holds 240 short lines from
+[sidecast.js](../../dist/sidecast.js), used for pairs of guests talking
+nearby and friends calling out across the crowd. It loads on demand when
+Island sounds, guest voices and Motion are on in first person.
+Some names have explicit
 pronunciations in `bake.py` so their vowels and stress remain consistent.
 The original English scripts, guest names and performance variants are in
 [cast.js](../../dist/cast.js). Questions and replies take the same paths in
@@ -28,9 +33,11 @@ hf download onnx-community/Kokoro-82M-v1.0-ONNX \
   voices/{af_heart,af_sarah,af_bella,af_nova,af_kore,bf_emma,bf_isabella,bf_lily}.bin
 python tools/voices/bake.py "$work/kokoro"
 node tools/social.mjs
+node --test tools/voices/turns.mjs
 ```
 
 To render just two banks, append `--cast maya leo` to the Python command.
+Use `--cast sidecast` for just the location recordings.
 The cache hashes the line, performance and mixing version. Increment the
 version in the cache key when changing the recording or mixing code.
 Inference uses ONNX Runtime on CPU. The small extra output in the in-memory

@@ -11,6 +11,7 @@ import {walkingStep,walkingPace} from './passages.js';
 import {plant,turnFoot,yieldStep,slopeFeet} from './footwork.js';
 import {rows} from './rows.js';
 import {engage,react,recognize} from './acting.js';
+import {aside,speakAside} from './overhear.js';
 
 const frac=x=>x-Math.floor(x);
 const ease=x=>clamp(x)**2*(3-2*clamp(x));
@@ -355,6 +356,10 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
   function animate(camera,sounds,terrain){
     const rhythm=danceClock(U);
     sound.play(camera,sounds,terrain,rhythm);
+    const company=sounds?.company;
+    if(company&&!U.motion.value)company.stop();
+    const exchange=company&&U.motion.value&&company.update(camera,active,social,U.t.value);
+    if(social)social.call=exchange?.called?exchange.lines[0]:null;
     for(let i=0;i<count;i++){
       const actor=active[i];
       const args=action(actor.source,U,response,camera,rhythm,host);
@@ -375,10 +380,12 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
           args.chat*=1-w;
         }
       }
+      const line=exchange&&aside(exchange,source,args);
       perform(actor,actor.person,people.curves,args,true);
       const {mesh,posture:p,source:{data,k,i:zone}}=actor;
       if(session)react(actor,args,session);
       else if(wave>0&&wave<2.54)recognize(actor,args,wave);
+      if(line)speakAside(actor,line);
       const c=actor.c=session?cos(mesh.rotation.y):data[k+4];
       const s=actor.s=session?sin(mesh.rotation.y):data[k+5];
       if(zone!==5||data[k+18]<.347&&!args.staff)yieldStep(actor,args,c,s);

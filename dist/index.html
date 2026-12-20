@@ -133,12 +133,14 @@
       <form id="say" class="surface" autocomplete="off">
         <i data-i="chat"></i>
         <input type="text" id="words" aria-label="Say something" maxlength="180" enterkeyhint="send" autocomplete="off" spellcheck="true">
-        <button type="button" id="microphone" aria-label="Voice input options" title="Voice input options" hidden><i data-i="mic"></i></button>
+        <output id="heard" aria-live="off" hidden></output>
+        <button type="button" id="microphone" aria-label="Voice input options" title="Voice input options" hidden><i data-i="mic"></i><span>Stop mic</span></button>
         <button type="submit" id="send" aria-label="Send" disabled><i data-i="send"></i></button>
       </form>
       <div id="micInfo" class="surface" hidden>
-        <span>Voice input may send audio to your browser’s speech service. TMR Lands doesn’t save your words.</span>
-        <button id="listen" class="primary">Start mic</button>
+        <span>Your browser may send audio to its speech service. TMR Lands saves no audio or transcript. With Keep talking, the mic reopens after each reply until you stop or leave.</span>
+        <button id="listen" class="primary">One reply</button>
+        <button id="keepTalking">Keep talking</button>
         <button id="cancelMic" aria-label="Close voice input"><i data-i="close"></i></button>
       </div>
       <div id="steps" hidden>

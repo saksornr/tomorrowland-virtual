@@ -17,8 +17,10 @@ import {terrain} from '../dist/terrain.js';
 import {startingSpot,eyes,attendeeFrame} from '../dist/attendee.js';
 import {performers,script,guestName,thread} from '../dist/cast.js';
 import {readBank,articulate} from '../dist/speech.js';
+import {calls,exchanges,sideLines,sideKey} from '../dist/sidecast.js';
 import {Friends,Conversation,interpret,safeSeat} from '../dist/conversation.js';
 import {Duet} from '../dist/duet.js';
+import {nearbyPair,aside} from '../dist/overhear.js';
 
 const read=key=>readFileSync(new URL('../dist/assets/'+key,import.meta.url));
 const unpack=key=>Uint8Array.from(gunzipSync(read(key))).buffer;
@@ -63,6 +65,24 @@ function banks(){
     assert.equal(length,b.byteLength,name);
   }
   assert.equal(names.size,128);
+  const raw=Uint8Array.from(read('voices/sidecast.bin')).buffer,side=readBank(raw);
+  let length=4+new DataView(raw).getUint32(0,true);
+  for(const [index] of performers.entries()){
+    const script=sideLines(index);
+    const keys=[...calls,...exchanges,...exchanges.map(s=>s+'Back')];
+    assert.equal(Object.keys(script).length,keys.length);
+    for(const key of keys){
+      const slug=sideKey(index,key),caption=script[slug];
+      const c=side(slug);
+      assert(c.duration>.25&&c.duration<4&&c.bytes().byteLength>1300,caption);
+      assert.match(caption,/^[^@]+$/);
+      assert.equal(articulate(c.frames,0).jaw,0);
+      assert.equal(articulate(c.frames,c.duration).jaw,0);
+      length+=c.frames.byteLength+c.bytes().byteLength;
+      seconds+=c.duration;lines++;
+    }
+  }
+  assert.equal(length,raw.byteLength);
   console.log('Checked',lines,'recordings for',names.size,'names,',Math.round(seconds),'seconds of speech');
 }
 
@@ -83,6 +103,10 @@ function conversation(session){
   say('Can we be friends?','soon');
   say('What’s your name?','name');
   say('What do you do for work?','story');
+  const firstKey=chat.lastKey;
+  assert.deepEqual(chat.say('Sorry, can you say that again?'),{action:'repeat',key:firstKey});
+  assert.equal(chat.last,'story');
+  assert.equal(chat.memory.story,1);
   say('Go on, tell me more','more');
   say('Where are you from?','home');
   say('Have you been here before?','first');
@@ -129,6 +153,19 @@ function conversation(session){
   assert.equal(interpret('Maybe later','invite'),'no');
   assert.equal(interpret('I dont wanna dance','invite'),'rest');
   assert.equal(interpret('Stop talking','invite'),'bye');
+  assert.equal(interpret('I would love to!','invite'),'dance');
+  assert.equal(interpret('Oh, of course!','song'),'play');
+  assert.equal(interpret('This is my first festival.'),'new');
+  assert.equal(interpret('I have never been here','ask'),'new');
+  assert.equal(interpret('It’s not my first time','ask'),'back');
+  assert.equal(interpret('I’m pretty good, thanks'),'okay');
+  assert.equal(interpret('I would rather not be friends'),'no');
+  assert.equal(interpret('Do you remember our dance?'),'know');
+  const route={tip:/tip/,song:/song/,dance:/dance/,story:/story/};
+  for(const [voice] of performers.entries()){
+    const next=interpret('yes please','redirect',0,{voice});
+    assert.match(script(voice).redirect,route[next]);
+  }
   say('Ask me something','musicTalk');
   say('The melody','melody');
   assert.equal(chat.memory.preference,'melody');
@@ -138,10 +175,44 @@ function conversation(session){
   const recall=again.reply('know');
   assert.match(recall.key,/^remember(High|First|Melody)$/);
   assert.notEqual(recall.key,again.greeting);
+  const other={...chat.memory,id:session.id+36};
+  saved.save(other);
+  assert.deepEqual(new Friends(memory).crew.map(p=>p.id),[other.id,session.id]);
+  saved.remove(other.id);
   saved.remove(session.id);
   assert.equal(new Friends(memory).crew.length,0);
   const invalid=new Friends({get:()=>[null,'broken',{id:1,seat:{stage:3,x:0,z:2,place:{}}}]});
   assert.equal(invalid.crew.length,0);
+}
+
+function neighborsAt(draw,camera,stage){
+  let pair;
+  const social=draw.social;
+  social.stage=stage;
+  const test={update(camera,actors,social){
+    pair=nearbyPair(actors,social,camera,new Set());
+    if(!pair)return;
+    const bank=readBank(Uint8Array.from(read('voices/sidecast.bin')).buffer);
+    const lines=pair.map((a,i)=>{
+      const who=social.identify(a.i,a.k);
+      const clip=bank(sideKey(who.voice,i?'beatBack':'beat'));
+      return {a,id:who.id,rate:who.rate,clip,at:i?2:0};
+    });
+    const scene={first:0,now:.44,end:4,lines};
+    assert.notEqual(lines[0].id,lines[1].id);
+    for(const [i,a] of pair.entries()){
+      const args={look:0,chat:0,tilt:0,notice:.5};
+      const pose=aside(scene,a,args);
+      assert.equal(pose.active,i===0);
+      assert(Object.values(args).every(Number.isFinite));
+      assert(Math.abs(args.look)<=1.171);
+    }
+    const other=nearbyPair(actors,social,camera,new Set(lines.map(l=>l.id)));
+    if(other)assert(other.every(a=>!pair.includes(a)));
+    return scene;
+  }};
+  draw.animate(camera,{company:test});
+  assert(pair,'No pair near stage '+stage);
 }
 
 const axes=[[.46,0],[1.56,1],[2.1,2]];
@@ -167,6 +238,7 @@ function stageTest(draw,scene,U){
       U.pixels.value=340*camera.projectionMatrix.elements[5];
       draw(camera,q,stage===0,spot);
       draw.animate(camera);
+      if(q===1)neighborsAt(draw,camera,stage);
       const head=social.chosen;
       assert(head,'No guest at '+s.name+' aspect '+aspect);
       assert(social.pick(head.u,head.v));
@@ -197,7 +269,11 @@ function stageTest(draw,scene,U){
         assert(camera.fov>=14&&camera.fov<72);
         assert.equal(social.chosen,null);
       }
-      social.end(true);
+      social.changeView();
+      assert(!social.enabled&&!social.current&&!social.chosen&&!social.visitor&&!social.call);
+      assert.equal(social.stage,-1);
+      assert.equal(social.list.length,0);
+      social.enabled=true;
       turn+=1.32;
     }
   }
@@ -222,6 +298,9 @@ function pathTest(draw,U,field){
   render(0,true);
   const face=s.chosen;
   assert(face&&face.i===5,'Group not visible in portrait at the gate');
+  U.motion.value=1;
+  neighborsAt(draw,camera,-1);
+  console.log('Background conversations found at the entrance and all five stages');
   const address={stage:-1,x:j.x,z:j.z,island:j.island,yaw:j.yaw};
   const partner=s.begin(face,address);
   assert(safeSeat(partner.seat));

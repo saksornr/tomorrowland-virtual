@@ -439,7 +439,7 @@ function settings(){
       ${still?'':toggle('motion','Motion','Animate the crowd, water and stage effects.')}
       ${still?'':toggle('labels','Stage labels','Show stage names on the island map.')}
       ${still?'':toggle('sync','Music sync','Follow the beat and lighting cues on MainStage.')}
-      ${still?'':toggle('ambient','Island sounds','Hear the crowd, footsteps, sea and nearby stages. Playing Island Radio replaces the stage music. The radio slider controls both.')}
+      ${still?'':toggle('ambient','Island sounds','Hear footsteps, guests, the sea and nearby stages. With Motion on, friends can call out to you. Island Radio replaces the stage music. The radio slider controls both.')}
       <div class="guide sect">
         <h3>${icon('compass',19)}Island guide</h3>
         <dl>

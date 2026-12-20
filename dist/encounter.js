@@ -53,10 +53,19 @@ export class Encounters{
     this.stage=-1;
     this.visitor=null;
   }
+  // A new camera needs its own pick list and a valid floor before an
+  // invitation can choose a free place. Never reuse the old frame.
+  changeView(){
+    this.end(true);
+    this.enabled=false;
+    this.stage=-1;
+    this.visitor=this.call=this.chosen=null;
+    this.list.length=0;
+  }
   // Friends can spot us in the crowd before we start talking. A wave
   // happens once on arrival, with time to look up before raising a hand.
   wave(id,now){
-    if(!this.known?.has(id))return 0;
+    if(!this.known?.has(id)||this.upset?.has(id))return 0;
     let entry=this.greetings.get(id);
     if(!entry||now<entry.last||now-entry.last>4&&now-entry.start>16){
       entry={start:now,last:now};

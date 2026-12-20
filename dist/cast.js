@@ -614,12 +614,22 @@ const lines={
 export const performers=names.map(group=>group[0].toLowerCase());
 export const guestName=(voice,variant)=>names[voice][variant];
 
+function delivery(voice,topic){
+  return (voice*7+topic.charCodeAt(0)+topic.length)%lines[topic].length;
+}
+// A yes after a change of subject refers to this particular guest's
+// suggestion. Keep these branches in the same order as the takes above.
+export function acceptSuggestion(voice,topic){
+  const topics=topic==='redirect'?['tip','song','dance','story']:['dance','story','ask','story'];
+  return topics[delivery(voice,topic)];
+}
+
 // One sound bank per performer, with alternate introductions. A single
 // tap never has to download a whole festival's worth of audio.
 export function script(voice){
   const out={home:home[voice]};
   for(const [topic,options] of Object.entries(lines)){
-    if(topic!=='met')out[topic]=options[(voice*7+topic.charCodeAt(0)+topic.length)%options.length];
+    if(topic!=='met')out[topic]=options[delivery(voice,topic)];
   }
   names[voice].forEach((name,i)=>{
     out['hello'+i]=introductions[(voice+i*3)%introductions.length].replace('@',name);

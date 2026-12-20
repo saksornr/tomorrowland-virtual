@@ -5,6 +5,7 @@ import {clamp,TAU,random} from './model.js';
 import {stages} from './data.js';
 import {venueSound} from './stage-audio.js';
 import {footfall} from './gait.js';
+import {overhear} from './overhear.js';
 
 function impacts(ctx,seed){
   const rate=ctx.sampleRate,r=random(seed);
@@ -233,13 +234,14 @@ export function environmentMix(ctx){
 }
 
 export function soundscape(){
-  let ctx,mix,speakers,timer,on=false,active=false,radio=false,volume=1,duck=1;
+  let ctx,mix,speakers,company,timer,on=false,active=false,radio=false,volume=1,duck=1;
   function sync(){
     clearTimeout(timer);
     if(!ctx)return;
     const live=on&&active&&!document.hidden;
     mix.level(live?volume*duck:0);
     speakers.live(live&&volume>0&&!radio);
+    if(!live||!volume)company?.stop();
     if(live){
       if(ctx.state==='suspended')ctx.resume().catch(()=>{});
     }else{
@@ -274,6 +276,10 @@ export function soundscape(){
       if(on&&active&&mix&&!document.hidden)mix.boom(distance,side,power);
     },
     rally(){if(on&&active&&mix&&!document.hidden)mix.rally()},
+    get company(){
+      if(this.listening)return company??=overhear(ctx,mix.output);
+    },
+    hush(id){company?.stop(id)},
     get listening(){return !!(on&&active&&mix&&volume>0&&!document.hidden)},
     contact(type,side,distance,surface,behind){
       if(this.listening)mix.contact(type,side,distance,surface,behind);

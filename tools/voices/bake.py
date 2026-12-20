@@ -90,7 +90,7 @@ class Studio:
             sounds = sounds.replace(marker, NAMES[who.group()])
         tokens = self.phonemes.tokenize(sounds)
         assert 0 < len(tokens) == len(sounds) < 500
-        if key in {"five", "lead", "clap", "switch", "finish", "play"}:
+        if key in {"five", "lead", "clap", "switch", "finish", "play"} or "." in key:
             pace *= 1.038
             pitch *= 1.026
         if key in {"boundary", "comfort", "sorry"}:
@@ -185,6 +185,8 @@ def bake(studio, cache, dest, part, name, script):
     reel = bytearray()
     offsets = {}
     for key, line in script.items():
+        if name == "sidecast":
+            part = int(key.split(".")[0])
         who = PROPER_NAME.search(line)
         version = "deess-1" + (NAMES[who.group()] if who else "")
         stamp = json.dumps([version, ROLES[part], key, line]).encode()
@@ -215,10 +217,12 @@ def main():
     data = json.loads(subprocess.check_output([
         "node", "--input-type=module", "-e",
         """import {script,performers} from './cast.js';
-        console.log(JSON.stringify(performers.map((name,i)=>[name,script(i)])))"""],
+        import {sideLines} from './sidecast.js';
+        const crowd = Object.assign({},...performers.map((_,i)=>sideLines(i)));
+        console.log(JSON.stringify([...performers.map((name,i)=>[name,script(i)]),['sidecast',crowd]]))"""],
         cwd=DIST))
     studio = Studio(args.model)
-    assert len(data) == len(ROLES)
+    assert len(data) == len(ROLES) + 1
     for index, (name, script) in enumerate(data):
         if not args.cast or name in args.cast:
             bake(studio, cache, args.dest, index, name, script)

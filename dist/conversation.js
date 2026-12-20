@@ -1,29 +1,31 @@
-import {thread} from './cast.js';
+import {thread,acceptSuggestion} from './cast.js';
 
 // A small, offline dialogue system. Typed and dictated lines take the
 // same paths as the controls. We only remember shared festival moments,
 // never a player's words, audio or microphone settings.
 const intents=[
   ['boundary',/\b(hate you|shut up|ugly|idiot|stupid|loser|kiss me|make out|sex|date me|hot body|asshole|fuck you)\b/],
-  ['sorry',/\b(sorry|my bad|apologi[sz]e|forgive me)\b/],
   ['bye',/\b(bye|goodbye|see ya|see you (soon|later|around)|gotta go|farewell|leave me|stop talking|end (this |the )?(conversation|chat)|cya)\b|^(later|see you|i have to go|leave|exit|quit)$/],
+  ['repeat',/\b(say (that|it) again|couldn t hear|didn t (hear|catch|get) (you|that|it)|what did you (just )?say|one more time please|repeat (that|it|yourself)|come again|pardon)\b|^(huh|what|repeat|sorry what)$/],
+  ['sorry',/\b(sorry|my bad|apologi[sz]e|forgive me)\b/],
   ['laterOn',/\b(your plans|what (are you doing|will you do|do you do) (after|later|next)|where (are you|you) (headed|going)|what s next for you)\b|^(what are you doing|what are you up to|what s the plan)$/],
   ['visiting',/\b(i (m|am|come) from|i (live|grew up) in|i came (here )?from|we (re|are) from)\b/],
   ['home',/\b(where (are|r|do|did|you) .*?(from|live|grow up)|where you from|home town|hometown|home city|city|country|based|about (your )?home)\b/],
   ['location',/\b(where (am i|are we)|what is this place|what s this place)\b/],
-  ['know',/\b(remember me|know me|met before|who am i|remember us)\b/],
+  ['know',/\b(remember me|know me|met before|who am i|remember us|are we (still )?friends|remember (what|when|our|my)|what do you remember)\b/],
   ['photo',/\b(pict?ure|pic|photo|selfie|smile for|say cheese|camera|take a shot)\b/],
   ['joke',/\b(tell|hear|got|say|know|give)\b.*\b(jokes?|funny)\b|\bmake me laugh\b/],
   ['rest',/\b(don t|do not|stop|no|not|can t|cannot|hate) (want to |feel like |wanna |let s |like )?(dance|dancing)\b/],
-  ['no',/\b(no thanks|no thank you|maybe later|not (today|right now)|don t want to|don t (play|like|invite)|do not (play|invite))\b/],
-  ['comfort',/\b(sad|tired|upset|lonely|overwhelmed|anxious|not (so |very |that )?(great|good|well|happy|okay|having fun)|bad day|nervous|unhappy|scared|awful|too (much|loud|crowded))\b/],
+  ['no',/\b(no thanks|no thank you|maybe later|not (today|right now)|don t (want to|wanna|play|like|invite)|do not (want|play|invite)|not interested|rather not|no way|no more|please don t)\b/],
+  ['comfort',/\b(sad|tired|upset|lonely|overwhelmed|anxious|not (so |very |that )?(great|good|well|happy|okay|having fun)|bad day|terrible|rough day|feel(ing)? (bad|down)|nervous|unhappy|scared|awful|too (much|loud|crowded))\b/],
+  ['okay',/\b((i m |i am |doing )?(pretty|really|very|so) (well|good|great|happy)|having (a blast|fun|a great time)|loving it)\b/],
   ['moves',/\b(nice|love|great|like|amazing|cool|good|sick|awesome|beautiful)\b.*\b(dancer|moves?|rhythm|groove|your danc(e|ing))\b|\bdance (so |really )?well\b/],
-  ['dance',/\b(danc(e|ing)|boogie|groove|bust a move|rave together|two step|partner up|show me (a move|your moves))\b/],
+  ['dance',/\b(danc(e|ing)|boogie|groove|bust a move|rave together|two step|partner up|hit the floor|show me (a move|your moves)|move together|bust some moves)\b/],
   ['five',/\b(high (five|5)|highfive|up top|fist bump)\b/],
   ['story',/\b(your friends|you (here )?alone|who .*? with|who brought you|you here with|your crew|your family|your trip|for a living)\b/],
   ['together',/\b(with (my |a |some )?(friends|friend|mates|crew|family|sister|brother))\b/],
   ['solo',/\b(solo|by myself|on my own|alone|just me)\b/],
-  ['join',/\b(add (me|you|each other)|be (a |my |your )?friend|become friends|befriend|friends|join (my |your |the )?crew|wristbands?|keep in touch|stay in touch|hang out again|swap numbers)\b/],
+  ['join',/\b(add (me|you|each other)|be (a |my |your )?friend|become friends|befriend|friends|make a friend|friend request|join (my |your |the )?(crew|group)|stay together|wristbands?|keep in touch|stay in touch|hang out again|swap numbers)\b/],
   ['kind',/\b(like you|love you|you re (great|nice|kind|awesome|cool|fun|sweet)|glad (i|we) met)\b/],
   ['kindred',/^(same (here|for me)|me too|so do i|i do too|i love that too|me as well)\b/],
   ['clap',/\b(cheer|clap|hands up|make some noise|party|go wild|woo+h*|jump)\b/],
@@ -31,6 +33,8 @@ const intents=[
   ['play',/\b(play|put on|turn on|listen to|turn it up|drop (it|the beat))\b(?!.*\b(play music for a living|work)\b)/],
   ['song',/\b(beat|songs?|music|listen|dj|tracks?|tune|sound|artist|band|set|radio|genre|favorite stage|favourite stage|what s playing)\b/],
   ['tip',/\b(recommend|tips?|advice|where (do i|can i|should|to)|what (should|can) (we|i) (do|see)|places?|spots?|islands?|stages?|wheel|visit|show me around|go next|directions|lost)\b/],
+  ['new',/\b(my (very )?first (festival|time|trip|visit)|i (m|am) new here|i( ve| have)? never been here)\b/],
+  ['back',/\b(i( ve| have)? been here before|my (second|third|fourth) time|i come (back )?every year|i was here last year)\b/],
   ['hello',/\b(my name|nice to meet|pleased to meet|good to meet|call me)\b/],
   ['name',/\b(name|called|who are you|who r u|introduce)\b/],
   ['mood',/\b(how (s |are |r |is |do |you |have |ya )|what s up|sup|wassup|feeling|having fun|you (okay|ok|alright|good)|enjoying|good time|enjoy the show)\b/],
@@ -40,7 +44,7 @@ const intents=[
   ['ask',/\b(ask me|your turn|about me|know about me)\b/],
   ['thanks',/\b(thank|thanks|appreciate|cheers|thx)\b/],
   ['laugh',/\b(lol|haha+|funny|joking|kidding|joke)\b/],
-  ['hello',/\b(hi|hello|hey|yo|morning|what up|good evening|hi there|howdy|greetings)\b/],
+  ['hello',/\b(hi|hello|hey|yo|morning|what up|good evening|hi there|howdy|greetings|can we (talk|chat)|talk to me|let s (talk|chat))\b/],
   ['no',/\b(no|nope|nah|not really|maybe later)\b/],
   ['okay',/\b(good|okay|ok|great|amazing|fantastic|awesome|happy|cool|excited|fine|love (it|this)|yes|yeah|yep|yup|sure|interesting|nice|wow|perfect)\b/]
 ];
@@ -55,7 +59,7 @@ export function interpret(text,last,misses=0,person){
     if(line===clean(thread(person)[part]))return part?'detail':'more';
   }
   const matched=intents.find(([,test])=>test.test(line))?.[0];
-  if(['boundary','sorry','bye','rest','no','comfort'].includes(matched)&&
+  if(['boundary','sorry','bye','repeat','rest','no','comfort'].includes(matched)&&
     !(matched==='no'&&['ask','crew','when'].includes(last)))return matched;
   if(last==='musicTalk'){
     if(/\b(bass|bassline|drop|beat|drums?|first one|first option)\b/.test(line))return 'bass';
@@ -66,10 +70,13 @@ export function interpret(text,last,misses=0,person){
     return last==='story'?'more':'detail';
   }
   if(last==='ask'){
+    if(matched==='back'||matched==='new'&&!/\bnot (my first|new)\b/.test(line))return matched;
+    if(/\bnot (my first|new)\b/.test(line))return 'back';
     if(/\b(no|nope|nah|before|return|again|second|third|back|many|every|regular|last year)\b/.test(line))return 'back';
     if(/\b(yes|yeah|sure|yep|yup|first|new|never)\b/.test(line))return 'new';
   }
-  const yes=/^(yes|sure|okay|ok|yeah|yep|yup|let s (hear it|do it|go)|absolutely|please|go for it|sounds good|i m in)( please| sure| i do| i would| i d love to)?$/.test(line);
+  const yes=/^(oh |well |yes |yeah |ok |okay )?(yes|sure|okay|ok|yeah|yep|yup|let s (hear it|do it|go|do this)|absolutely|please|go for it|sounds (good|great)|i m in|i (would|d) love to|definitely|of course|why not|count me in)( please| sure| i do| i would| i d love to| let s go)?$/.test(line);
+  if(yes&&person&&(last==='soon'||last==='redirect'))return acceptSuggestion(person.voice,last);
   if(last==='song'&&yes)return 'play';
   if((last==='invite'||last==='encore')&&yes)return 'dance';
   if((last==='joke'||last==='different')&&/\b(another|one more|again)\b/.test(line))return 'different';
@@ -110,7 +117,7 @@ export class Friends{
     this.storage=storage;
     this.people=new Map();
     const data=storage.get('friends');
-    if(Array.isArray(data))for(const record of data.slice(0,200)){
+    if(Array.isArray(data))for(const record of data.slice(0,200).reverse()){
       if(!record||!Number.isSafeInteger(record.id)||record.id<0||!safeSeat(record.seat))continue;
       if(!Number.isSafeInteger(record.dances)||record.dances<0)continue;
       this.people.set(record.id,record);
@@ -158,6 +165,7 @@ export class Conversation{
       reunion&&history.length?history[(record.visits-2)%history.length]:
       reunion?'meet':record.friend?(record.dances?'encore':'friend'):
       returning?(record.shared?'welcome':'again'):'hello'+person.variant;
+    this.lastKey=this.greeting;
     this.last=returning?this.greeting:['mood','mood','wild',null,'crew','mood','wild','when']
       [(person.voice+person.variant*3)%8];
     this.book.save(record);
@@ -181,6 +189,7 @@ export class Conversation{
   }
   reply(intent){
     const r=this.memory;
+    if(intent==='repeat')return {action:'repeat',key:this.lastKey};
     let action=intent;
     if(action==='know')action=r.friend?'know':this.returning?'familiar':'name';
     if(r.upset&&!['bye','sorry','comfort','thanks'].includes(action))action='boundary';
@@ -218,6 +227,7 @@ export class Conversation{
       action==='name'?'name'+this.person.variant:
       action==='know'?memories(r).find(k=>k!==this.greeting)??'know':
       action==='bye'?(r.friend?'later':'part'):action;
+    this.lastKey=key;
     return {action,key};
   }
   say(text){return this.reply(interpret(text,this.last,this.missed,this.person))}
