@@ -34,7 +34,7 @@ export function preview(stage,shot,light,pins,facingCrowd=false){
   const roam=document.body.dataset.view==='roam';
   const eyes=document.body.dataset.camera==='eyes';
   const stop=roam&&light==='gold'?preset(true).arrival:null;
-  const name=stop==='mali'&&eyes?'mali':stop==='play-mali'&&!eyes?'play-mali':roam?
+  const name=eyes&&(stop==='mali'||stop==='cj')||!eyes&&(stop==='play-mali'||stop==='play-cj')?stop:roam?
     'roam'+(light==='gold'?'':'-'+light)+(eyes?'-eyes':''):
     stage<0?light==='day'?'island-day':'island':routes[stage]+'-'+light+'-'+(facingCrowd?'people':shot);
   const map=document.body.dataset.view==='map';

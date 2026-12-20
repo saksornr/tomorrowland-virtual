@@ -1,4 +1,8 @@
+import {questions} from './player-lines.js';
 import {mali,maliLines,maliStories} from './mali.js';
+
+import {cj,dre,toni,cjLines,crewLines,crewStories} from './cj.js';
+import {byVoice} from './leads.js';
 
 // The same lines drive the captions and the recording session in
 // tools/voices. Each guest keeps a name, story, taste and history.
@@ -19,7 +23,7 @@ const names=[
   'Jade Nia Kira Stella Amara Hazel Ada Lia',
   'Lily Freya Lara Chloe Gemma Poppy Dani Kate',
   'Riley Nora Grace Eden April Alicia Samira Lex',
-  mali.name
+  mali.name,cj.name,dre.name,toni.name
 ].map(group=>group.split(' '));
 
 const introductions=[
@@ -136,7 +140,12 @@ const threads=[
   ['Best trade?', 'What did you give?', 'A little silver star. I made it on the train this morning.', /jewel|boat|bracelet|trade|give/],
   ['Does he dance?', 'Favorite record?', 'He played this old piano track every Sunday. Still makes me think of home.', /dad|father|house|record/]
 ];
-export const thread=person=>person.voice===mali.voice?maliStories[person.story]:threads[person.voice+16*person.story];
+export function thread(person){
+  const {voice,story}=person;
+  if(voice===mali.voice)return maliStories[story];
+  const resident=byVoice.get(voice);
+  return resident?crewStories[resident.id][story]:threads[voice+16*story];
+}
 
 const tracks=[
   ['Golden Hour. That melody gets stuck in my head for days.',
@@ -623,7 +632,7 @@ function delivery(voice,topic){
 // A yes after a change of subject refers to this particular guest's
 // suggestion. Keep these branches in the same order as the takes above.
 export function acceptSuggestion(voice,topic){
-  if(voice===mali.voice)return topic==='redirect'?'song':'story';
+  if(voice===mali.voice||voice===cj.voice)return topic==='redirect'?'song':'story';
   const topics=topic==='redirect'?['tip','song','dance','story']:['dance','story','ask','story'];
   return topics[delivery(voice,topic)];
 }
@@ -631,7 +640,19 @@ export function acceptSuggestion(voice,topic){
 // One sound bank per performer, with alternate introductions. A single
 // tap never has to download a whole festival's worth of audio.
 export function script(voice){
-  if(voice===mali.voice)return {...maliLines};
+  if(voice===mali.voice)return {...maliLines,...questions(mali)};
+  if(voice===cj.voice)return {...cjLines,...questions(cj)};
+  const resident=byVoice.get(voice);
+  if(resident){
+    // Use the same basic responses as the crowd, with a bespoke voice,
+    // name, personal stories and recognition lines for the band.
+    const out=standard(voice);
+    const details=crewStories[resident.id];
+    return {...out,...crewLines[resident.id],detail0:details[0][2],detail1:details[1][2]};
+  }
+  return standard(voice);
+}
+function standard(voice){
   const out={home:home[voice]};
   for(const [topic,options] of Object.entries(lines)){
     if(topic!=='met')out[topic]=options[delivery(voice,topic)];
@@ -640,7 +661,7 @@ export function script(voice){
     out['hello'+i]=introductions[(voice+i*3)%introductions.length].replace('@',name);
     out['name'+i]=lines.met[(voice+i)%lines.met.length].replace('@',name);
   });
-  for(let n=0;n<2;n++){
+  if(!byVoice.has(voice))for(let n=0;n<2;n++){
     [out['story'+n],out['more'+n]]=stories[voice+n*16];
     out['detail'+n]=threads[voice+n*16][2];
   }

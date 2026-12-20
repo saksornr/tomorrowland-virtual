@@ -3,6 +3,7 @@ import {lightDesk} from './show.js';
 import {savePhoto} from './journal.js';
 import {media} from './media.js';
 import {routes,scenes,lighting,preview,preset} from './preview.js';
+import {atGate,playing,savedLead} from './leads.js';
 import {Radio} from './radio.js';
 import {soundscape} from './soundscape.js';
 import {socialUI} from './social.js';
@@ -308,7 +309,7 @@ function viewChange(destination){
   if(!roaming||!view?.journey)return;
   const j=view.journey;
   if(destination!=null)arrival=destination;
-  if(arrival==='mali'&&!j.first)arrival=-1;
+  if(atGate(arrival)&&!j.first)arrival=-1;
   if(arrival==='coastal-run'&&!j.trial)arrival=-1;
   eyesOnly=j.walkingView;
   body.dataset.camera=eyesOnly?'eyes':'follow';
@@ -317,7 +318,7 @@ function viewChange(destination){
 function activity(event){
   if(event.type==='character'){
     storage.set('passport',view.journey.data);
-    if(arrival==='play-mali'&&!view.journey.asMali){arrival=-1;shareView()}
+    if(playing(arrival)&&playing(arrival)!==view.journey.lead){arrival=-1;shareView()}
     return;
   }
   if(event.type==='concert'){
@@ -456,7 +457,7 @@ function settings(){
           ${still?'':'<div><dt>Attendee POV</dt><dd>'+(touch?'Drag to look. Use the stick or slide two fingers to walk. Choose Turn around in the camera menu to face the crowd. Tap the dancer to cheer and the camera to take a photo.':'Press 5. Drag or double-click to look. Walk with W A S D, turn around with Q, raise hands with G, take a photo with P and reset with Home.')+'</dd></div>'}
           ${still?'':'<div><dt>Free Roam</dt><dd>'+(touch?'Move with the stick. Push to the edge to run. Tap the compass for travel.':'R enters or leaves. Drag to look, or double-click for mouse look. WASD to walk, Shift to sprint, Space to jump.')+'</dd></div><div><dt>On the island</dt><dd>'+(touch?'Use the gold action button at destinations. Switch camera with the eye button.':'E to interact, C for first person, G to dance, P for a photo and M for destinations.')+'</dd></div>'}
           ${still?'':'<div><dt>Meet guests</dt><dd>In POV or first-person Free Roam, '+(touch?'tap a nearby guest':'click a guest or press T')+'. Ask about music or island life. Voices are synthesized. Typed replies use local dialogue options.</dd></div>'}
-          ${still?'':'<div><dt>Mali</dt><dd>Open Destinations in Free Roam to meet Mali at the gate or play as her. Ask about her crystal outfit.</dd></div>'}
+          ${still?'':'<div><dt>Characters</dt><dd>Use the passport to play as CJ or Mali, or meet them at the gate. Ask CJ about his band, Dre about his drumstick, or Mali about her crystal outfit.</dd></div>'}
           ${still?'':'<div><dt>Friends</dt><dd>Share a story or a dance, then choose Be friends. '+(touch?'Tap the friends icon':'Press J')+' to meet again or invite someone to a different stage. Friends stay on this device.</dd></div>'}
           ${still?'':'<div><dt>Dance together</dt><dd>Follow their lead or choose a move.'+(touch?'':' Use number keys to reply. G starts or ends the dance, V toggles voices, Esc goes back.')+' On a controller, press right to talk or left for friends, then use the D-pad, A and B.</dd></div>'}
           <div><dt>Hide controls</dt><dd>${touch?'Eye button':'H'}</dd></div>
@@ -823,7 +824,7 @@ async function load(){
   const initial={stage,shot,context,dusk:light!=='day',quality:config.quality,tracing:config.tracing,traceStatus,
     reduced:!config.motion,player:radio,pins,ready:activate,sync:config.sync};
   initial.progress=storage.get('passport')||{};
-  initial.waitForGuest=roaming&&(arrival==='mali'||arrival==='play-mali'||initial.progress.asMali);
+  initial.waitForGuest=roaming&&!!(atGate(arrival)||playing(arrival)||savedLead(initial.progress));
   initial.hour=refreshClock;
   initial.sounds=surroundings;
   initial.event=activity;

@@ -369,6 +369,11 @@ export function visitorRig(matrices){
     // ground solver. Keep steering, reclining and seating in their IK frames.
     if(curves&&gait)sampleClip(route,curves,2,stride/TAU);
     const pair=body.pair;
+    // CJ carries the beat in one shoulder even as he comes to rest.
+    // Release it during steering, stepping, jumping and a shared dance.
+    const atEase=!close&&body.lead?.id==='cj'?idle:0;
+    const pulseIdle=atEase*(motion?sin(phase*PI):0);
+    const settle=atEase*(motion?.748+.229*sin(body.time*1.304):.84);
     if(curves&&dance)sampleClip(music,curves,pair?.clip??7,phase*.125+.112,pair);
     const live=curves?gait*(1.-.69*run):0;
     const pulse=.5+.5*cos(phase*TAU-.416);
@@ -381,8 +386,8 @@ export function visitorRig(matrices){
     const forward=climb>0?climb*(close?.061:.121):climb*.047;
     const lean=rest?.768:seat?-.127:-.027-gait*(.038+.229*run+forward)
       +dance*(close?.029*nod:.077*nod-.057+.583*music[6])-jump*.14;
-    const twist=.103*step+.76*live*route[5]+(.161*wave+.718*music[5])*dance;
-    const cant=(seat?-.27:1)*body.lean-.021*step+.021*idle+.728*live*route[7]+.757*dance*music[7];
+    const twist=.082*settle+.021*pulseIdle+.103*step+.76*live*route[5]+(.161*wave+.718*music[5])*dance;
+    const cant=-.043*settle+.013*pulseIdle+(seat?-.27:1)*body.lean-.021*step+.021*idle+.728*live*route[7]+.757*dance*music[7];
     pivot(1,0,0,.503,0,lean+.009*breath,twist,cant);
     // A little lag at the strap keeps the bag's mass independent of the
     // torso twist. It hangs still when the character stops walking.
@@ -391,11 +396,11 @@ export function visitorRig(matrices){
     // A close orbit can put the camera in front of the visitor. Meet
     // the lens there and let the shoulders settle before the next step.
     const front=(body.frontView||0)*(1-gait)*(1-jump);
-    const pose=body.asMali?front*(1-dance)*(.81+.19*(motion?cos(body.time*.93):1)):0;
+    const pose=body.lead===mali?front*(1-dance)*(.81+.19*(motion?cos(body.time*.93):1)):0;
     const angle=body.yaw-body.heading;
     const look=Math.atan2(sin(angle),cos(angle));
     const glance=mix(clamp(look,-.724,.724)*.61,-sin(look)*.883,front);
-    pivot(2,1,0,.819,0,clamp(-body.pitch,-.279,.281)*(1-.664*front)-.65*lean+.016*breath+.111*dance*nod,
+    pivot(2,1,0,.819,0,clamp(-body.pitch,-.279,.281)*(1-.664*front)-.65*lean+.016*breath+.111*dance*nod-.016*settle+.024*pulseIdle,
       glance-.631*twist+.096*dance*wave,-.61*cant-.044*pose);
     for(const [m,s] of sides.entries()){
       const a=3+6*m;
@@ -434,14 +439,15 @@ export function visitorRig(matrices){
       const inward=pair?(.082+.182*portrait+.035*pair.high)*s+.091*swingBeat-.68*twist:
         s*(.075+.229*portrait);
       const handOnHip=m?0:pose;
+      const loose=m?settle:0;
       const arm=seat?.82:mix(cast-.135-.39*run*gait+lift,raised,dance);
-      pivot(a,1,.129*s,.749,0,mix(arm,-.206,handOnHip),
+      pivot(a,1,.129*s,.749,0,mix(arm,-.206,handOnHip)-.291*loose+.028*pulseIdle,
         s*.041*(1-handOnHip)+(close?inward*dance:0),
-        seat?-s*.064:mix(s*(spread+.069*gait+.523*jump),-.793,handOnHip));
+        seat?-s*.064:mix(s*(spread+.069*gait+.523*jump+.124*loose+.026*settle),-.793,handOnHip));
       const curl=mix(1.146+.177*sin(phase*PI+s),.816+.163*nod,air);
       const paired=pair?.822-.296*pair.high-.136*nod*bounce+.073*cos(phase*PI+s):0;
       const bend=seat?.463:mix(flex,pair?paired:close?.496-.063*nod:curl,dance);
-      pivot(a+1,a,.131*s,.59,0,mix(bend,1.174,handOnHip),-s*.076*(1-handOnHip),.937*handOnHip);
+      pivot(a+1,a,.131*s,.59,0,mix(bend,1.174,handOnHip)+.723*loose-.044*pulseIdle,-s*.076*(1-handOnHip),.937*handOnHip-.474*loose);
       pivot(a+2,a+1,.131*s,.419,-.017,mix(.09,close?-.34+.072*wave:.09+.177*wave,dance)+.087*handOnHip,
         s*(.21+(close?1.934:.39)*dance)-.263*handOnHip,close?.576*dance*s:.143*handOnHip);
       if(pair&&close&&dance>0){
@@ -494,17 +500,17 @@ function traveller(parent,U,pose,uniforms,people){
   rig.scale.setScalar(scale);
   const views=new Map();
   let person;
-  const outfit=asMali=>{
-    const next=people[asMali?mali.build:0];
+  const outfit=lead=>{
+    const next=people[lead?.build??0];
     if(person!==next){
       person=next;
-      actor.select(person,asMali?mali.face:1,0,asMali?mali.hair:3,false,asMali?4.136:0,asMali?1:0);
+      actor.select(person,lead?.face??1,0,lead?.hair??3,false,lead?.seed??0,lead===mali?1:0);
       actor.dye.set(-1,-1,4.61,0);
-      actor.hair.fromArray(asMali?mali.roots:[.172,.117,.081]);
-      actor.tone.fromArray(asMali?mali.tone:[.729,.469,.336]);
+      actor.hair.fromArray(lead?.roots??[.172,.117,.081]);
+      actor.tone.fromArray(lead?.tone??[.729,.469,.336]);
       if(!views.has(person)){
         const third=rig.geometry;
-        views.set(person,{third,first:belowEyes(third,asMali),fit:fitTraveller(person)});
+        views.set(person,{third,first:belowEyes(third,lead===mali),fit:fitTraveller(person)});
       }
     }
     return views.get(person);
@@ -512,24 +518,32 @@ function traveller(parent,U,pose,uniforms,people){
   return (body,mesh,embodied,phase)=>{
     rig.visible=mesh.visible;
     if(!rig.visible)return;
-    const {third,first,fit}=outfit(!!body.asMali);
+    const {third,first,fit}=outfit(body.lead);
     rig.position.copy(mesh.position);
     rig.quaternion.copy(mesh.quaternion);
     rig.geometry=embodied?first:third;
     actor.trim.visible=!embodied;
     actor.tee.copy(uniforms.jersey.value);
     actor.accent.copy(uniforms.sling.value);
-    if(body.asMali)actor.accent.set(.692,.533,.801);
+    if(body.lead===mali)actor.accent.set(.692,.533,.801);
+    else if(body.lead){
+      actor.tee.set(.961,.961,.941);
+      actor.accent.set(.58,.718,.824);
+    }
     actor.show.copy(uniforms.keyLight.value);
     actor.spill.copy(uniforms.localLight.value);
     actor.key.set(-.18,.51,-.84).normalize();
     const dance=body.dance,still=!U.motion.value,time=still?0:body.time;
     actor.dye.x=[-1,0,7,12,10][body.outfit];
-    if(body.asMali&&!still){
+    if(body.lead===mali&&!still){
       const walk=clamp(body.speed/.233);
       actor.trailing.set(.014*walk*sin(body.stride-.617)+.021*dance*sin(phase*PI-.34),
         .007*dance*cos(phase*TAU-.41)+.004*walk*sin(2*body.stride-.67),
         .002*sin(time*1.51)+.008*walk+.009*dance*cos(phase*PI));
+    }else if(body.lead&&!still&&body.walking){
+      const stride=clamp(body.speed/.35);
+      actor.trailing.set(.004*stride*sin(body.stride+.521),.004*dance*cos(phase*PI),
+        .0038*stride*cos(2*body.stride)+.003*dance*sin(phase*PI));
     }else actor.trailing.set(0,0,0);
     playerExpression(actor,time,phase,dance,still);
     fit(actor.joints,pose,embodied?clamp(2.5*dance-1.5):0,phase);
@@ -600,6 +614,6 @@ export function visitor(parent,U,lights,renderer,cast=()=>null){
     if(body.near?.color)wash.setFromColor(new T.Color(body.near.color).convertLinearToSRGB());
     wash.multiplyScalar(.834+.173*U.thump.value);
     wearer?.(body,mesh,embodied,phase);
-    if(wearer&&body.asMali)mesh.visible=false;
+    if(wearer&&body.lead)mesh.visible=false;
   };
 }

@@ -26,12 +26,12 @@ const read=key=>readFileSync(new URL('../dist/assets/'+key,import.meta.url));
 const unpack=key=>Uint8Array.from(gunzipSync(read(key))).buffer;
 const close=(a,b,tolerance=1.e-5)=>assert(Math.abs(a-b)<tolerance,`${a} differs from ${b}`);
 const data=unpack('people.bin'),actors=decodePeople(data);
-assert.equal(actors.length,9);
-assert(read('mali-portrait.webp').length>20000);
+assert.equal(actors.length,10);
+for(const name of ['mali','cj'])assert(read(name+'-portrait.webp').length>20000);
 assert.throws(()=>decodePeople(data.slice(0,-8)),/Incomplete/);
-for(const key of ['faces','faces2','mali','prints','prints-woven','monitors'])assert(read(key+'.webp').length>65536);
-assert.equal(new Set(faces.map(f=>f.eye.join(','))).size,33);
-assert.equal(new Set(faces.map(f=>f.build)).size,9);
+for(const key of ['faces','faces2','mali','cj','prints','prints-woven','monitors'])assert(read(key+'.webp').length>65536);
+assert.equal(new Set(faces.map(f=>f.eye.join(','))).size,34);
+assert.equal(new Set(faces.map(f=>f.build)).size,10);
 checkSteps(terrain(unpack('island.walk')),actors);
 
 function geometry(g){
@@ -65,7 +65,7 @@ for(const person of actors){
     geometry(g);
     const {chart,grin,voice,blink,position,normal}=g.attributes;
     const boundary=new Map();
-    let seam=0,eyes=0,smiles=0,curls=0;
+    let seam=0,eyes=0,smiles=0,curls=0,collar=0;
     for(let i=0;i<position.count;i++){
       const kind=chart.getX(i),y=position.getY(i);
       if(y>.841&&y<.857&&(kind===0||kind===1)){
@@ -74,11 +74,21 @@ for(const person of actors){
         if(boundary.has(key)){assert(n.equals(boundary.get(key)));seam++}
         else boundary.set(key,n);
       }
+      if(person.cut===9&&kind===9&&Math.abs(position.getX(i))<.065&&y>.79&&y<.837){
+        // The inner collar is sewn to the clavicle. With only three
+        // slots an arm weight displaces the neck and kinks this edge.
+        const {bone,strength}=g.attributes;
+        for(const coord of ['getX','getY','getZ']){
+          if([6,13].includes(bone[coord](i)))assert(strength[coord](i)<.04);
+        }
+        collar++;
+      }
       if(kind===4&&blink.getY(i))eyes++;
       if(kind===1&&grin.getX(i)&&voice.getY(i))smiles++;
       if(kind===0&&grin.getZ(i))curls++;
     }
     assert(seam>20&&eyes>20&&smiles>30&&curls>120);
+    if(person.cut===9)assert(collar>48);
     assert.equal(g,person.shapes[Number(g===regular)]());
   }
 }
@@ -91,7 +101,7 @@ for(const f of faces){
   const tangent=new T.Vector3();
   assert(along.normalized&&along.count===chart.count);
   for(let v=0;v<along.count;v++){
-    if(chart.getX(v)===17)close(tangent.fromBufferAttribute(along,v).length(),1,.009);
+    if(chart.getX(v)===17||person.cut===9)close(tangent.fromBufferAttribute(along,v).length(),1,.009);
   }
 }
 actor.record(actors[0],-1);

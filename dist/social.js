@@ -1,4 +1,7 @@
 import {mali,maliStories} from './mali.js';
+import {crewStories} from './cj.js';
+import {byVoice} from './leads.js';
+import {playerLine} from './player-lines.js';
 import {stages} from './data.js';
 import {icon} from './icons.js';
 import {Conversation,Friends,safeSeat} from './conversation.js';
@@ -18,6 +21,7 @@ const choices={
   first:['First time here?','pin'],ask:['Ask me something','chat'],
   join:['Be friends','addFriend'],dance:['Dance together','dance'],
   song:['Favorite song?','lineup'],tip:['Island tips','compass'],
+  band:['Who’s in the band?','friends'],watch:['Your watch?','chat'],mix:['Sound tips?','volume'],
   make:['How long to make it?','chat'],crystal:['The blue crystal?','heart'],
   flower:['Tell me about her','chat'],story1:['Do you play piano?','lineup'],
   more1:[maliStories[1][0],'chat'],detail1:[maliStories[1][1],'chat'],
@@ -61,9 +65,17 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     enabled:storage.get('voices')!==false,
     volume:()=>radio.volume,
     duck(on){radio.dialogue(on);surroundings.dialogue(on)},
-    notify(state){
+    notify(state,question){
       dialog.dataset.voice=state;
-      if(guest)world()?.refresh();
+      dialog.toggleAttribute('data-player',!!question);
+      if(question){
+        $('ownName').textContent=question.name+' · You';
+        $('ownLine').textContent=question.text;
+      }
+      if(guest){
+        guest.listening=!!question||typing||mic.listening;
+        world()?.refresh();
+      }
       if(state==='silent'&&guest)note('Captions on · Tap the speaker to retry audio');
     }
   });
@@ -71,7 +83,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     const on=speech.enabled&&radio.volume>0;
     $('voices').setAttribute('aria-pressed',String(on));
     $('voices').innerHTML=icon(on?'volume':'mute');
-    $('voices').title=on?'Mute guest voices (V)':'Hear guest voices (V)';
+    $('voices').title=on?'Mute voices (V)':'Hear voices (V)';
   }
   function note(message,ms=2950){
     clearTimeout(noticeTimer);
@@ -183,13 +195,13 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     if(!face){toast('Look at someone nearby to talk');return}
     const justCalled=view.social.call?.id===face.id;
     startModal();
-    if(face.voice===mali.voice&&view.journey?.asMali){
-      view.journey.character(false);
+    if(face.voice===view.journey?.lead?.voice){
+      view.journey.character(null);
       toast('Switched back to your festival outfit');
     }
     guest=view.talk(face,speech,seat);
     if(!guest){stopModal();toast('Move closer to a guest');return}
-    chat=new Conversation(guest,book,!!seat);
+    chat=new Conversation(guest,book,!!seat,view.journey?.lead);
     if(justCalled&&chat.friend&&!chat.memory.upset&&!seat)
       chat.last=chat.greeting=chat.memory.dances?'encore':'checkIn';
     dialog.hidden=false;
@@ -207,6 +219,8 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     more=false;
     drawOptions();
     say(face.arrival?'meet':chat.greeting,.417);
+    const lead=view.journey?.lead;
+    if(lead&&speech.enabled&&radio.volume&&!navigator.connection?.saveData)speech.bank(lead.voice);
     if(!radio.volume)note('Volume is muted in Island Radio');
     focus(options.firstElementChild);
   }
@@ -245,7 +259,10 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
       chat.last==='ask'?['new','back','return']:
       chat.last==='musicTalk'?['bass','melody','return']:
       [next,'dance',chat.friend?'clap':'join','options'];
-    const suggested=more||chat.memory.upset?null:answers[chat.last];
+    const resident=byVoice.get(guest.voice);
+    const suggestion=chat.last==='partner'?
+      [['reminisce',resident.id==='dre'?'Our first single?':'How do I look?']]:answers[chat.last];
+    const suggested=more||chat.memory.upset?null:suggestion;
     const replies=$('answers');
     replies.hidden=!suggested;
     if(suggested)replies.replaceChildren(...suggested.map(([key,label])=>{
@@ -253,18 +270,28 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
       b.dataset.reply=key;b.textContent=label;
       return b;
     }));
+    const second=resident&&resident!==mali?crewStories[resident.id][1]:null;
+    const origin={cj:'Your first gig?',dre:'How’d you meet Toni?',toni:'Old photographs?'};
+    const crew=chat.bandmate?{
+      band:'How’s the crew?',
+      ...(resident.id==='dre'?{detail:'Did we keep it?',story1:'You and Toni?',more1:'That first show?',detail1:'Where was I?'}:
+        {detail1:'My birthday gift?'})
+    }:null;
     options.replaceChildren(...list.map((action,i)=>{
       const [title,symbol]=action==='play'?['Play '+stages[guest.favorite].track,'play']:
+        second&&action==='story1'?[origin[resident.id],'chat']:
+        second&&action==='more1'?[second[0],'chat']:
+        second&&action==='detail1'?[second[1],'chat']:
         action==='more'&&chat.last==='story'?[thread(guest)[0],'chat']:
         action==='detail'&&chat.last==='more'?[thread(guest)[1],'chat']:choices[action];
-      return option(i+1,action,title,symbol);
+      return option(i+1,action,crew?.[action]??title,symbol);
     }));
     options.classList.toggle('expanded',more);
   }
-  function say(key,delay=.159,done){
+  function say(key,delay=.159,done,question){
     clearTimeout(voiceTimer);
     chat.lastKey=key;
-    $('line').textContent=speech.say(guest,key,delay,done??mic.replyEnded);
+    $('line').textContent=speech.say(guest,key,delay,done??mic.replyEnded,question);
     world()?.refresh();
   }
   function playSong(index){
@@ -272,7 +299,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
       radio.play(index).catch(()=>note('Music unavailable · You can still dance'));
     }
   }
-  function answer(intent,spoken=false){
+  function answer(intent,spoken=false,automatic=false){
     if(!guest||guest.duet)return;
     const focusButton=options.contains(document.activeElement);
     const fromText=typeof intent==='object';
@@ -284,12 +311,14 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
       drawOptions();focus(options.firstElementChild);
       return;
     }
+    const question=fromText||automatic||navigator.connection?.saveData?null:
+      playerLine(world().journey?.lead,guest,intent,chat.last);
     let {action,key}=fromText?chat.say(intent.words):chat.reply(intent);
     if(action==='five'&&!(guest.distance<.251))({action,key}=chat.reply('clap'));
     more=false;
     note('');
     if(action==='play')playSong(guest.favorite);
-    if(action==='dance'){mic.stop();startDance();return}
+    if(action==='dance'){mic.stop();startDance(question);return}
     if(action==='join'){
       markFriend();
       note(book.saved?'Added to festival friends':'Friends for this visit · Storage unavailable');
@@ -304,7 +333,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     if(action==='noise'||action==='redirect')note('Try music, an island tip, or “Let’s dance”');
     if(action==='bye'){
       mic.stop();
-      say(key,.154,()=>close());
+      say(key,.154,()=>close(),question);
       ending=setTimeout(()=>close(),5100);
       return;
     }
@@ -314,15 +343,15 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
       voiceTimer=setTimeout(()=>{
         if(!guest||chat.last!==action||typing||more||mic.listening||!$('micInfo').hidden||document.hidden)return;
         if(follow==='invite')chat.invited=true;
-        answer(follow,spoken);
+        answer(follow,spoken,true);
       },866);
-    });
-    else say(key);
+    },question);
+    else say(key,.159,undefined,question);
     drawOptions();
     if(focusButton)focus(options.firstElementChild);
   }
 
-  function startDance(){
+  function startDance(question){
     const person=guest;
     if(!radio.playing)playSong(chat.memory.song?guest.favorite:radio.index);
     const duet=guest.duet=new Duet(radio,person);
@@ -330,7 +359,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     dialog.dataset.duet='';
     options.hidden=$('say').hidden=$('answers').hidden=true;
     $('steps').hidden=false;
-    say(chat.memory.dances?'togetherAgain':'dance',.083);
+    say(chat.memory.dances?'togetherAgain':'dance',.083,undefined,question);
     const group=$('danceChoices');
     group.replaceChildren(...moves.map((move,i)=>option(i+1,String(i),move,['wave','jump','hand'][i])),
       option(4,'lead','Take the lead','turn'));
@@ -441,7 +470,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
         actions.className='friend-actions';
         row.insertBefore(actions,meet);actions.append(meet,invite);
       }
-      if(world().journey?.asMali&&face.voice===mali.voice)meet.textContent='Switch & meet';
+      if(world().journey?.lead?.voice===face.voice)meet.textContent='Switch & meet';
       meet.setAttribute('aria-label','Meet '+face.name+' again at '+place);
       meet.onclick=()=>{
         close(true);
@@ -495,7 +524,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
   };
   words.onblur=()=>{
     typing=false;resize();
-    if(guest){guest.listening=mic.listening;world()?.refresh()}
+    if(guest){guest.listening=!!speech.question||mic.listening;world()?.refresh()}
   };
   talk.onpointerenter=()=>{if(selected&&speech.enabled)speech.bank(selected.voice)};
   talk.onclick=()=>open(selected);

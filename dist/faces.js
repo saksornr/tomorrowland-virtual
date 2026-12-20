@@ -36,8 +36,9 @@ const cast=[
  [476,1043,62,1121,478,1176,56,0xc8968f,0x774427,0,4],
  [790,1042,73,1128,791,1186,59,0x7e5e5b,0x4b291c,0,5],
  [1105,1040,66,1117,1110,1175,59,0xcf9691,0x537883,0,7],
- // Mali has a full-resolution, independently authored face map.
- [641,475,209,818,650,957,171,0xe4ab94,0x512e20,0,8]
+ // The two leads have independent high-resolution portraits.
+ [641,475,209,818,650,957,171,0xe4ab94,0x512e20,0,8],
+ [639,499,179,757,652,892,158,0xae6744,0x512d19,.237,9]
 ];
 
 export const faces=cast.map(([x,y,r,n,a,b,w,cheek,iris,beard,build],index)=>({
@@ -80,7 +81,7 @@ export const sculptShader=shapeShader+`
 `;
 
 export const faceShader=`
-  uniform sampler2D faces,faces2,mali;
+  uniform sampler2D faces,faces2,soloFace;
   uniform vec4 eyeMap,mouthMap;
   uniform vec3 irides,cheek,skull,hairColor;
   uniform vec2 gaze;
@@ -95,6 +96,15 @@ export const faceShader=`
     brow-=.501*smoothstep(1.085,1.32,a);
     brow+=.405*smoothstep(1.327,1.554,a);
     brow-=.921*smoothstep(1.794,2.687,a);
+    if(mouthMap.w==33.){
+      // A crisp cut at the forehead tapers to a short fade at the ears.
+      // Keep the transition measured in elevation, independent of gaze.
+      float front=1.-smoothstep(.69,.938,a);
+      float fuzz=noise(p.xy*1472.+p.z*vec2(927.,1541.));
+      float crown=smoothstep(.451,.569,h+.028*(fuzz-.5));
+      float temple=smoothstep(-.023,.183,h-brow+.032*(fuzz-.5));
+      return mix(temple,crown,front)*(.58+.32*fuzz);
+    }
     float growth=noise(vec2(a*97.,h*38.));
     float baby=noise(vec2(197.*a+21.*h,h*8.));
     return smoothstep(-.204,.07,h-brow+.085*(growth-.5)+.12*(baby-.5))*(.37+.297*growth+.3*baby)
@@ -111,7 +121,7 @@ export const faceShader=`
     vec2 at=vec2(mix(mouthMap.x,eyeMap.x,t)+x*mix(mouthMap.z,eyeMap.z,t),
                  mix(mouthMap.y,eyeMap.w,y/.38));
     if(y>.38)at.y=mix(eyeMap.w,eyeMap.y,(y-.38)/.62);
-    if(id>31.5){
+    if(id==32.){
       float brow=smoothstep(1.071,1.182,y)*(1.-smoothstep(1.33,1.51,y));
       at.y+=brow*(26.-28.*smoothstep(.32,1.515,abs(x)));
     }
@@ -124,14 +134,20 @@ export const faceShader=`
     inside*=smoothstep(.011,.031,skull.z-p.z);
     inside*=smoothstep(-.701,-.427,y)*(1.-smoothstep(1.567,1.941,y));
     bool solo=id>31.5;
-    // Fade the portrait below the roots of her animated strands.
+    // Fade the portrait below the actual hairline on the sculpt.
     if(solo)inside*=1.-smoothstep(1.388,1.607,y);
+    if(id==33.){
+      // Unwarp the small natural differences between the left and right
+      // eyelid heights on his texture. The new irises sit in eye space.
+      at.y-=3.6*clamp(x,-1.,1.)*smoothstep(.54,1.,y);
+      at.y+=12.*smoothstep(1.064,1.335,y)*(1.-smoothstep(1.36,1.5,y));
+    }
     vec2 cell=solo?at/1254.:at/313.5-tile;
     inside*=smoothstep(.01,.114,min(cell.x,1.-cell.x));
     inside*=smoothstep(.0,.178,min(cell.y,1.-cell.y));
     vec2 sampleAt=solo?clamp(cell,.001,.999):(tile+clamp(cell,.018,.982))*.25;
     sampleAt.y=1.-sampleAt.y;
-    vec3 pigment=solo?texture2D(mali,sampleAt).rgb:id<16.?texture2D(faces,sampleAt).rgb:texture2D(faces2,sampleAt).rgb;
+    vec3 pigment=solo?texture2D(soloFace,sampleAt).rgb:id<16.?texture2D(faces,sampleAt).rgb:texture2D(faces2,sampleAt).rgb;
     vec3 tex=clamp(pigment/cheek,vec3(.073),vec3(1.58));
     float lip=(1.-smoothstep(.84,1.09,abs(x)))*(1.-smoothstep(.063,.151,abs(y)));
     float nose=1.-smoothstep(.066,.522,length(vec2(x,y-.463)));
@@ -153,12 +169,20 @@ export const faceShader=`
       oil*=1.-.916*mass;
     }
     float root=roots(p);
-    if(solo)root*=.33+.67*smoothstep(1.612,1.817,y);
+    if(id==32.)root*=.33+.67*smoothstep(1.612,1.817,y);
+    if(id==33.){
+      float fade=smoothstep(.915,.959,p.y);
+      root*=.32+.613*fade;
+      float jawline=(1.-smoothstep(.878,.915,p.y))*smoothstep(.858,.878,p.y);
+      float stubble=jawline*(1.-inside)*smoothstep(.013,.051,skull.z-p.z);
+      float stipple=noise((p.xy+p.z*vec2(-.327,.783))*1081.);
+      result*=1.-stubble*(.083+.325*smoothstep(.43,.884,stipple));
+    }
     return mix(result,hairColor*.69,root);
   }
   vec3 cornea(vec2 uv){
     vec2 u=uv-gaze;
-    if(mouthMap.w>31.5)u*=.904;
+    if(mouthMap.w==32.)u*=.904;
     float r=length(u);
     float margin=max(.025,.6*fwidth(r));
     float iris=1.-smoothstep(.887-margin,1.+margin,r);

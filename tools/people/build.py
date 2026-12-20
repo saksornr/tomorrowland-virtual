@@ -15,6 +15,7 @@ from anatomy import anatomy
 from phrases import capture
 from rows import rows
 from mali import couture, likeness
+from cj import sculpt_cj, shoulder_weights, streetwear
 
 # Cut, shape interpolation, build, mass. Each cut takes many different
 # prints, grooms, heights, accessories, face maps and movement clips.
@@ -28,6 +29,7 @@ CAST = [
     (True,(.16,.68,.16), .07,.01),
     (True,(.51,.16,.33), .18,.35),
     (True,(.095,.815,.09), .18,.123),
+    (False,(.079,.05,.871), .807,.075),
 ]
 
 
@@ -58,19 +60,25 @@ def pack(pieces, chunks, weld=True):
 def build(root, count, mocap):
     s = Studio(root)
     chunks,people = [],[]
-    weights = joint_weights(s)
+    base = joint_weights(s)
     for i, row in enumerate(CAST[:count]):
+        weights = base
         s.shape(*row)
         s.female = row[0]
         s.cut = i
         if i == 8:
             likeness(s)
+        elif i == 9:
+            sculpt_cj(s)
+            weights = shoulder_weights(s,base)
         s.head_mask = s.p[np.array(s.faces['body']),1].max(axis=1)>.856
         actor = dict(joints=joints(s),cut=i,female=row[0],scalp=measure(s),shapes=[])
         for fine in [True,False]:
             pieces = list(head(s,weights,fine))
             if i == 8:
                 pieces.extend(couture(s,weights,fine))
+            elif i == 9:
+                pieces.extend(streetwear(s,weights,fine))
             else:
                 pieces.extend(anatomy(s,weights,fine))
                 pieces.extend(clothes(s,weights,fine))

@@ -119,14 +119,14 @@
   </div>
   <section id="conversation" role="dialog" aria-modal="true" aria-labelledby="guest" hidden>
     <div class="social-tools">
-      <button id="voices" class="surface circle" aria-label="Guest voices" title="Guest voices (V)" aria-pressed="true"></button>
+      <button id="voices" class="surface circle" aria-label="Dialogue voices" title="Dialogue voices (V)" aria-pressed="true"></button>
       <button id="moment" class="surface circle" aria-label="Save photo" title="Save photo (P)"><i data-i="camera"></i></button>
       <button id="leave" class="surface capsule" title="End conversation (Esc)">Leave<i data-i="close"></i></button>
     </div>
     <div id="replies">
       <div id="subtitle" aria-live="polite" aria-atomic="true">
-        <div class="speaker"><i id="voiceMeter" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i><strong id="guest"></strong><span id="friendMark" hidden></span></div>
-        <p id="line"></p>
+        <div class="speaker"><i id="voiceMeter" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i><strong id="guest"></strong><strong id="ownName"></strong><span id="friendMark" hidden></span></div>
+        <p id="line"></p><p id="ownLine"></p>
       </div>
       <div id="answers" role="group" aria-label="Answer their question" hidden></div>
       <div id="choices" role="group" aria-label="Choose a response"></div>

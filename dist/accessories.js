@@ -4,7 +4,7 @@ import {necklace} from './neckwear.js';
 
 const V=(...v)=>new T.Vector3(...v);
 const power=x=>Math.sign(x)*Math.abs(x)**.74;
-function trainer(b,j,m,s,boot=false){
+function trainer(b,j,m,s,boot=false,court=false){
   const ankle=j('ankle');
   const n=b.fine?22:12;
   b.bone=11+7*m;
@@ -46,6 +46,45 @@ function trainer(b,j,m,s,boot=false){
         const hole=point(u,a,.03+.004*clamp((a-.071)/.04));
         b.oval(41,hole.x,hole.y,hole.z,.0026,.00255,.00186,.9,6);
         b.cord(22,[hole,point(0,a+.003,.037),point(-u,a+.008,.032)],.0015);
+      }
+    }
+    return;
+  }
+  if(court){
+    // A layered leather heel, toe piping, and crossed flat laces. Keep
+    // the footprint shared with the locomotion and stair solver.
+    panels([[.015,.0321,.075,-.032],[.018,.0326,.074,-.032],[.019,.031,.072,-.032]],26);
+    // The little bit of sock above the padded collar follows the lower
+    // leg. It covers the instep when the toe pushes off a stair tread.
+    const knee=j('knee');
+    b.bone=10+7*m;
+    b.panel(14,n,4,(u,v)=>{
+      const y=.037+.064*v,a=TAU*u,r=.019+.0026*v;
+      const p=ankle.clone().lerp(knee,(y-ankle.y)/(knee.y-ankle.y));
+      return [p.add(V(r*sin(a),0,-r*1.06*cos(a))),.57+.24*v,u,v];
+    });
+    b.bone=11+7*m;
+    if(!b.fine)return;
+    // Sample each eyelet on the leather upper. Lace ends follow the
+    // curved sides and one row passes over the other at every crossing.
+    const upper=(a,row,lift)=>{
+      const k=Math.floor(row),t=row-k;
+      const [y,w,d,z]=shoe[k].map((x,i)=>x+(shoe[k+1][i]-x)*t);
+      const toe=cos(a);
+      return V(ankle.x+(w+lift)*power(sin(a))-.003*s*toe,
+        y+.002*toe**4+.83*lift,ankle.z+z-(d+.56*lift)*power(toe));
+    };
+    for(let i=0;i<=5;i++){
+      const row=3.08+.437*i;
+      for(const side of [-1,1]){
+        const eye=upper(side*.483,row,.00054);
+        b.oval(37,eye.x,eye.y,eye.z,.00219,.00204,.00231,.914,8);
+        if(i===5)continue;
+        const points=Array.from({length:9},(_,j)=>{
+          const t=j/8;
+          return upper(side*.483*(1-2*t),row+.437*t,.00168+(.00138+side*.00082)*sin(t*PI));
+        });
+        b.cord(26,points,.00139,.958,6);
       }
     }
     return;
@@ -136,9 +175,9 @@ export function accessories(person,lod,style=0){
       const p=V(...person.joints[k]);p.x*=s;return p;
     };
     const silver=person.cut===8;
-    trainer(b,j,m,s,silver);
+    trainer(b,j,m,s,silver,person.cut===9);
     ticket(b,j,m,silver?1:style);
   }
-  if(person.cut!==8)necklace(b,person,style);
+  if(person.cut<8)necklace(b,person,style);
   return cache[slot]=b.finish();
 }

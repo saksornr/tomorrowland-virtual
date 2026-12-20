@@ -2,6 +2,7 @@
 // motion preference and GPU pacing. Coordinates use the island world space.
 import {PI,TAU,cos,sin,clamp,mix} from './model.js';
 import {mali} from './mali.js';
+import {atGate,leads,savedLead} from './leads.js';
 import {entrance,ports,headings,stops,wheel} from './routes.js';
 import {sailing,recordWake} from './navigation.js';
 import {line,gates,advanceTrial} from './coastal.js';
@@ -23,7 +24,7 @@ export class Journey {
     this.field=field;
     this.events=events;
     this.seen=new Set(stops.filter(p=>saved.seen?.includes?.(p.id)).map(p=>p.id));
-    this.asMali=saved.asMali===true;
+    this.lead=savedLead(saved);
     this.outfit=Number.isInteger(saved.outfit)?clamp(saved.outfit,0,this.complete?4:3):0;
     this.best=Number.isFinite(saved.best)&&saved.best>30?saved.best:null;
     this.time=0;
@@ -44,10 +45,14 @@ export class Journey {
     return clamp(-cos(this.yaw-this.heading)*1.24)*clamp((this.zoom-1)*2);
   }
   get walkingView(){return this.seated?this.beforeRide:this.first}
-  get data(){return {seen:[...this.seen],outfit:this.outfit,best:this.best,asMali:this.asMali}}
-  character(playAsMali){
-    if(this.asMali===playAsMali)return;
-    this.asMali=playAsMali;
+  get asMali(){return this.lead===mali}
+  get data(){
+    return {seen:[...this.seen],outfit:this.outfit,best:this.best,
+      character:this.lead?.id??'visitor',asMali:this.asMali};
+  }
+  character(lead){
+    if(this.lead===lead||lead!==null&&!leads.includes(lead))return;
+    this.lead=lead;
     this.events({type:'character'});
   }
   frameOutfit(){
@@ -81,17 +86,19 @@ export class Journey {
   }
   travel(spot){
     let start=spot;
-    if(spot.type==='mali'){
-      const play=!!spot.play;
-      // Frame the whole outfit at first. The conversation focuses on
-      // her face after the player chooses to speak.
-      const nearby={x:mali.x-.26*sin(mali.yaw),z:mali.z-.26*cos(mali.yaw)};
-      if(!this.reset(play?mali:nearby))return false;
-      this.character(play);
+    const guest=atGate(spot.type);
+    if(guest){
+      const play=!!spot.play&&leads.includes(guest);
+      // Aim at the whole figure, then move in for a conversation.
+      const range=guest.id==='cj'?.279:.26;
+      const nearby={x:guest.x-range*sin(guest.yaw),z:guest.z-range*cos(guest.yaw)};
+      if(!this.reset(play?guest:nearby))return false;
+      if(play)this.character(guest);
+      else if(guest===this.lead)this.character(null);
       if(play&&!this.first){
         this.frameOutfit();
       }else if(!play){
-        this.yaw=this.heading=facing(this,mali);
+        this.yaw=this.heading=facing(this,guest);
         this.pitch=.246;
         this.zoom=1.204;
       }
@@ -192,7 +199,7 @@ export class Journey {
       case 'stage':
         this.events({type:'concert',stage:s.stage});break;
       case 'market':
-        if(this.asMali)this.character(false);
+        if(this.lead)this.character(null);
         else this.outfit=(this.outfit+1)%(this.complete?5:4);
         note=outfits[this.outfit]+' outfit';break;
       case 'fountain':
@@ -221,7 +228,7 @@ export class Journey {
         note='Launch ready';break;
       }
     }
-    if(finish){this.outfit=4;this.character(false)}
+    if(finish){this.outfit=4;this.character(null)}
     this.refresh();
     this.events({type:'activity',spot:s,note,finish,fresh});
     return true;

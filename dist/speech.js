@@ -73,6 +73,12 @@ function palm(ctx){
   return buffer;
 }
 
+// Some MP3 decoders leave encoder priming samples at the start.
+function trim(clip,buffer){
+  const pad=buffer.duration-clip.duration;
+  return pad>.041?Math.min(pad,.046):0;
+}
+
 export class Speech{
   constructor({duck,volume,enabled,notify}){
     this.duck=duck;
@@ -89,11 +95,19 @@ export class Speech{
     });
   }
   bank(voice){
-    if(this.banks.has(voice))return this.banks.get(voice);
+    if(this.banks.has(voice)){
+      const bank=this.banks.get(voice);
+      this.banks.delete(voice);
+      this.banks.set(voice,bank);
+      return bank;
+    }
     if(this.banks.size>=2)this.banks.delete(this.banks.keys().next().value);
     const result=fetch(media('voices/'+performers[voice]+'.bin'))
       .then(r=>{if(!r.ok)throw Error('No voice');return r.arrayBuffer()})
-      .then(readBank).catch(()=>{this.banks.delete(voice);return null});
+      .then(readBank).catch(()=>{
+        if(this.banks.get(voice)===result)this.banks.delete(voice);
+        return null;
+      });
     this.banks.set(voice,result);
     return result;
   }
@@ -117,9 +131,10 @@ export class Speech{
     this.side=pan;this.distance=distance;
     this.mix?.position(pan,distance);
   }
-  status(value){
+  status(value,question=null){
     this.state=value;
-    this.notify?.(value);
+    this.question=question;
+    this.notify?.(value,question);
   }
   stop(){
     const line=this.mouth;
@@ -132,6 +147,11 @@ export class Speech{
       line.source.onended=null;
       try{line.source.stop(now+.052)}catch{}
       try{line.contact?.stop(now+.052)}catch{}
+      if(line.own){
+        line.own.onended=null;
+        line.dry.gain.setTargetAtTime(0,now,.012);
+        try{line.own.stop(now+.052)}catch{}
+      }
     }
     if(this.ctx)this.sleep=setTimeout(()=>this.ctx.suspend().catch(()=>{}),4000);
     this.duck(false);
@@ -149,14 +169,15 @@ export class Speech{
     if(active&&!line.frames)face={jaw:.187+.154*Math.sin(19*age),round:.12,accent:.31};
     return {...face,age,active,key:line.key,duration:line.duration};
   }
-  say(person,key,delay=.159,done){
+  say(person,key,delay=.159,done,question){
     this.stop();
     const text=script(person.voice)[key];
     const line=this.mouth={text,key,rate:person.rate};
     const start=performance.now()+1000*delay;
     const wanted=this.enabled&&this.volume()>0;
     const audio=this.unlock();
-    this.status('loading');
+    const asking=audio&&question||null;
+    this.status('loading',asking);
     const finish=()=>{
       if(this.mouth!==line||line.finished)return;
       line.finished=true;
@@ -164,7 +185,7 @@ export class Speech{
       if(this.state!=='silent')this.status('idle');
       done?.();
     };
-    const begin=(clip,buffer)=>{
+    const begin=(clip,buffer,turn)=>{
       if(this.mouth!==line||line.since!=null)return;
       clearTimeout(this.timer);
       const left=Math.max(0,(start-performance.now())*.001);
@@ -179,18 +200,31 @@ export class Speech{
         source.playbackRate.value=line.rate;
         source.connect(gain).connect(mix.input);
         line.since=ctx.currentTime+left;
-        // Some decoders preserve the MP3 encoder's priming samples.
-        const pad=buffer.duration-line.duration;
-        const offset=pad>.041?Math.min(pad,.046):0;
+        // Schedule both parts against the same audio clock. The player's
+        // voice is close and centred. Only the guest's voice moves through
+        // the reflected path. Their jaw remains at rest while they listen.
+        if(turn){
+          const own=line.own=ctx.createBufferSource(),dry=line.dry=ctx.createGain();
+          own.buffer=turn.buffer;
+          dry.gain.value=.758;
+          own.connect(dry).connect(mix.level);
+          const offset=trim(turn.clip,turn.buffer);
+          const at=ctx.currentTime+.015;
+          line.since=at+turn.buffer.duration-offset+.116;
+          own.onended=()=>{
+            if(this.mouth===line&&!line.finished)this.status('speaking');
+          };
+          own.start(at,offset);
+        }
         source.onended=finish;
-        source.start(line.since,offset);
+        source.start(line.since,trim(clip,buffer));
         if(key==='five'){
           const hand=line.contact=ctx.createBufferSource();
           hand.buffer=this.impact??=palm(ctx);
           hand.connect(gain);
           hand.start(line.since+.655/line.rate);
         }
-        this.status('speaking');
+        this.status('speaking',turn?asking:null);
       }else{
         line.since=performance.now()+left*1000;
         this.status(wanted?'silent':'caption');
@@ -200,6 +234,11 @@ export class Speech{
     // No connection, slow download, a muted device or a blocked gamepad
     // gesture must never hold the player or start an obsolete line later.
     this.timer=setTimeout(()=>begin(null,null),6000);
+    const player=asking?this.bank(asking.voice).then(async get=>{
+      if(!get||this.mouth!==line||line.since!=null)return null;
+      const clip=get(asking.key);
+      return {clip,buffer:await this.ctx.decodeAudioData(clip.bytes())};
+    }).catch(()=>null):null;
     this.bank(person.voice).then(async get=>{
       if(this.mouth!==line||line.since!=null)return;
       const clip=get?.(key);
@@ -208,7 +247,9 @@ export class Speech{
       if(this.ctx.state==='suspended'){
         await Promise.race([this.ctx.resume(),new Promise(resolve=>setTimeout(resolve,350))]);
       }
-      begin(clip,buffer);
+      // A cold or missing player bank must never hold up a ready guest.
+      const turn=player&&await Promise.race([player,new Promise(resolve=>setTimeout(resolve,166))]);
+      begin(clip,buffer,turn);
     }).catch(()=>begin(null,null));
     return text;
   }

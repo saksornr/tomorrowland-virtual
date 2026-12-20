@@ -403,12 +403,41 @@ function circlet(b,person){
   jewel(base.clone().add(vec(0,-.00755,-.00023)),.00192,.00322);
 }
 
+// A short crop is measured from the same head as the animated face.
+// The temple fades to the scalp before the longer waves on the crown.
+// Raise the corners at the brow to keep the edge level in profile.
+function crop(b,on){
+  const n=b.fine?126:56,m=b.fine?29:13;
+  const flow=b.flow=[];
+  b.panel(16,n,m,(u,v)=>{
+    const a=u*TAU;
+    const t=Math.abs(Math.atan2(sin(a),cos(a)));
+    const brow=smooth((.935-t)/.261);
+    const h=brow*(.055-.06*sin(4.96*t))+.026+.0027*cos(49*a);
+    const along=v+h*(1-v);
+    // The short waves are brushed down from the crown. Sample their
+    // tangent on the measured head, including the turn at each temple.
+    const brush=on(a+.012,along-.021).sub(on(a-.012,along+.021)).normalize();
+    flow.push(Math.round(brush.x*127),Math.round(brush.y*127),Math.round(brush.z*127));
+    const fade=smooth((along-.027)*4.19);
+    const wave=cos(34.*along+.37*sin(4*a));
+    const depth=(.00063+.00169*fade+.000191*wave)*smooth(v*12.7);
+    return [on(a,along,depth-.00078*(1.-smooth(v*19.))),.85+.15*fade,u,along];
+  });
+}
+
 export function groom(person,style,lod,shades){
   const id=style*4+lod*2+Number(shades);
   const cache=person.grooms??=new Map();
   if(cache.has(id))return cache.get(id);
   const on=scalp(person),b=new Trim(lod===0);
   const rand=random(3714+style*97);
+  if(style===11){
+    crop(b,on);
+    const hair=b.finish();
+    cache.set(id,hair);
+    return hair;
+  }
   base(b,on,rand,style);
   switch(style){
     case 0:case 2:tousle(b,on,rand,style);break;

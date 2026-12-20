@@ -1,4 +1,6 @@
 import {mali,maliStories} from './mali.js';
+import {cj,dre,toni,crewStories} from './cj.js';
+import {byVoice} from './leads.js';
 import {thread,acceptSuggestion} from './cast.js';
 
 // A small, offline dialogue system. Typed and dictated lines take the
@@ -62,6 +64,33 @@ export function interpret(text,last,misses=0,person){
   const matched=intents.find(([,test])=>test.test(line))?.[0];
   if(['boundary','sorry','bye','repeat','rest','no','comfort'].includes(matched)&&
     !(matched==='no'&&['ask','crew','when'].includes(last)))return matched;
+  const resident=byVoice.get(person?.voice);
+  if(resident&&resident!==mali){
+    if(last==='partner'){
+      if(resident===dre&&/\b(first (song|single|track)|familiar|recognize|bass|that s us|our song|yeah|yes)\b/.test(line))return 'reminisce';
+      if(resident===toni&&/\b(how (do |did )?i look|look good|the shot|let me see|show me|did you get me)\b/.test(line))return 'reminisce';
+    }
+    const second=crewStories[resident.id][1];
+    if((last==='story1'||last==='more1')&&
+      (second[3].test(line)||matched==='more'||line===clean(second[Number(last==='more1')]))){
+      return last==='story1'?'more1':'detail1';
+    }
+    if(['story','more'].includes(last)&&thread(person)[3].test(line))
+      return last==='story'?'more':'detail';
+    if(/\b(first gig|sidewalk|night bus|block party|roll of film|how (did you|you) (all |guys )?meet)\b/.test(line))return 'story1';
+    if(resident===cj){
+      if(/\b(curtis|cj|c j)\b/.test(line)&&/\b(name|who|mean|call|are you|stand for)\b/.test(line))return 'name';
+      if(/\b(age|how old|birthday)\b/.test(line))return 'age';
+      if(/\b(watch|timepiece)\b/.test(line))return 'watch';
+      if(/\b(shoes|kicks|sneakers|trainers)\b/.test(line))return 'shoes';
+      if(/\b(jeans|tank top|white tank|denim|haircut|fade)\b/.test(line))return 'style';
+      if(/\b(sound check|soundcheck|sound engineer|best sound|where to stand|mixing|speakers?)\b/.test(line))return 'mix';
+      if(/\b(sample|snare|wrench|garage|brother)\b/.test(line))return 'story';
+    }
+    if(/\b(your crew|your band|your friends|who are you with|toni|dre|cj|c j|bandmates?)\b/.test(line))return 'band';
+    if(resident===dre&&/\b(drummer|drumstick|stick|drums)\b/.test(line))return 'story';
+    if(resident===toni&&/\b(photographer|concert photo|photography)\b/.test(line))return 'story';
+  }
   if(person?.voice===mali.voice){
     // The piano duet is a second thread. Listeners can follow it
     // without losing their place in the story of the broken clasp.
@@ -169,7 +198,7 @@ export class Friends{
 // Sharing a specific moment earns trust. Repeating greetings or asking
 // again immediately doesn't. An apology can repair a hurtful exchange.
 export class Conversation{
-  constructor(person,book,reunion=false){
+  constructor(person,book,reunion=false,lead=null){
     this.person=person;
     this.book=book;
     const {record,returning}=book.meet(person);
@@ -178,12 +207,14 @@ export class Conversation{
     this.returning=returning;
     const history=memories(record);
     record.visits=(Number.isSafeInteger(record.visits)?record.visits:0)+1;
+    const bandmate=lead===cj&&(person.voice===dre.voice||person.voice===toni.voice);
+    this.bandmate=bandmate;
     this.greeting=record.upset?'boundary':
       reunion&&history.length?history[(record.visits-2)%history.length]:
       reunion?'meet':record.friend?(record.dances?'encore':'friend'):
-      returning?(record.shared?'welcome':'again'):'hello'+person.variant;
+      returning?(record.shared?'welcome':'again'):bandmate?'partner':'hello'+person.variant;
     this.lastKey=this.greeting;
-    this.last=returning?this.greeting:['mood','mood','wild',null,'crew','mood','wild','when']
+    this.last=returning||bandmate?this.greeting:['mood','mood','wild',null,'crew','mood','wild','when']
       [(person.voice+person.variant*3)%8];
     this.book.save(record);
   }
@@ -191,11 +222,18 @@ export class Conversation{
   get next(){
     const r=this.memory;
     if(r.upset)return 'sorry';
-    if(this.person.voice===mali.voice){
-      if(this.last==='play')return 'story1';
+    const resident=byVoice.get(this.person.voice);
+    if(resident){
       if(this.last==='story1')return 'more1';
       if(this.last==='more1')return 'detail1';
       if(this.last==='detail1')return 'musicTalk';
+      if(this.last==='band')return 'story1';
+      if(resident===cj&&this.last==='style')return 'watch';
+      if(resident===cj&&this.last==='watch')return 'mix';
+      if(resident!==mali&&['detail','play','partner','mix','reminisce'].includes(this.last))return 'band';
+    }
+    if(resident===mali){
+      if(this.last==='play')return 'story1';
       if(this.last==='style')return 'make';
       if(this.last==='make')return 'crystal';
       if(this.last==='crystal'||this.last==='name')return 'flower';
@@ -241,7 +279,7 @@ export class Conversation{
       if(this.dancing)r.dances++;
       this.dancing=false;
     }
-    if(['story','more','detail','story1','more1','detail1','style','crystal','flower','make','shoes','song','play','first','clap','five','moves','new','back','home','solo',
+    if(['story','more','detail','story1','more1','detail1','style','crystal','flower','make','shoes','watch','mix','band','reminisce','song','play','first','clap','five','moves','new','back','home','solo',
         'bass','melody','visiting','kindred','laterOn',
         'together','arrived','awhile','okay','kind','photo','comfort','joke','mood','tip',
         'finish','rest','laugh'].includes(action))r.shared=true;
@@ -253,8 +291,15 @@ export class Conversation{
       action==='name'?'name'+this.person.variant:
       action==='know'?memories(r).find(k=>k!==this.greeting)??'know':
       action==='bye'?(r.friend?'later':'part'):action;
-    this.lastKey=key;
-    return {action,key};
+    // The same events happened when you play as CJ. His friends speak
+    // directly to him and remember his part in their shared stories.
+    const crewKey=this.bandmate?({
+      band:'partnerBand',more0:this.person.voice===dre.voice?'partnerMore':null,
+      detail0:this.person.voice===dre.voice?'partnerDetail':null,
+      more1:this.person.voice===toni.voice?'partnerFilm':null,detail1:'partnerEnd'
+    })[key]:null;
+    this.lastKey=crewKey??key;
+    return {action,key:this.lastKey};
   }
   say(text){return this.reply(interpret(text,this.last,this.missed,this.person))}
 }

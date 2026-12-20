@@ -532,8 +532,11 @@ body[data-travel=light] #eyes{display:none}
 .character b{font-family:Cinzel,serif;color:#ffe9c3;letter-spacing:.045em;font-size:19px}
 .character small{color:#d0cedf;font-size:12px;line-height:1.33}
 .character button{min-width:0;border-radius:28px;font-size:13px;font-weight:680;gap:6px;padding:8px;min-height:42px}
-.character button:last-child{background:#f5eeee0d;border:1px solid #dadbfa45;color:#f6efef}
-.character button:last-child:hover{background:#f6eeee21}
+.character button.play{background:#f5eeee0d;border:1px solid #dadbfa45;color:#f6efef}
+.character button.play:hover{background:#f6eeee21}
+.character.band{background:radial-gradient(120% 158% at 0 0,#4894c035,transparent),linear-gradient(127deg,#212d41cc,#16172fcc)}
+.character.band button[id^="meet"]:not(.primary){min-height:36px;color:#e6e4f3;font-size:12px;background:#06071942}
+.character.band button[id^="meet"]:not(.primary):hover{background:#b5daf523}
 @media(max-width:374px){.character button{font-size:12px;padding:7px 4px}.character button svg{display:none}}
 .passportText b{color:var(--gold);font-size:15px}
 .passportText p{font-size:13px;line-height:1.46;color:var(--muted);margin-top:5px}
@@ -794,6 +797,10 @@ body:has(#pop:not([hidden])) #nearby{display:none!important}
   line-height:1.5;color:var(--gold);margin-bottom:5px;
 }
 .speaker strong{font-size:1.04em;letter-spacing:.116em;text-transform:uppercase;font-weight:800}
+#conversation:not([data-player]) :is(#ownName,#ownLine),
+#conversation[data-player] :is(#guest,#line,#friendMark){display:none}
+#conversation[data-player] .speaker{color:#a9eeeb}
+#conversation[data-player] #voiceMeter b{background:currentColor}
 #friendMark{display:inline-flex;gap:6px;align-items:center;border-left:1px solid #fff6;padding-left:10px;color:#fff9ea;font-size:13px}
 #voiceMeter{display:inline-flex;gap:2px;align-items:center;height:17px}
 #voiceMeter b{width:2px;height:5px;border-radius:2px;background:var(--gold)}

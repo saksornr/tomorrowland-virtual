@@ -1,5 +1,7 @@
 import {coast,groveHill,ridge,contour,islets} from './geography.js';
 import {stops,paths,plazaPath,ports} from './routes.js';
+import {atGate,leads,playing} from './leads.js';
+import {cj,dre,toni} from './cj.js';
 import {media} from './media.js';
 import {icon} from './icons.js';
 import {directions} from './directions.js';
@@ -135,8 +137,8 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
   function start(from,first){
     map??=chart();
     last=0;mode=null;
-    const gate=from==='mali'||from==='play-mali';
-    const destination=gate?{type:'mali',play:from==='play-mali'}:typeof from==='string'?stops.find(s=>address(s)===from):
+    const lead=playing(from),gate=lead??atGate(from);
+    const destination=gate?{type:gate.id,play:!!lead}:typeof from==='string'?stops.find(s=>address(s)===from):
       stops.find(s=>s.type==='stage'&&s.stage===from);
     renderer().explore(destination,first);
     if(from==='coastal-run')tour().race();
@@ -231,25 +233,38 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
       '<div class="passportText"><b>'+body.seen.size+' of '+stops.length+' stamps</b><p>'+
       (body.complete?'Headliner outfit unlocked. Visit a market to change.':'Use each activity to fill your passport and unlock the Headliner outfit.')+'</p>'+
       '<p>Pin a stop to follow the gold route on foot or by boat. Travel takes you there now.</p></div>';
-    const character=document.createElement('section');
-    character.className='character';
-    character.innerHTML='<img width="66" height="66" alt=""><div><b>Mali</b><small>'+
-      (body.asMali?'Playing as Mali':'Festival gate · Costume designer')+'</small></div>'+
-      '<button id="meetMali" class="primary">'+icon('chat',17)+'Meet Mali</button>'+
-      '<button id="playMali">'+icon('person',17)+(body.asMali?'Switch back':'Play as Mali')+'</button>';
-    character.querySelector('img').src=media('mali-portrait.webp');
-    character.querySelector('#meetMali').onclick=()=>{
+    const meet=guest=>{
       waypoint=null;last=0;tips.textContent='';
-      dismiss();start('mali',true);viewChange('mali');
+      dismiss();start(guest.id,true);viewChange(guest.id);
     };
-    character.querySelector('#playMali').onclick=()=>{
-      const play=!body.asMali;
-      body.character(play);
-      if(play&&body.walking)body.frameOutfit();
-      dismiss();viewChange(-1);
-      toast(play?'Playing as Mali':'Back in your festival outfit');
-    };
-    node.append(character);
+    for(const lead of leads){
+      const active=body.lead===lead;
+      const character=document.createElement('section');
+      character.className=lead===cj?'character band':'character';
+      character.dataset.lead=lead.id;
+      character.setAttribute('aria-label',lead.name);
+      character.innerHTML='<img width="66" height="66" alt=""><div><b>'+lead.name+'</b><small>'+
+        (active?'Playing as '+lead.name:'Festival gate · '+lead.job)+'</small></div>'+
+        '<button id="meet'+lead.name+'" class="primary">'+icon('chat',17)+'Meet '+lead.name+'</button>'+
+        '<button class="play" id="play'+lead.name+'">'+icon('person',17)+(active?'Switch back':'Play as '+lead.name)+'</button>';
+      character.querySelector('img').src=media(lead.id+'-portrait.webp');
+      character.querySelector('.primary').onclick=()=>meet(lead);
+      character.querySelector('.play').onclick=()=>{
+        body.character(active?null:lead);
+        if(!active&&body.walking)body.frameOutfit();
+        dismiss();viewChange(-1);
+        toast(active?'Back in your festival outfit':'Playing as '+lead.name);
+      };
+      if(lead===cj)for(const friend of [dre,toni]){
+        const b=document.createElement('button');
+        b.id='meet'+friend.name;
+        b.innerHTML=icon('pin',15)+'Find '+friend.name;
+        b.title=friend.job+' · Festival gate';
+        b.onclick=()=>meet(friend);
+        character.append(b);
+      }
+      node.append(character);
+    }
     const race=document.createElement('button');
     race.id='course';
     race.innerHTML=icon('flag',22)+'<span><b>Coastal Run</b><small>1.17 km · '+

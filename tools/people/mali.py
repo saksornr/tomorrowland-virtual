@@ -10,7 +10,7 @@ from geometry import Piece, SKIN, cavity, normals, smooth, triangles, unit, ease
 from head import remap
 from anatomy import hands, refine_hands
 from contours import contour_reduce
-from tailor import clip
+from tailor import clip, refine, extract, seam
 from sewing import Front
 
 BODICE, SHORTS, BINDING, SILVER, STONE, DROP, SATIN = range(38,45)
@@ -45,37 +45,6 @@ def likeness(s):
     # Shorten the resting opening and ease the cheek into a half-smile.
     s.p[:,0] *= 1+.098*lip
     s.p[:,1] += lip*(.00068*ease(x/.013)-.103*(y-.886))
-
-
-def refine(piece,zone):
-    # Red/green subdivision over a restricted patch, leaving the neck
-    # edge and finger charts intact on the original vertex loops.
-    tri = piece.tri
-    edge = tri[:,[[0,1],[1,2],[2,0]]]
-    active = zone[edge].all(axis=2)
-    new,inv = np.unique(np.sort(edge[active],axis=1),axis=0,return_inverse=True)
-    mid = np.full_like(tri,-1)
-    mid[active] = inv+len(piece.p)
-    count = active.sum(axis=1)
-    parts = [tri[count==0],mid[count==3]]
-    for i in range(3):
-        j,k = (i+1)%3,(i+2)%3
-        def append(mask,*cols):
-            parts.append(np.column_stack(cols)[mask])
-        a,b,c = tri[:,[i,j,k]].T
-        d,e,f = mid[:,[i,j,k]].T
-        append(count==3,a,d,f)
-        one = (count==1)&active[:,i]
-        append(one,a,d,c)
-        append(one,d,b,c)
-        two = (count==2)&~active[:,j]
-        append(two,a,d,f)
-        append(two,d,b,c)
-        append(two,c,f,d)
-    def extend(values):
-        return np.concatenate([values,values[new].mean(axis=1)])
-    return Piece.create(extend(piece.p),np.vstack(parts),SKIN,extend(piece.rig),
-                        extend(piece.uv),delta=extend(piece.deltas))
 
 
 def fitted(s,weights,fine):
@@ -159,28 +128,6 @@ def cuts(p):
     return upper,shorts
 
 
-def extract(full,faces):
-    ids,inv = np.unique(faces,return_inverse=True)
-    return full[ids],inv.reshape(-1,3)
-
-
-def seam(data,loop,fine):
-    # Roll the silver binding inwards to meet the skin exactly. Duplicate
-    # outer points for the change in fabric normal along the piping.
-    ids,pairs = np.unique(loop,return_inverse=True)
-    a,b = pairs.reshape(-1,2).T
-    panel = data[ids]
-    edge = panel[:,:3]
-    n = unit(panel[:,3:6])
-    levels = [1.,1.19,.83,0.,-.12] if fine else [1.,0.]
-    p = [edge+n*layer*panel[:,6:7] for layer in levels]
-    quads = [np.column_stack([a,b,b+len(ids),a+len(ids)])+j*len(ids)
-             for j in range(len(levels)-1)]
-    rig = np.tile(panel[:,7:26],(len(levels),1))
-    shade = np.repeat(np.linspace(1,.46,len(levels)),len(ids))
-    return Piece.create(np.vstack(p),triangles(np.vstack(quads)),BINDING,rig,ao=shade)
-
-
 def panels(piece,fine):
     p,t = piece.p,piece.tri
     bodice,shorts = cuts(p)
@@ -210,7 +157,7 @@ def panels(piece,fine):
         panel = Piece.create(p,tf,kind,fabric[:,7:26],pattern,shade)
         budget = (6350 if kind==BODICE else 2540) if fine else (1770 if kind==BODICE else 989)
         yield contour_reduce(panel,budget,dist<.0014)
-        yield seam(full,loop,fine)
+        yield seam(full,loop,fine,BINDING)
 
 
 class Fitting(Front):

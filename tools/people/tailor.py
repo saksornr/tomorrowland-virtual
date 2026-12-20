@@ -50,6 +50,59 @@ def clip(data,tri,level):
     return all_data,out,np.array(hem)
 
 
+def refine(piece,zone):
+    # Red/green subdivision over a restricted patch, leaving the neck
+    # edge and finger charts intact on the original vertex loops.
+    tri = piece.tri
+    edge = tri[:,[[0,1],[1,2],[2,0]]]
+    active = zone[edge].all(axis=2)
+    new,inv = np.unique(np.sort(edge[active],axis=1),axis=0,return_inverse=True)
+    mid = np.full_like(tri,-1)
+    mid[active] = inv+len(piece.p)
+    count = active.sum(axis=1)
+    parts = [tri[count==0],mid[count==3]]
+    for i in range(3):
+        j,k = (i+1)%3,(i+2)%3
+        def append(mask,*cols):
+            parts.append(np.column_stack(cols)[mask])
+        a,b,c = tri[:,[i,j,k]].T
+        d,e,f = mid[:,[i,j,k]].T
+        append(count==3,a,d,f)
+        one = (count==1)&active[:,i]
+        append(one,a,d,c)
+        append(one,d,b,c)
+        two = (count==2)&~active[:,j]
+        append(two,a,d,f)
+        append(two,d,b,c)
+        append(two,c,f,d)
+    def extend(values):
+        return np.concatenate([values,values[new].mean(axis=1)])
+    return Piece.create(extend(piece.p),np.vstack(parts),SKIN,extend(piece.rig),
+                        extend(piece.uv),delta=extend(piece.deltas))
+
+
+def extract(full,faces):
+    ids,inv = np.unique(faces,return_inverse=True)
+    return full[ids],inv.reshape(-1,3)
+
+
+def seam(data,loop,fine,kind):
+    # Roll the binding inwards to meet the skin exactly. Duplicate
+    # outer points for the change in fabric normal along the piping.
+    ids,pairs = np.unique(loop,return_inverse=True)
+    a,b = pairs.reshape(-1,2).T
+    panel = data[ids]
+    edge = panel[:,:3]
+    n = unit(panel[:,3:6])
+    levels = [1.,1.19,.83,0.,-.12] if fine else [1.,0.]
+    p = [edge+n*layer*panel[:,6:7] for layer in levels]
+    quads = [np.column_stack([a,b,b+len(ids),a+len(ids)])+j*len(ids)
+             for j in range(len(levels)-1)]
+    rig = np.tile(panel[:,7:26],(len(levels),1))
+    shade = np.repeat(np.linspace(1,.46,len(levels)),len(ids))
+    return Piece.create(np.vstack(p),triangles(np.vstack(quads)),kind,rig,ao=shade)
+
+
 def cuts(s, original):
     # Signed distances to neck, hem, cuff and waistband in the relaxed
     # pose. Sleeve lengths are measured down the upper arm, not vertically.
@@ -99,7 +152,7 @@ def drape(s, weights):
     x = np.abs(X)
     span = ease((y-.5)/.13)*(1-ease((y-.726)/.073))*(1-ease((x-.101)/.032))
     waist = (1-ease((y-.54)/.15))*(1-ease((x-.115)/.038))
-    loose = [1.,.62,1.16,.97,.52,.91,.881,.66][s.cut]
+    loose = .41 if s.cut == 9 else [1.,.62,1.16,.97,.52,.91,.881,.66][s.cut]
     inset = (.0091+.0024*loose+.0067*waist+.0031*span)*loose
     sleeve = ease((x-.098)/.046)*ease((y-.501)/.071)
     inset = inset*(1-sleeve)+(.0098+.0031*loose)*sleeve

@@ -77,6 +77,27 @@ export function waitingPose(actor,args,session){
   actor.expression.x=mix(actor.expression.x,.467,hold*.76);
 }
 
+// Relax into one hip. His free hand marks a half-time backbeat. Lose
+// the pose as soon as he turns to talk, moves aside or joins a dance.
+export function listenPose(actor,args,session){
+  const w=(1-args.join)*(1-args.walk)*(1-(session?.weight??0));
+  if(w<=.001)return;
+  const p=actor.posture,arm=p.sides[1];
+  const sway=args.still?.6:sin(.914*args.time);
+  const beat=args.still?0:sin(6.04*args.time+.35);
+  p.hip.y-=.097*w;
+  p.chest.y+=.104*w;
+  p.chest.z-=.051*sway*w;
+  p.shift.x+=.013*sway*w;
+  p.head.x+=.038*beat*w;
+  p.head.y-=.035*w;
+  arm.upper.lerp(vector.set(.379,-.907,.183).normalize(),w).normalize();
+  arm.lower.lerp(vector.set(-.27,-.757,-.588+.13*beat).normalize(),w).normalize();
+  arm.palm.lerp(vector.set(-.421,-.806,-.404).normalize(),w).normalize();
+  arm.grip=mix(arm.grip,.338-.09*beat,w);
+  actor.expression.x=mix(actor.expression.x,.262+.041*sway,w);
+}
+
 export function recognize(actor,args,age){
   const weight=ease((age-.16)/.396)*ease((2.54-age)/.72);
   if(!weight)return;
@@ -124,9 +145,9 @@ export function react(actor,args,s){
   const t=args.still?0:s.time,age=r?.age??10;
   const key=r?.key??'';
   const open=r?.jaw||0,accent=r?.accent||0;
-  const first=key.startsWith('hello')||key.startsWith('remember')||['meet','friend','welcome','again','encore','part','later'].includes(key);
-  const laugh=['laugh','joke','finish','moves','style','play','join','five','encore','photo','kind','kindred','quick','high','different'].includes(key);
-  const jewellery=actor.source?.featured&&(key==='crystal'||key==='style'||key==='make');
+  const first=key.startsWith('hello')||key.startsWith('remember')||['meet','partner','friend','welcome','again','encore','part','later'].includes(key);
+  const laugh=['laugh','joke','finish','moves','style','play','join','five','encore','photo','reminisce','kind','kindred','quick','high','different'].includes(key);
+  const jewellery=actor.source?.featured?.id==='mali'&&(key==='crystal'||key==='style'||key==='make');
   const soft=['comfort','sorry','soon','gentle','flower'].includes(key);
   const defensive=key==='boundary',question=['ask','checkIn','musicTalk','noise','invite'].includes(key);
   const spoken=speaking(r);
@@ -158,6 +179,11 @@ export function react(actor,args,s){
   const glance=s=>Math.tanh(12*sin(s));
   actor.gaze.x=mix(actor.gaze.x,-.189*args.look+.049*glance(1.93*t+seed)+side*.255*aside,w);
   actor.gaze.y=mix(actor.gaze.y,.035*glance(t*1.633+seed+.64)+.084*args.tilt-.079*aside,w);
+  // The eyes lead the turn to the watch or the other band members.
+  const watch=key==='watch'&&!args.still?w*(1-dance)*ease((age-.056)*2.14)*ease((2.389-age)*1.7):0;
+  const crew=(key==='band'||key==='partnerBand')&&args.street&&!args.still?w*(1-dance)*bell((age-.89)*2.45):0;
+  actor.gaze.x+=.159*watch-.198*crew;
+  actor.gaze.y-=.287*watch;
   // She glances down at her beadwork for a beat, then reconnects.
   const embroidery=jewellery&&!args.still?w*(1-dance)*bell((age-.733)*2.252):0;
   actor.gaze.y-=.288*embroidery;
@@ -172,7 +198,8 @@ export function react(actor,args,s){
   pose.head.x=mix(pose.head.x,args.tilt-.949*pose.chest.x+bow+.058*dance*sin(pair?.beats*PI||0),w);
   pose.head.y=mix(pose.head.y,args.look-.881*pose.chest.y-.061*aside*side+shake,w);
   pose.head.z=mix(pose.head.z,-.53*pose.chest.z+side*(.026*rock+(question?.128:.059)*attention+.092*listener),w);
-  pose.head.x-=.128*embroidery;
+  pose.head.x-=.128*embroidery+.247*watch;
+  pose.head.y+=.169*watch-.309*crew;
   pose.head.z+=.053*embroidery;
   pose.chest.y+=.121*side*embroidery;
   for(const [i,sign] of sides.entries()){
@@ -192,6 +219,16 @@ export function react(actor,args,s){
     const tell=spoken*(sign===side?.61:.196)*(.78+.22*rock);
     const gestureWeight=w*(1-dance)*Math.max(raise,tell);
     gesture(p,sign,gestureWeight,raise,age*(raise?9.6:3.24)+seed,.946);
+    if(watch&&i===0){
+      // His watch case is fixed to the forearm. Bring it into the
+      // lower part of the shot and roll the wrist towards the lens.
+      p.upper.lerp(vector.set(-.423,-.795,-.449),watch).normalize();
+      p.lower.lerp(vector.set(.712,.638,-.293),watch).normalize();
+      p.palm.lerp(vector.set(.872,.419,-.249),watch).normalize();
+      p.grip=mix(p.grip,.616,watch);
+      p.twist=mix(p.twist,-.572,watch);
+      p.point*=1-watch;
+    }
     actor.point.setComponent(i,p.point);
   }
 }

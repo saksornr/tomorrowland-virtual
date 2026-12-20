@@ -26,8 +26,9 @@ node tools/people.mjs
 
 ## What gets packed
 
-- `mesh.py` fits nine adult builds. `geometry.py` reduces the source weights to the 19 frames used by the player and crowd. `anatomy.py` retains exposed skin, builds a phone grip and two finger curls, and refines the hands at the closest distance. The index finger can point while the other fingers close.
-- `mali.py` fits the featured guest’s face, halter, skirt, shorts and embellishments. See [Mali](Mali.md) for the materials and portrait texture.
+- `mesh.py` and `build.py` fit ten adult builds. `geometry.py` reduces the source weights to the 19 frames used by the player and crowd. `anatomy.py` retains exposed skin, builds a phone grip and two finger curls, and refines the hands at the closest distance. The index finger can point while the other fingers close.
+- `cj.py` sculpts the sound engineer and fits a ribbed tank, relaxed jeans, pockets and belt loops. See [CJ](CJ.md) for the materials, crew and portrait texture.
+- `mali.py` fits the costume designer’s face, halter, skirt, shorts and embellishments. See [Mali](Mali.md) for the materials and portrait texture.
 - `head.py` builds the expressions, eye surfaces, lashes and teeth. `loops.py` and `contours.py` preserve the boundaries around the eyes, mouth and neck. `scalp.py` samples the head at the roots of the hair.
 - `tailor.py` and `sewing.py` cut and drape the clothing, including hems, collars and cuffs. `rows.py` simplifies the dressed figure for the middle rows. Hair, jewellery, lanyards, passes and phones are generated in the browser and shared across instances.
 - `phrases.py` uses only the position channels of the ten selected takes. It resamples each cycle into 96 frames with 31 signed channels. The character solver plants the feet, adds individual upper-body movement and aims the wrists and palms for gestures.
@@ -39,4 +40,4 @@ node tools/people.mjs
 
 After updating the tall gallery views, run `node tools/people/monitors.cjs` with sharp available. It packs the five stages at three lighting cues into one 640 × 768 WebP. The phone shader selects the stage and blends the lighting cues. It uses saved stage views with animated screen details, so each phone avoids a second scene render.
 
-Run `node tools/check.mjs` to test the game and character assets. To check just the characters, use `node tools/people.mjs`. It checks mesh integrity, expressions, planted feet, turns and crossing paths, hand contact, song changes, audience response, directional sound and all three graphics presets. A walk through the back rows at 24 and 60 simulation steps per second checks clearance and foot placement while the crowd makes room. The test also runs `steps.mjs` against both the trainers and Mali’s boots during walks and runs up and down all six flights, including diagonal approaches.
+Run `node tools/check.mjs` to test the game and character assets. To check just the characters, use `node tools/people.mjs`. It checks mesh integrity, expressions, planted feet, turns and crossing paths, hand contact, song changes, audience response, directional sound and all three graphics presets. A walk through the back rows at 24 and 60 simulation steps per second checks clearance and foot placement while the crowd makes room. The test also runs `steps.mjs` against the visitor’s shoes, CJ’s trainers and Mali’s boots during walks and runs up and down all six flights, including diagonal approaches.

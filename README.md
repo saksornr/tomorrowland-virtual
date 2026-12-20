@@ -15,6 +15,9 @@ Open [the island](http://127.0.0.1:8586/) or choose a starting point below. The 
 | View | Local link |
 | --- | --- |
 | Walk in from the festival gates | [Free Roam](http://127.0.0.1:8586/#roam/sunset) |
+| Play as CJ with the stage behind you | [Meet the crew](http://127.0.0.1:8586/#roam/sunset/play-cj) |
+| Meet CJ at the gate | [First-person conversation](http://127.0.0.1:8586/#roam/sunset/eyes/cj) |
+| Find Dre and Toni | [Drummer](http://127.0.0.1:8586/#roam/sunset/eyes/dre) and [Photographer](http://127.0.0.1:8586/#roam/sunset/eyes/toni) |
 | Meet Mali at the gate | [First-person conversation](http://127.0.0.1:8586/#roam/sunset/eyes/mali) |
 | Walk the islands as Mali | [Third-person view](http://127.0.0.1:8586/#roam/sunset/play-mali) |
 | Stand in the MainStage crowd | [Attendee POV](http://127.0.0.1:8586/#mainstage/sunset/pov) |
@@ -74,11 +77,19 @@ Choose **Free Roam** or press **R** to start. Open the festival passport with **
 
 On touchscreens, use the left stick to move and drag elsewhere to look. Push the stick to the edge to run. Tap the compass to open the passport. The gold button changes with the activity. In Attendee POV you can also slide two fingers to walk.
 
+## CJ and the festival crew
+
+[Play as CJ](https://tomorrowland.saksorn.com/#roam/sunset/play-cj) to start at the festival gate with Dre and Toni. CJ is the starting character in a new Free Roam game. Older passports keep their character, clothes, stamps, lap times and friends. Walk with **W A S D** or the touch stick, drag to look around, switch cameras with **C** and dance with **G**. Open the passport with **M** and choose **Find Dre** or **Find Toni**. They remember CJ and tell the story of their first gigs from their own perspective.
+
+[Meet CJ](https://tomorrowland.saksorn.com/#roam/sunset/eyes/cj) to talk to him in first person. Press **T** or tap his name. Ask about the snare he recorded in his dad’s garage, or choose **More → Love your outfit** to hear about his watch. Share a story or a dance and choose **Be friends** to trade wristbands. Open the friends list with **J** to return to the gate or invite him to a show. See [CJ’s design notes](tools/people/CJ.md) for the character, clothing and portrait.
+
+The passport offers **Play as CJ**, **Play as Mali** and **Switch back**. Switching back restores the festival outfit you wore before choosing a character. Meeting the character you currently play also restores that outfit, so there is only one copy of them in the crowd.
+
 ## Meet or play as Mali
 
 [Mali](https://tomorrowland.saksorn.com/#roam/sunset/eyes/mali) is a 29-year-old costume designer from Bangkok. Tap **Talk to Mali** at the gate or press **T**. Choose **More → Love your outfit** to ask about the beadwork and the blue crystal in her headpiece. Ask about the piano to hear her story about playing with her sister. Trade wristbands and invite her to dance at any of the five stages.
 
-[Play as Mali](https://tomorrowland.saksorn.com/#roam/sunset/play-mali) starts with the camera facing her. Walk with **W A S D** or the touch stick, drag to look around, press **C** for first person and **G** to dance. In Free Roam, tap the passport or press **M** to change characters wherever you are. **Switch back** restores your previous outfit. The browser remembers your character between visits. Meeting Mali again as a guest restores your other character and keeps your friendship.
+[Play as Mali](https://tomorrowland.saksorn.com/#roam/sunset/play-mali) starts with the camera facing her. You can change characters in the passport and keep your friendship with her.
 
 See [Mali’s design notes](tools/people/Mali.md) for the costume, shaders and portrait.
 
@@ -89,13 +100,14 @@ At any stage, choose **Attendee POV** with **5**. Press **Q**, choose **Turn aro
 **[Start with a conversation at MainStage](https://tomorrowland.saksorn.com/#mainstage/sunset/pov/people).** Look for the label above a guest. Press **T**, tap the label or select the person directly. [Start at the gate](https://tomorrowland.saksorn.com/#roam/sunset/eyes) to meet Kian in Free Roam. Press **C** to switch between the follow camera and first person. You can meet people while walking on the three islands and from Attendee POV at all five stages.
 
 - Choose a reply or type into the box. Try “What brought you here?”, “Where are you from?”, “What’s your favorite song?” or “Let’s dance”. A guest can tell you a story, ask about your visit, pose for a photo and pick a real track on Island Radio. Choose **More** to find a high five at arm’s length or a cheer further away.
-- Choose **Dance together** or press **G** during a conversation. Follow the guest’s eight-beat phrases, take the lead and try **Sway**, **Bounce** and **Hands up**. Finish the dance with **G** or the on-screen control. Music and guest voices have separate controls. While talking, **V** toggles voices and **P** takes a photo.
+- Choose **Dance together** or press **G** during a conversation. Follow the guest’s eight-beat phrases, take the lead and try **Sway**, **Bounce** and **Hands up**. Finish the dance with **G** or the on-screen control. Music and dialogue have separate controls. While talking, **V** toggles voices and **P** takes a photo.
 - After sharing a story, a dance or another moment, choose **Be friends**. Open the friends list with **J** or the friends icon. **Meet again** takes you back to the guest, even if they were walking when you met. In Attendee POV at a different stage, **Invite here** brings a friend to your dance floor. They stay for that stage visit, or until you invite someone else.
 - Friends can wave when they spot you and remember things like a move you led or whether it was your first festival. The browser saves guest IDs, a small in-game portrait when available, your meeting spot and these choices. Removing a friend clears that guest’s history. Saves stay in the current browser and site.
+- When you play as CJ or Mali, choosing a reply lets you hear both sides of the conversation. The speaker name changes as they take turns. Typed and dictated questions go straight to the guest. Choose another response at any time to interrupt. Data Saver skips the extra player voice.
 - Dialogue is authored in English. The game recognizes a set of topics and plays locally rendered synthetic voices. Captions and typed replies work without a microphone. Optional dictation uses [browser speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) where supported. The browser may send audio to its speech service after you choose **One reply** or **Keep talking**. The game does not store audio or transcripts. The remaining controls work offline.
 - **Keep talking** listens again after the guest finishes. Try “Tell me your story”, “Tell me more” and “Can we be friends?”. Say “Could you repeat that?” to hear a line again. Select **Stop mic**, say “Stop listening” or press **Esc** to stop. A dance, leaving the conversation, switching tabs or a long silence also stops the microphone.
 
-Walk between groups to see the guests up close. They step aside as you approach, take turns talking, watch the show, sing, clap and film their stage. With Motion enabled, press **G** to raise your hands and start a wave. Turn on **Island sounds** with **V** to hear the nearby claps. With Motion and guest voices on, pairs of visitors talk to each other and friends may call out when they spot you. Their voices move around you as you turn. These brief conversations pause while you talk. The small extra sound bank is skipped on connections that request reduced data usage.
+Walk between groups to see the guests up close. They step aside as you approach, take turns talking, watch the show, sing, clap and film their stage. With Motion enabled, press **G** to raise your hands and start a wave. Turn on **Island sounds** with **V** to hear the nearby claps. With Motion and dialogue voices on, pairs of visitors talk to each other and friends may call out when they spot you. Their voices move around you as you turn. These brief conversations pause while you talk. The small extra sound bank is skipped on connections that request reduced data usage.
 
 In **Free Roam**, switch to first person with **C**. Stop beside a group at the gate, fountain or market and press **G** to dance. With Motion enabled, nearby friends can join in after a few beats. Start walking or press **G** again to stop. Listen for the sound of other walkers' footsteps changing with the surface beneath their shoes.
 
@@ -154,7 +166,7 @@ node tools/check.mjs
 
 For character work, see the [character build guide](tools/people/README.md). Run `node tools/people.mjs` for focused checks without a browser.
 
-For conversations, see the [voice build guide](tools/voices/README.md). Run `node tools/social.mjs` to check the rig, camera targeting, dialogue, audio banks, friendship saves and walking reunions. Use `node --test tools/voices/turns.mjs` to check microphone opt-in, turn taking, interruptions and timeouts with a simulated recognizer. New voice banks are picked up by the portable build automatically.
+For conversations, see the [voice build guide](tools/voices/README.md). Run `node tools/social.mjs` to check the rig, camera targeting, dialogue, audio banks, friendship saves and walking reunions. Use `node --test tools/voices/turns.mjs` to check microphone opt-in, turn taking, interruptions and timeouts with a simulated recognizer and audio clock. New voice banks are picked up by the portable build automatically.
 
 For developers making changes, regenerate the relevant assets in this order.
 
@@ -162,13 +174,13 @@ For developers making changes, regenerate the relevant assets in this order.
 2. After changing static scene geometry, run `node tools/bake.mjs 208` with a C++17 compiler named g++ and OpenMP available. The first pass covers the island and stage. The second computes visibility for the extended audience space. A per-mesh signature prevents a stale light field being applied to changed geometry.
 3. Run `node tools/bounce.mjs 512` and `node tools/volumes.mjs` to generate the indirect lighting and the two ray grids. The first script uses the same compiler as the visibility pass. Run `node tools/bounce.mjs --test` to check emitter color, indirect light and occlusion against controlled scenes.
 4. Run `node tools/walk.mjs` to rasterize the walkable surfaces and obstacles at roughly 17 cm per cell. `node tools/play.mjs` checks the destinations, routes, race and vehicle poses.
-5. With the preview running, use `node tools/gallery.cjs` with Playwright Chromium and sharp available. Override the base URL with `FESTIVAL_URL` if needed. To regenerate a subset, pass names such as `tall`, `mainstage-blue-0` or `wide/island`. The fallback images and four album covers are captured from the live scene. Pass `people` for the views facing the dancers or `mali play-mali` for both views of Mali. Run `node tools/people/monitors.cjs` after changing the stage gallery to update the guests’ phone screens.
+5. With the preview running, use `node tools/gallery.cjs` with Playwright Chromium and sharp available. Override the base URL with `FESTIVAL_URL` if needed. To regenerate a subset, pass names such as `tall`, `mainstage-blue-0` or `wide/island`. The fallback images and four album covers are captured from the live scene. Pass `people` for the views facing the dancers or `cj play-cj mali play-mali` for both views of the two playable guests. Run `node tools/people/monitors.cjs` after changing the stage gallery to update the guests’ phone screens.
 6. Run `node tools/check.mjs` again and check the foreground, aerial and portrait views in a browser. Serve only `dist`. Rebuild the portable HTML separately if you distribute it.
 
 ## Credits
 
 The island uses original scene meshes, generated texture artwork and original Web Audio music. Its clothed characters use the [MakeHuman core assets](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.md) under CC0. Walking and dancing are adapted from the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) using the [2020 position fit](https://github.com/google-deepmind/dm_control/blob/main/dm_control/locomotion/mocap/cmu_mocap_data.py). The [character credits](dist/vendor/Characters.LICENSE.txt) travel with the offline edition.
 
-The 17 guest voices use original combinations of [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) English voices and the [ONNX Community conversion](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX). See the [voice credits](dist/vendor/Voices.LICENSE.txt). Only the generated recordings and timing data ship with the game.
+The 20 character voices use original combinations of [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) English voices and the [ONNX Community conversion](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX). See the [voice credits](dist/vendor/Voices.LICENSE.txt). Only the generated recordings and timing data ship with the game.
 
 The full press photographs are external references. The local vendor directory includes Three.js r170 under the MIT license and Cinzel and DM Sans under the SIL Open Font License, with license texts beside the files.

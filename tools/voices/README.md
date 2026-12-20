@@ -1,17 +1,18 @@
 # Festival dialogue
 
-The player needs only the static site. All 1,895 clips are rendered.
+The player needs only the static site. All 2,434 clips are rendered.
 Each of the 16 crowd voices has a bank of 97 lines, including eight
-introductions and two three-part stories. Mali has a separate voice
-and 88 lines written for her. There are 1,640 direct replies
-in total. A separate bank holds 255 short lines from
+introductions and two three-part stories. Mali, CJ, Dre and Toni each
+have their own bank. The 2,134 dialogue clips include 227 player lines
+for CJ and Mali. A separate bank holds 300 short lines from
 [sidecast.js](../../dist/sidecast.js), used for pairs of guests talking
 nearby and friends calling out across the crowd. It loads on demand when
 Island sounds, guest voices and Motion are on in first person.
 Some names have explicit
 pronunciations in `bake.py` so their vowels and stress remain consistent.
 The original English scripts, guest names and performance variants are in
-[cast.js](../../dist/cast.js) and [mali.js](../../dist/mali.js). Questions and replies take the same paths in
+[cast.js](../../dist/cast.js), [cj.js](../../dist/cj.js),
+[mali.js](../../dist/mali.js) and [player-lines.js](../../dist/player-lines.js). Questions and replies take the same paths in
 [conversation.js](../../dist/conversation.js) whether the player picks a
 button, types or uses optional browser dictation.
 
@@ -38,7 +39,8 @@ node --test tools/voices/turns.mjs
 ```
 
 To render just two banks, append `--cast maya leo` to the Python command.
-Use `--cast mali` for Mali’s replies and `--cast sidecast` for just the location recordings.
+Use `--cast cj dre toni` for the crew, `--cast cj mali` for both playable
+guests including their questions, and `--cast sidecast` for the location recordings.
 The cache hashes the line, performance and mixing version. Increment the
 version in the cache key when changing the recording or mixing code.
 Inference uses ONNX Runtime on CPU. The small extra output in the in-memory
@@ -57,3 +59,13 @@ including each guest's individual rate and the device output latency.
 
 The build script uses the tokenizer from kokoro-onnx and eSpeak NG via
 phonemizer. Only the resulting audio and facial cues ship with the game.
+
+## Two speakers
+
+On an explicit dialogue choice, the game plays the local protagonist's
+question in the centre of the stereo field. It schedules the spatial
+guest reply on the same Web Audio clock. The facial tracks start at
+the guest's first syllable. Choosing another line, muting voices or
+leaving cancels both sources. The guest can reply immediately if the
+player recording is unavailable. Typed input, dictation, automatic
+follow-ups and the visitor outfit always use the guest voice alone.

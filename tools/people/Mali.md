@@ -9,7 +9,7 @@ The outfit draws on silver festival looks with a [rhinestone halter](https://sho
 - [mali.py](mali.py) fits the garment edges and folds to the clothed rig and sews strands of crystals along the edge. Build the three mesh resolutions with the [character build instructions](README.md).
 - [silver.js](../../dist/silver.js) changes the sequin normals, roughness and reflections with the view and lighting. Small details blend into the fabric as the camera pulls back. The blue stone at the centre of the headpiece appears in her dialogue.
 - [groom.js](../../dist/groom.js) constructs the centre part, long locks, two head chains and earrings. The lengths of the hair transfer from the head to the upper back as she turns. The tips, drops and fringe respond to her stride and dance.
-- [accessories.js](../../dist/accessories.js) binds each boot sole to the foot and the cuff to the shin. [steps.mjs](../steps.mjs) checks both playable characters against the stair treads.
+- [accessories.js](../../dist/accessories.js) binds each boot sole to the foot and the cuff to the shin. [steps.mjs](../steps.mjs) checks all three playable rigs against the stair treads.
 
 ## Portrait and expression
 

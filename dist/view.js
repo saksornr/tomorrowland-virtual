@@ -135,10 +135,10 @@ export async function mount(canvas,options){
     refreshDetail();
   }).catch(()=>{});
   const cast=Promise.all([unpack('people.bin').then(decodePeople),
-    ...['faces','faces2','mali','prints','prints-woven'].map(n=>loader.loadAsync(media(n+'.webp')))
-  ]).then(([people,faces,faces2,mali,prints,woven])=>{
-    for(const image of [faces,faces2,mali,prints,woven])image.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
-    Object.assign(U,{faces:{value:faces},faces2:{value:faces2},mali:{value:mali},prints:{value:prints},woven:{value:woven}});
+    ...['faces','faces2','mali','cj','prints','prints-woven'].map(n=>loader.loadAsync(media(n+'.webp')))
+  ]).then(([people,faces,faces2,mali,cj,prints,woven])=>{
+    for(const image of [faces,faces2,mali,cj,prints,woven])image.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+    Object.assign(U,{faces:{value:faces},faces2:{value:faces2},mali:{value:mali},cj:{value:cj},prints:{value:prints},woven:{value:woven}});
     return people;
   }).catch(()=>null);
   const groundData=unpack('island.walk').then(terrain).catch(()=>null);
@@ -400,7 +400,7 @@ export async function mount(canvas,options){
       x:eye.x+.018*sin(gaze),z:eye.z+.018*cos(gaze),y:eye.y-.2075,
       heading:spot.heading,yaw:gaze,pitch:current.tilt,speed:spot.speed,stride:spot.stride,
       mode:'walk',walking:true,first:true,air:0,lean:0,time:clock,
-      dancing:cheer,dance:hands,outfit:journey?.outfit??0,asMali:journey?.asMali,concert:true,
+      dancing:cheer,dance:hands,outfit:journey?.outfit??0,lead:journey?.lead,asMali:journey?.asMali,concert:true,
       near:{color:stage===0&&U.cue.value>.5?'#71ceff':stages[stage].hue}
     };
     person(visitorState,{hero:false,aspect:w/h,session:social.current});

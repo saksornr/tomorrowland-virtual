@@ -7,12 +7,12 @@ import {stairs} from '../dist/routes.js';
 import {tread,stature} from '../dist/gait.js';
 import {visitorRig} from '../dist/visitor.js';
 import {fitTraveller} from '../dist/skeleton.js';
-import {mali} from '../dist/mali.js';
+import {leads} from '../dist/leads.js';
 import {participant} from '../dist/ensemble.js';
 
 export function checkSteps(field,people){
   checkFootwear(field,people,0,1,3);
-  checkFootwear(field,people,mali.build,mali.face,mali.hair);
+  for(const lead of leads)checkFootwear(field,people,lead.build,lead.face,lead.hair);
 }
 
 function checkFootwear(field,people,build,face,hair){
@@ -38,7 +38,7 @@ function checkFootwear(field,people,build,face,hair){
     let left=(up?1:-1)*Math.tan(angle)*(len*.5-.06);
     // Approach beside the obstacle at the centre of the west landing.
     if(!angle&&!field.valid(x-s*.16,z-c*.16))left=w*.161;
-    const j=new Journey(field,()=>{},{asMali:build===mali.build});
+    const j=new Journey(field,()=>{},{character:leads.find(p=>p.build===build)?.id??'visitor'});
     j.reset({x:x+s*along+c*left,z:z+c*along-s*left,yaw:stair.angle+angle+(up?0:PI)});
     j.move(0,1,sprint);
     let samples=0;

@@ -20,7 +20,7 @@ for(const [i,s] of ['mainstage','grove','tidal','bloom','afterglow'].entries()){
     angles.push([s+'-'+mode+'-people',i,4,mode,true]);
   }
 }
-angles.push(['mali',-3,1,'gold'],['play-mali',-3,0,'gold']);
+for(const guest of ['mali','cj'])angles.push([guest,-3,1,'gold'],['play-'+guest,-3,0,'gold']);
 const layout=[['wide',1600,1000],['tall',504,1092],['square',1000,1000]];
 // Finish the close POV plates first, including the direction facing
 // the crowd. A rerun can refresh just these with the people argument.
@@ -46,8 +46,8 @@ async function shoot(browser,key,width,height){
     document.body.classList.add('ready');
     canvas.style='display:block;width:100vw;height:100vh;opacity:1';
     const api=await mount(canvas,{reduced:true,quality:'1',dusk:true,ready:()=>window.drawn=true});
-    window.frame=async([_,stage,shot,mode,facingCrowd])=>{
-      if(stage===-3)api.explore({type:'mali',play:!shot},Boolean(shot));
+    window.frame=async([name,stage,shot,mode,facingCrowd])=>{
+      if(stage===-3)api.explore({type:name.split('-').at(-1),play:!shot},Boolean(shot));
       else if(stage===-2)api.explore(undefined,Boolean(shot));
       else api.focus(stage,shot);
       if(facingCrowd)api.faceCrowd(true,true);

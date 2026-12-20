@@ -3,6 +3,7 @@
 import {T,clamp,mix,cos,sin,rgb} from './model.js';
 import {stages} from './data.js';
 import {faces} from './faces.js';
+import {byTag,byVoice} from './leads.js';
 import {mali} from './mali.js';
 import {participant} from './ensemble.js';
 import {perform,danceClock,guestBeat,clapGesture} from './choreography.js';
@@ -11,7 +12,7 @@ import {solve,meetPalm} from './skeleton.js';
 import {walkingStep,walkingPace} from './passages.js';
 import {plant,turnFoot,yieldStep,slopeFeet} from './footwork.js';
 import {rows} from './rows.js';
-import {engage,react,recognize,waitingPose} from './acting.js';
+import {engage,react,recognize,waitingPose,listenPose} from './acting.js';
 import {aside,speakAside} from './overhear.js';
 
 const frac=x=>x-Math.floor(x);
@@ -31,9 +32,10 @@ export function dressAudience(rows,stride,street=false){
   const friends=new Int32Array(rows.length/stride).fill(-1);
   for(let k=0;k<rows.length;k+=stride){
     const seed=rows[k+19],extra=rows[k+20],style=frac(seed*7.491);
-    if(extra===mali.tag){
-      looks.set([mali.face,mali.hair,0],k/stride*3);
-      voices[k/stride]=mali.voice;
+    const guest=byTag.get(extra);
+    if(guest){
+      looks.set([guest.face,guest.hair,0],k/stride*3);
+      voices[k/stride]=guest.voice;
       continue;
     }
     const female=extra===1||extra===2||style<.156;
@@ -282,7 +284,7 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
     const threshold=staff?2.3:i===5?[1.12,1.47,1.87][q]:[.618,.841,1.054][q];
     const area=i===5?[2.36,3.51,4.17][q]:[1.174,1.82,2.324][q];
     if(!partner&&(d2>area*area||!staff&&height<[60,50,42][q]*(i===5?.83:1)))return false;
-    const featured=visitor?.voice===mali.voice||data[k+20]===mali.tag;
+    const featured=visitor?byVoice.get(visitor.voice):byTag.get(data[k+20]);
     const detailed=partner||featured||d2<=threshold*threshold&&(staff||height>=[94,78,65][q]*(i===5?.63:1));
     waiting.push({data,k,i,depth,height,batch,d2,detailed,partner,visitor,featured});
     return true;
@@ -352,6 +354,8 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
       const camp=person.cut===3,plain=person.cut===2||camp;
       const woven=pattern>(camp?.17:plain?.944:.856);
       actor.dye.set(staff||plain||pattern<.26?-1:stamp,staff||!woven?-1:stamp,seed,staff?3:side);
+      if(other.featured?.id==='dre')actor.dye.set(11,-1,seed,0);
+      if(other.featured?.id==='toni')actor.dye.set(-1,13,seed,0);
       if(i===5){
         actor.show.set(.693,.627,.55);
         actor.key.set(-data[k+5]*.72,.813,-data[k+4]*.72).normalize();
@@ -395,7 +399,8 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
       const line=exchange&&aside(exchange,source,args);
       perform(actor,actor.person,people.curves,args,true);
       const {mesh,posture:p,source:{data,k,i:zone}}=actor;
-      if(source.featured&&zone===5)waitingPose(actor,args,session);
+      if(source.featured===mali&&zone===5)waitingPose(actor,args,session);
+      if(source.featured?.id==='cj'&&zone===5)listenPose(actor,args,session);
       if(session)react(actor,args,session);
       else if(wave>0&&wave<2.54)recognize(actor,args,wave);
       if(line)speakAside(actor,line);

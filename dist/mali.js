@@ -1,6 +1,7 @@
 // A permanent guest at the entrance. The same identity travels with her
 // to a stage and can be worn by the player in Free Roam.
 export const mali={
+  id:'mali',job:'Costume designer',seed:4.136,shirt:0xb6afc3,accent:0xb298c4,
   voice:16,face:32,build:8,hair:10,tag:6,name:'Mali',
   x:.616,z:10.955,yaw:-2.876,height:.216,
   tone:[.876,.66,.556],roots:[.113,.076,.071]

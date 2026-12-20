@@ -1,4 +1,4 @@
-import {mali} from './mali.js';
+import {residents,leads} from './leads.js';
 import {T,PI,TAU,sides,cos,sin,sqrt,random,pick,rgb,clamp,tint,Batch,paint} from './model.js';
 import {stages} from './data.js';
 import {passages} from './passages.js';
@@ -141,16 +141,17 @@ function distribute(field,counters,terrain){
     friends(18.973,-5.748,-2.063);
     friends(-17.915,-12.99,-2.441);
   }
-  // Append one stationary guest after all regular visitors. Saved
-  // friends use their offsets in this stream, so keep that order fixed.
-  if(terrain&&terrain.valid(mali.x,mali.z)){
-    person(5,mali.x,terrain.floor(mali.x,mali.z)+.0006,mali.z,mali.yaw,mali.height,true);
+  // New residents stay at the end of the interactive stream. Existing
+  // friends keep their offsets, as do the saved names and photo records.
+  if(terrain)for(const p of residents){
+    if(!terrain.valid(p.x,p.z))continue;
+    person(5,p.x,terrain.floor(p.x,p.z)+.0006,p.z,p.yaw,p.height,true);
     const guest=zones[5].at(-1);
-    guest.splice(4,13,cos(mali.yaw),sin(mali.yaw),.744,.849,...rgb(0xb6afc3),...mali.tone,...mali.roots);
+    guest.splice(4,13,cos(p.yaw),sin(p.yaw),.744,.849,...rgb(p.shirt),...p.tone,...p.roots);
     guest[18]=.206;
-    guest[19]=4.136;
-    guest[20]=mali.tag;
-    guest.splice(21,3,...rgb(0xb298c4));
+    guest[19]=p.seed;
+    guest[20]=p.tag;
+    guest.splice(21,3,...rgb(p.accent));
   }
   for(const {x,y,z,yaw,shop} of counters){
     person(5,x,y,z,yaw,rand(.214,.233),true);
@@ -918,12 +919,15 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
   const floor=shadows([zones[0]],uniforms);
   for(const m of [rest,slope,floor])m.layers.set(1);
   scene.add(floor,rest,promenade,slope);
-  // A player's chosen character leaves her place in the gate crowd,
-  // including its pool of contact shade. Keep the other row IDs stable.
-  const gateIndex=zones[5].findIndex(row=>row[20]===mali.tag);
+  // Only one avatar can be active. Hide the matching resident and
+  // restore its contact shadow immediately when swapping characters.
   const shade=promenade.geometry.attributes.penumbra;
-  const opacity=gateIndex>=0?shade.getZ(7*gateIndex):0;
-  let atGate=true;
+  const gateSlots=new Map();
+  for(const lead of leads){
+    const index=zones[5].findIndex(row=>row[20]===lead.tag);
+    if(index>=0)gateSlots.set(lead,{index,opacity:shade.getZ(7*index)});
+  }
+  let absent;
   const makeSpace=passages(regions,stride,[floor,rest,rest,rest,rest,promenade,slope],terrain);
   const social=new Encounters(regions,stride,makeSpace,terrain);
   const castGroup=cast=>neighbors(scene,uniforms,cast,regions,stride,response,makeSpace.turns,social);
@@ -955,12 +959,14 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
       greetings.clear();
       for(let k=counterStart;k<regions[5].length;k+=stride)regions[5][k+34]=regions[5][k+35]=0;
     }
-    if(gateIndex>=0&&atGate===!!player?.asMali){
-      atGate=!atGate;
-      shade.setZ(7*gateIndex,atGate?opacity:0);
+    const slot=gateSlots.get(player?.lead);
+    if(slot!==absent){
+      if(absent)shade.setZ(7*absent.index,absent.opacity);
+      if(slot)shade.setZ(7*slot.index,0);
       shade.needsUpdate=true;
+      absent=slot;
     }
-    const hidden=atGate?-1:gateIndex*stride;
+    const hidden=slot?slot.index*stride:-1;
     makeSpace(visitor,player||anchor,concert,uniforms.motion?.value?uniforms.t.value:0,social.current,hidden);
     rest.visible=promenade.visible=!concert;slope.visible=concert;
     const view=camera.matrixWorldInverse,e=view.elements,eye=camera.position;

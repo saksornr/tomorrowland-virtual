@@ -7,6 +7,7 @@ import {faces,sculptShader,faceShader} from './faces.js';
 import {groom} from './groom.js';
 import {fibres} from './fibres.js';
 import {silverShader} from './silver.js';
+import {streetShader} from './streetwear.js';
 import {fabricShader} from './textiles.js';
 import {accessories} from './accessories.js';
 import {badgeShader} from './neckwear.js';
@@ -41,7 +42,7 @@ export function decodePeople(raw){
   const length=new DataView(raw).getUint32(0,true);
   const {version,people}=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,length)));
   let cursor=4+length;
-  if(version!==3||people.length!==9)throw Error('Invalid cast');
+  if(version!==3||people.length!==10)throw Error('Invalid cast');
   for(const actor of people){
     actor.shapes=actor.shapes.map(([n,count])=>{
       const start=cursor;
@@ -179,7 +180,7 @@ const vertex=`
   }
 `;
 
-const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+silverShader+screenShader+badgeShader+handShader+`
+const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+streetShader+silverShader+screenShader+badgeShader+handShader+`
   uniform vec3 expression;
   varying vec4 details;
   varying vec3 world,norm,rest,local;
@@ -244,6 +245,15 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+silverSh
       sheen=kind==16.?.022:.062*(.729+.582*strand);
       micro=.000019*(strand-.5);
       specColor=vec3(.007)*(.316+strand);
+      if(cut==9.){
+        float roll=.5+.5*cos(uv.y*34.+.42*sin(uv.x*25.1327)+.37*coarse);
+        float roots=smoothstep(.012,.329,uv.y);
+        float buzz=.928+.275*roll+.34*(pore-.5);
+        pigment=mix(complexion*.52,hairColor*buzz,.443+.556*roots);
+        rough=.587+.068*roll;
+        micro=.000037*pore+.000044*roll;
+        sheen=.039;
+      }
     }else if(kind==18.){
       pigment=tee*(.85+.21*pore+.14*coarse);
       micro=.00003*(pore-.5);
@@ -270,6 +280,20 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+silverSh
       occ*=1.-.457*band;
       rough=.537-.247*nail+.036*coarse;
       micro=.000024*(coarse-.5)+.000004*vein+.00009*nail;
+      if(cut==9.&&wrist<-.048){
+        // The lower edge of the deltoid and the ridge of each clavicle
+        // break the fill light across the bare shoulder.
+        float radius=abs(rest.x);
+        float shoulder=1.-smoothstep(.022,.059,length((vec2(radius,rest.y)-vec2(.121,.785))*vec2(1.1,.94)));
+        float pit=(1.-smoothstep(.001,.028,abs(radius-.102)))*(1.-smoothstep(.002,.053,abs(rest.y-.734)));
+        float hollow=1.-smoothstep(.001,.013,abs(rest.y-.815-.146*radius));
+        hollow*=smoothstep(.017,.053,-rest.z)*(1.-smoothstep(.015,.069,radius));
+        float speck=noise((rest.xy+rest.z*vec2(.617,-.42))*893.);
+        pigment*=vec3(1.+.043*shoulder,.998,.981-.02*pit)*(.93+.121*speck+.019*coarse);
+        occ*=1.-.24*pit-.151*hollow;
+        rough=.514+.095*coarse-.063*shoulder;
+        micro+=.000027*(speck-.5);
+      }
       if(wrist>-.048)reliefHand(rest,nail,coarse,pore,pigment,micro);
       sheen=.071;
     }else if(kind==1.){
@@ -313,7 +337,10 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+silverSh
       occ*=.55;
       specColor=vec3(.009);
     }else if(kind>=8.&&kind<=11.||kind==31.||kind==32.||kind==34.){
-      pigment=fabric(rest,kind,uv,tee,accent,micro);
+      if(cut==9.){
+        if(kind<=9.)cotton(rest,kind,uv,coarse,pore,pigment,micro);
+        else jeans(rest,kind,uv,pore,pigment,micro);
+      }else pigment=fabric(rest,kind,uv,tee,accent,micro);
       rough=.79;
       sheen=.078;
       specColor=vec3(.021);
@@ -326,6 +353,17 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+silverSh
       float panel=1.-smoothstep(.03,.075,abs(uv.y-.461+.28*cos(uv.x*6.28)));
       pigment=mix(pigment,tee,panel*.842);
       pigment+=.156*lace;
+      if(cut==9.){
+        float vent=1.-smoothstep(.128,.235,length(fract(uv*vec2(43.,14.))-.5));
+        vent*=1.-smoothstep(.021,.113,abs(uv.y-.215));
+        pigment=mix(vec3(.956,.939,.916),vec3(.829,.838,.873),panel)*(.916+.137*pore-.378*vent);
+        float tongue=(1.-smoothstep(.077,.103,min(uv.x,1.-uv.x)))*
+          smoothstep(.312,.392,uv.y)*(1.-smoothstep(.682,.818,uv.y));
+        float binding=1.-smoothstep(.0,.009,abs(uv.y-.27));
+        pigment*=1.-.26*tongue-.226*binding;
+        rough=.442+.134*coarse;
+        micro+=.00015*(panel-vent)+.00008*binding;
+      }
     }else if(kind==13.){
       pigment=vec3(.742,.729,.696)*(.616+.386*uv.y);
       rough=.72;
@@ -363,7 +401,7 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+silverSh
       rough=.213;
       specColor=vec3(.062);
     }else if(kind==26.){
-      pigment=vec3(.878,.797,.69);
+      pigment=cut==9.?vec3(.916,.908,.874)*(.88+.15*pore):vec3(.878,.797,.69);
     }else if(kind==27.){
       vec2 cell=vec2(fract(uv.x*10.)-.5,uv.y-.5);
       float edge=abs(uv.y-.5);
@@ -410,7 +448,18 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+silverSh
       pigment*=vec3(1.+.021*neck,.999,.986-.038*neck);
     }
     #endif
-    if(kind>=38.)silver(kind,rest,world,uv,V,N,pigment,micro,rough,specColor,sparkle);
+    if(kind==48.||kind==51.){
+      jeans(rest,kind,uv,pore,pigment,micro);
+      rough=.809;
+      sheen=.069;
+    }else if(kind==49.){
+      leatherPatch(uv,pore,pigment,micro);
+      rough=.572;
+    }else if(kind==50.){
+      pigment=vec3(.759,.478,.248);
+      specColor=vec3(.617,.314,.116);
+      rough=.316;
+    }else if(kind>=38.)silver(kind,rest,world,uv,V,N,pigment,micro,rough,specColor,sparkle);
     N=emboss(world,N,micro);
     rough=filterRoughness(N,rough);
     float depth=-(viewMatrix*vec4(world,1.)).z;
@@ -486,7 +535,7 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+silverSh
     }
     #ifdef HEADWEAR
     if(kind==16.||kind==17.)specular/=1.+specular*9.7;
-    if(kind==17.){
+    if(kind==17.||(kind==16.&&cut==9.)){
       // Follow the tangent of each lock. The colourless surface lobe
       // and softer internal glint travel in opposite directions.
       vec3 tangent=normalize(combed+.00001*N);
@@ -496,6 +545,7 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+silverSh
       float primary=exp2(-44.*(tH-shift)*(tH-shift));
       float scatter=exp2(-23.*(tH+shift)*(tH+shift));
       vec3 comb=vec3(.022)*primary+.178*pigment*pigment*scatter;
+      if(kind==16.)comb*=.23*smoothstep(.056,.419,uv.y)*(1.-smoothstep(.756,.95,uv.y));
       specular+=comb*light*light*(1.-.829*shadow)*sat(.38+.62*facing);
     }
     #else
@@ -503,7 +553,7 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+silverSh
     #endif
     vec3 col=sqrt(max(vec3(.0),pigment*pigment*irradiance+specular));
     col+=rim*(sheen*(light*(1.-.623*shadow)+kick*edgeLight)+vec3(.047,.046,.059)*up);
-    if(kind>=38.&&kind!=45.)col+=reflection(N,V,main,light,beam,sparkle,shadow);
+    if((kind>=38.&&kind<=47.&&kind!=45.)||kind==50.)col+=reflection(N,V,main,light,beam,sparkle,shadow);
     if(kind==21.){
       vec3 R=reflect(-V,N);
       col+=mix(vec3(.081,.061,.093),gel*.417,smoothstep(-.041,.298,R.y));
@@ -538,6 +588,8 @@ export function participant(U){
   const shelter=define('shelter',new T.Vector4(0,0,1,1));
   const tone=define('complexion',new T.Vector3());
   const eye=define('eyeMap',new T.Vector4()),mouth=define('mouthMap',new T.Vector4());
+  // Rebind a single sampler when a pooled actor changes identity.
+  define('soloFace',null);
   const iris=define('irides',new T.Vector3()),cheek=define('cheek',new T.Vector3());
   const hair=define('hairColor',new T.Vector3(.174,.103,.077));
   const skull=define('skull',new T.Vector3());
@@ -629,6 +681,13 @@ export function participant(U){
       style=10;shades=false;
       hair.set(.101,.063,.059);
     }
+    if(person.cut===9){
+      features.set(.033,.041,.005,.186);
+      style=11;shades=false;
+      hair.set(.102,.074,.071);
+      jewels=0;
+    }
+    uniforms.soloFace.value=(person.cut===9?U.cj:U.mali)?.value??null;
     uniforms.beard.value=face.beard;
     jewelry.set(jewels===4?0:1,person.female&&Math.sin(9.11*seed)>.31?.959:0,
       jewels===3?Math.sign(Math.sin(5.77*seed)):0);
