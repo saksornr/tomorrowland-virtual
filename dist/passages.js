@@ -42,7 +42,7 @@ function span(terrain,x,y,z,dx,dz,end){
 // Sweep the same clearance field the player uses in both directions once.
 // Reflections at the endpoints include a stop and a half-turn, rather than
 // teleporting people or making them walk backwards through market stalls.
-function promenade(data,stride,terrain,shadows,place,turns){
+function promenade(data,stride,terrain,shadows,place,turns,clocks){
   const routes=[];
   if(!terrain)return ()=>{};
   for(let k=0;k<data.length;k+=stride){
@@ -68,23 +68,32 @@ function promenade(data,stride,terrain,shadows,place,turns){
       x,y,z,c,s,lo,v,leg,idle,offset:(a+b)*.5,step,seed:data[k+19],
       direction:cos(data[k+19]*5.632)<0?-1:1});
   }
-  return time=>{
+  return (time,hold)=>{
     for(const r of routes){
       const {x,y,z,c,s,k,lo,leg,idle,v}=r;
       const half=leg+idle;
-      const t=(r.offset+time)%(2*half);
+      // Stop one person's clock, never the whole walkway. Rebase just
+      // this route on release so a long conversation costs no lost steps.
+      const waiting=hold?.i===5&&hold.k===k;
+      if(waiting)r.delay=time-hold.route;
+      else if(r.waiting)r.released=time;
+      r.waiting=waiting;
+      const local=time||waiting||r.released===0?time-(r.delay||0):0;
+      const t=((r.offset+local)%(2*half)+2*half)%(2*half);
+      clocks[k/stride]=local;
       const p=t%half;
       const reverse=t>=half;
       const distance=walkDistance(p,leg);
-      const along=time?((reverse?leg-ramp-distance:distance)*v-lo):0;
+      const along=local?((reverse?leg-ramp-distance:distance)*v-lo):0;
       const phase=r.direction*clamp(.5+(p-leg-.5*idle)/Math.min(1.652,idle));
-      turns[k/stride]=phase;
+      turns[k/stride]=waiting?0:phase;
       const turn=PI*Number(reverse)+turnYaw(phase);
       const C=cos(turn),S=sin(turn);
       data[k+4]=c*C-s*S;data[k+5]=s*C+c*S;
       const X=x-along*s,Z=z-along*c;
-      place(r,X,Z,time?terrain.floor(X,Z)+.0006:y);
-      const strength=time?ease(clamp(Math.min(p,leg-p)/ramp)):0;
+      place(r,X,Z,local?terrain.floor(X,Z)+.0006:y);
+      const restart=r.released==null?1:ease(clamp((time-r.released)*4));
+      const strength=time&&!waiting?restart*ease(clamp(Math.min(p,leg-p)/ramp)):0;
       const step=distance*v*PI/r.step+r.seed;
       data[k+34]=cos(step)*strength;data[k+35]=sin(step)*strength;
     }
@@ -106,7 +115,7 @@ function sidestep(a,b){
   const anticipation=ease(clamp(1.-along/(.136+.793*v)));
   const distance=margin*anticipation*ease(clamp((v-.02)/.127))*(side<0?-1:1);
   const shift=distance*Math.min(a.influence,b.influence)/v;
-  const share=(a.pace+.022)/(a.pace+b.pace+.044);
+  const share=a.stopped?0:b.stopped?1:(a.pace+.022)/(a.pace+b.pace+.044);
   a.x-=share*vz*shift;a.z+=share*vx*shift;
   b.x+=(1-share)*vz*shift;b.z-=(1-share)*vx*shift;
 }
@@ -167,8 +176,10 @@ export function passages(regions,stride,footprints,terrain){
     changed.add(position);
   }
   const turns=new Float32Array(regions[5].length/stride);
-  const animate=promenade(regions[5],stride,terrain,footprintsAt[5],place,turns);
-  function move(owner,pos,concert,clock){
+  const clocks=new Float64Array(turns.length);
+  const animate=promenade(regions[5],stride,terrain,footprintsAt[5],place,turns,clocks);
+  let previousHold=null;
+  function move(owner,pos,concert,clock,hold=null){
     if(!owner&&!previous)return;
     const x=pos.x,z=pos.z,reset=previous!==owner||concert!==previousConcert;
     const travel=reset?1:Math.hypot(x-eyeX,z-eyeZ);
@@ -176,7 +187,7 @@ export function passages(regions,stride,footprints,terrain){
     const vx=crossing&&travel?(x-eyeX)/travel:0,vz=crossing&&travel?(z-eyeZ)/travel:0;
     const damp=crossing?Math.exp(-72.*travel):0;
     const time=owner?.mode?clock:0;
-    if(travel<.00001&&time===previousTime)return;
+    if(travel<.00001&&time===previousTime&&hold===previousHold)return;
     const dt=Math.abs(time-previousTime);
     eyeX=x;eyeZ=z;previous=owner;previousConcert=concert;
     const last=new Map();
@@ -186,7 +197,8 @@ export function passages(regions,stride,footprints,terrain){
       place(actor,actor.homeX,actor.homeZ,actor.homeY);
     }
     local.length=0;
-    if(time!==previousTime)animate(time);
+    if(time!==previousTime||hold!==previousHold)animate(time,hold);
+    previousHold=hold;
     previousTime=time;
     const limit=owner?.mode ? .128 : .166;
     if(owner)for(const [i,data] of regions.entries()){
@@ -200,6 +212,14 @@ export function passages(regions,stride,footprints,terrain){
         if(a*a+b*b>(street?5.76:lane?1:.164)||Math.abs(data[k+1]-pos.y)>.376)continue;
         const d=Math.hypot(a,b),key=(i<<20)+k;
         const old=last.get(key);
+        if(street&&hold?.id===key){
+          // Keep room for the two people talking. Pedestrians still
+          // steer around them through the same proximity solver.
+          local.push({data,k,key,position,start:(first+k/stride)*21,street,old,
+            homeX:data[k],homeY:data[k+1],homeZ:data[k+2],influence:1,
+            x:hold.x,z:hold.z,vx:0,vz:0,pace:0,stopped:true});
+          continue;
+        }
         if(lane){
           if(d>.628&&(!old||Math.abs(old[0]-data[k])+Math.abs(old[1]-data[k+2])<.00001))continue;
           const range=old?Math.min(d,Math.hypot(old[0]-x,old[1]-z)):d;
@@ -231,7 +251,7 @@ export function passages(regions,stride,footprints,terrain){
     // Limit how quickly a pedestrian can correct course at a turn.
     for(const item of local){
       const {old,street,homeX,homeZ}=item;
-      if(!street||!old||dt>.24||travel>.2)continue;
+      if(item.stopped||!street||!old||dt>.24||travel>.2)continue;
       const ox=old[0]+homeX-old[2],oz=old[1]+homeZ-old[3];
       const d=Math.hypot(item.x-ox,item.z-oz),cap=.128*dt+travel*1.24;
       if(d>cap){
@@ -249,7 +269,8 @@ export function passages(regions,stride,footprints,terrain){
         const spacing=a.street&&b.street?.091:.071;
         if(d2>spacing*spacing||d2<.000000001||Math.abs(a.homeY-b.homeY)>.16)continue;
         const f=(spacing/Math.sqrt(d2)-1)*.5*Math.min(a.influence,b.influence);
-        a.x+=dx*f;a.z+=dz*f;b.x-=dx*f;b.z-=dz*f;
+        if(!a.stopped){const push=b.stopped?2*f:f;a.x+=dx*push;a.z+=dz*push}
+        if(!b.stopped){const push=a.stopped?2*f:f;b.x-=dx*push;b.z-=dz*push}
       }
       const d=Math.hypot(a.x-x,a.z-z);
       if(d<limit&&d>.0001){
@@ -257,6 +278,7 @@ export function passages(regions,stride,footprints,terrain){
       }
     }
     for(const item of local){
+      if(item.stopped){place(item,hold.x,hold.z,hold.y);continue}
       if(!item.street&&crossing){
         const ox=item.old?.[0]??item.homeX,oz=item.old?.[1]??item.homeZ;
         const dx=item.x-ox,dz=item.z-oz;
@@ -297,5 +319,6 @@ export function passages(regions,stride,footprints,terrain){
     changed.clear();
   };
   move.turns=turns;
+  move.clocks=clocks;
   return move;
 }

@@ -1,0 +1,166 @@
+// A partner continues to use the actor's own gait, body proportions,
+// recorded dances and two-bone IK. Layer attention and intention on top.
+import {T,sin,cos,mix,clamp,PI,sides} from './model.js';
+
+const ease=x=>clamp(x)**2*(3-2*clamp(x));
+const bell=x=>Math.exp(-x*x);
+const vector=new T.Vector3();
+const speaking=r=>r?.active?ease(r.age/.224)*ease(((r.duration??10)-r.age)/.358):0;
+
+export function engage(actor,args,camera,s){
+  const {data,k}=actor.source,eye=camera.position;
+  const dx=data[k]-eye.x,dz=data[k+2]-eye.z;
+  const start=Math.atan2(data[k+5],data[k+4]);
+  const delta=Math.atan2(dx,dz)-start;
+  // The eyes lead the head, and the feet turn last. Keep the sign of
+  // a half turn fixed as the camera settles on the opposite shoulder.
+  s.turn??=Math.atan2(sin(delta),cos(delta));
+  actor.mesh.rotation.y=start+s.turn*s.pivot;
+  if(s.touch?.forward){
+    actor.mesh.position.x-=sin(actor.mesh.rotation.y)*s.touch.forward;
+    actor.mesh.position.z-=cos(actor.mesh.rotation.y)*s.touch.forward;
+  }
+  const {weight:w,reply:r,dance,pair}=s;
+  const sight=Math.atan2(eye.y-data[k+1]-.92*data[k+3],Math.max(.09,Math.hypot(dx,dz)-.01));
+  args.tilt=mix(args.tilt,clamp(sight,-.43,.43),w);
+  args.look=mix(args.look,clamp((1-s.pivot)*s.turn,-1.12,1.12),w);
+  args.notice=mix(args.notice,1,w);
+  args.walk*=1-w;
+  args.rally*=1-w;
+  args.chat=mix(args.chat,.83*speaking(r),w);
+  if(!args.street)args.join=1-w;
+  args.street=true;
+  args.join=mix(args.join,dance,w);
+  if(pair){
+    args.pair=pair;
+    args.partnerBeat=pair.beats;
+    args.energy=.87;
+    args.clip=pair.clip;
+    args.stride=0;
+    args.right=args.left=pair.high;
+  }
+}
+
+function gesture(p,side,amount,lift,cycle,open){
+  if(amount<.0001)return;
+  const up=.11+.89*lift;
+  p.upper.lerp(vector.set(side*(.21+.32*lift),-.913+.96*up,-.432-.364*up).normalize(),amount).normalize();
+  p.lower.lerp(vector.set(side*(-.2+.26*sin(cycle)),.237+.713*up,-.88+.55*up).normalize(),amount).normalize();
+  p.palm.lerp(vector.set(side*(-.23+.52*cos(cycle)),.29+.634*up,-.78+.633*up).normalize(),amount).normalize();
+  p.twist=mix(p.twist,-side*(1.074+.492*up+.19*cos(cycle)),amount);
+  p.grip=mix(p.grip,.347-.317*open,amount);
+  p.point*=1-amount;
+  p.shrug=mix(p.shrug,.13+.335*up,amount);
+}
+
+export function recognize(actor,args,age){
+  const weight=ease((age-.16)/.396)*ease((2.54-age)/.72);
+  if(!weight)return;
+  const pose=actor.posture;
+  const side=sin(args.seed*2.847)<0?-1:1;
+  const p=pose.sides[side===1?1:0];
+  const swing=age*10.71+args.seed;
+  const amount=ease((age-.47)/.483)*ease((2.23-age)/.58);
+  pose.head.x+=weight*(.036+.073*cos(8.74*age));
+  pose.head.z+=side*.086*weight;
+  actor.expression.x=mix(actor.expression.x,.84,weight);
+  actor.expression.y=mix(actor.expression.y,.153,weight);
+  actor.articulation?.set(0,.64*weight,.17*weight);
+  pose.clap*=1-weight;
+  gesture(p,side,amount,.996,swing,.99);
+  p.palm.x+=amount*.32*sin(swing);
+  p.palm.normalize();
+  actor.point.setComponent(side===1?1:0,p.point);
+}
+
+function duet(pose,pair,w){
+  const {beats,high,swing,bounce}=pair;
+  const step=sin(beats*PI*.5);
+  const pump=.5-.5*cos(beats*2*PI);
+  pose.shift.x+=w*.016*step*swing;
+  pose.shift.y+=w*(.021*pump-.012)*bounce;
+  pose.chest.y+=w*(.122*swing*step+.048*sin(beats*PI));
+  pose.chest.z+=w*.053*step;
+  for(const [i,side] of sides.entries()){
+    const p=pose.sides[i];
+    const lift=clamp(.19+.812*high+.31*swing*side*step+.201*pump*bounce);
+    const cycle=beats*PI*.5+side*1.27;
+    gesture(p,side,w*(.56+.329*high),lift,cycle,.8*high+.166);
+    p.upper.x+=w*(swing*.24*step+side*.087*bounce*pump);
+    p.lower.x+=w*(swing*.41*step+side*.149*bounce*pump);
+    p.upper.normalize();p.lower.normalize();
+    p.palm.lerp(vector.set(.34*step,1,-.134).normalize(),w*high*.897).normalize();
+    p.point=w*high*ease(2*(side*step-.362));
+  }
+}
+
+export function react(actor,args,s){
+  const {weight:w,reply:r,pair,dance}=s;
+  const pose=actor.posture,seed=args.seed;
+  const t=args.still?0:s.time,age=r?.age??10;
+  const key=r?.key??'';
+  const open=r?.jaw||0,accent=r?.accent||0;
+  const first=key.startsWith('hello')||key.startsWith('remember')||['meet','friend','welcome','again','encore','part','later'].includes(key);
+  const laugh=['laugh','joke','finish','moves','style','play','join','five','encore','photo','kind','kindred','quick','high','different'].includes(key);
+  const soft=['comfort','sorry','soon','gentle'].includes(key);
+  const defensive=key==='boundary',question=['ask','checkIn','musicTalk','noise','invite'].includes(key);
+  const spoken=speaking(r);
+  const listener=s.attention||0;
+  const listening=listener*(.47+.53*cos(t*3.28+seed));
+  // A brief smile and double shoulder lift at the punchline. Time it
+  // from the end of each take, independent of the voice's pace.
+  const after=age-(r?.duration??0);
+  const chuckle=['joke','laugh','different'].includes(key)&&!args.still?
+    bell(3.06*(after-.12))*(.5+.5*cos(23.6*after)):0;
+  const emphasis=ease(age*7)*(1-ease((age-1.48)*.96));
+  const attention=(key==='photo'?1:emphasis)*(1-dance);
+  const rock=sin(t*1.337+seed*.83);
+  const side=sin(seed*2.847)<0?-1:1;
+  const rise=bell((age-.232)*4.787)+.477*bell((age-.673)*6.11);
+  const dip=bell((age-.429)*6.128)+.449*bell((age-.819)*6.063);
+  const breathe=sin(t*1.869+seed*.45);
+  const grin=defensive?.046:soft?.229:question?.291:key==='photo'?.77:
+    .327+.061*rock+.236*attention+.316*Number(laugh)*emphasis+.291*dance+.466*chuckle;
+  const smile=clamp(grin*(1-.41*open));
+  actor.expression.x=mix(actor.expression.x,smile,w);
+  actor.expression.y=mix(actor.expression.y,clamp(open*.91+.207*chuckle),w);
+  actor.expression.z=clamp(actor.expression.z+w*.149*emphasis*Number(laugh));
+  const arch=(defensive?-.71:question?.819:soft?.23:first?.518:.343)*attention;
+  actor.articulation?.set(w*(r?.round||0),w*(arch+.367*accent-.19*dance+.194*listener),
+    w*side*(.19+.571*attention));
+  // Brief glances to the music. Hold a listener's gaze between phrases.
+  const aside=(1-.7*spoken)*(1-listener)*ease((cos(t*1.79+seed)+.14)*1.39)*ease((sin(t*2.304+seed)-.419)*3);
+  const glance=s=>Math.tanh(12*sin(s));
+  actor.gaze.x=mix(actor.gaze.x,-.189*args.look+.049*glance(1.93*t+seed)+side*.255*aside,w);
+  actor.gaze.y=mix(actor.gaze.y,.035*glance(t*1.633+seed+.64)+.084*args.tilt-.079*aside,w);
+  const lean=defensive?.09:question?-.119:key==='five'?-.177:-.042;
+  pose.chest.x+=w*((lean+.008*breathe)*attention+.021*accent-.119*listener+.039*chuckle);
+  pose.shift.y+=w*.005*chuckle;
+  pose.chest.z+=w*side*.036*attention;
+  pose.shift.z+=w*.022*lean*attention;
+  if(pair)duet(pose,pair,w*dance);
+  const bow=(defensive?.026:.069)*(rise-1.212*dip)+.025*accent+.012*breathe-.06*listening+.087*chuckle;
+  const shake=defensive?sin(age*12.33)*.149*attention:0;
+  pose.head.x=mix(pose.head.x,args.tilt-.949*pose.chest.x+bow+.058*dance*sin(pair?.beats*PI||0),w);
+  pose.head.y=mix(pose.head.y,args.look-.881*pose.chest.y-.061*aside*side+shake,w);
+  pose.head.z=mix(pose.head.z,-.53*pose.chest.z+side*(.026*rock+(question?.128:.059)*attention+.092*listener),w);
+  for(const [i,sign] of sides.entries()){
+    const p=pose.sides[i];
+    // Shift weight onto the planted foot while pivoting to face us.
+    const steps=clamp(Math.abs(s.turn)*1.41,1,4);
+    const lift=sin(PI*s.pivot)*Math.max(0,sign*sin(PI*s.pivot*steps));
+    p.ankle.y+=.032*lift;
+    p.roll-=.082*lift;
+    if(s.touch){
+      p.ankle.z+=.101*s.touch.step*sign;
+      p.ankle.y+=.048*(sign===-1?Math.sin(PI*s.touch.step):s.touch.step);
+    }
+    const wave=key==='photo'&&sign===side?.78*ease(age*2.59):
+      first&&sign===side?ease(age*5.64)*ease((1.55-age)*2.01):0;
+    const raise=Math.max(wave,s.hands);
+    const tell=spoken*(sign===side?.61:.196)*(.78+.22*rock);
+    const gestureWeight=w*(1-dance)*Math.max(raise,tell);
+    gesture(p,sign,gestureWeight,raise,age*(raise?9.6:3.24)+seed,.946);
+    actor.point.setComponent(i,p.point);
+  }
+}

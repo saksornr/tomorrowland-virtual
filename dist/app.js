@@ -5,6 +5,7 @@ import {media} from './media.js';
 import {routes,scenes,lighting,preview,preset} from './preview.js';
 import {Radio} from './radio.js';
 import {soundscape} from './soundscape.js';
+import {socialUI} from './social.js';
 import {icon} from './icons.js';
 import {schedule} from './schedule.js';
 import {gestures,markerLayout,mapTap,firstPersonControls} from './controls.js';
@@ -32,11 +33,11 @@ const stageIcons=['sun','leaf','wave','petal','gem'];
 const requested=preset(config.dusk);
 let {stage,shot,light,roaming,facingCrowd}=requested;
 let eyesOnly=requested.first,roamHud,returnToField=false,arrival=-1;
-let view=null,still=false;
+let view=null,still=false,social;
 const canExplore=()=>!still&&(!view||!!view.journey);
 const closeView=()=>shot===POV||shot===DESK;
 const walking=firstPersonControls($('walkPad'),
-  ()=>(closeView()||roaming)&&view&&!still&&panel.hidden&&pop.hidden,()=>view,()=>roaming);
+  ()=>(closeView()||roaming)&&view&&!still&&!social?.active()&&panel.hidden&&pop.hidden,()=>view,()=>roaming);
 let walkHintTimer,walkHintSeen=false;
 function hideWalkHint(){
   clearTimeout(walkHintTimer);
@@ -46,7 +47,7 @@ function showWalkHint(){
   if(shot!==POV||still||walkHintSeen||!body.classList.contains('ready'))return;
   walkHintSeen=true;
   $('walkHint').textContent=matchMedia('(pointer: coarse)').matches?
-    'Stick to walk · Drag to look · POV menu to turn around':'Drag to look · WASD to walk · Q to turn around · G to cheer';
+    'Drag to look · Stick to walk · Tap a guest to talk':'WASD to walk · Drag to look · T to talk · Q to turn · G to cheer';
   walkHintTimer=setTimeout(hideWalkHint,4800);
 }
 function showCamera(){
@@ -60,7 +61,7 @@ function showCamera(){
   tag($('camera').firstElementChild,camera.icon);
   $('camera').querySelector('span').textContent=camera.name;
   const stageHelp=shot===DESK?'Light desk. Press 1 for amber, 2 for blue, 3 for a crowd wave, 4 for fireworks and L for a loop.':
-    shot===POV?'Attendee point of view. Drag to look around. Press Q to turn around. Use W A S D or two fingers to walk.':'Drag to orbit or scroll to zoom.';
+    shot===POV?'Attendee point of view. Drag to look around. Press Q to turn around. Use W A S D or two fingers to walk. T talks to a guest, J opens friends.':'Drag to orbit or scroll to zoom.';
   canvas.setAttribute('aria-label',stage<0?'Interactive festival island. Drag to rotate, scroll to zoom or select a stage.':
     stages[stage].name+'. '+stageHelp+' Press Escape to return to the island.');
   showWalkHint();
@@ -129,6 +130,20 @@ decorate();
 const radio=new Radio({onChange:playback});
 const controls=lightDesk({radio,view:()=>view,toast,play,motion:()=>config.motion});
 const surroundings=soundscape();
+social=socialUI({
+  world:()=>view,storage,radio,surroundings,toast,trap,photo:photograph,
+  unmute:()=>setVolume(mutedVolume),
+  before(){
+    hideWalkHint();hideToast();walking.stop();press($('cheer'),false);
+    view?.cheer(false);
+    canvas.style.cursor='';
+  },
+  travel(seat){
+    if(seat.stage===-1)explore(true,-1,true,light);
+    else visit(seat.stage,true,POV,light,false,false);
+    shareView();
+  }
+});
 const lastVolume=storage.get('volume');
 if(Number.isFinite(lastVolume))radio.volume=lastVolume;
 surroundings.volume(radio.volume);
@@ -319,6 +334,7 @@ function activity(event){
   else if(event.note||event.fresh)toast((event.note||event.spot.name)+(event.fresh?' · Stamp earned':''));
 }
 function explore(update=true,from=-1,first=eyesOnly,mode=light){
+  social.reset();
   if(!canExplore()){
     if(!update){
       if(stage>=0)shareView();
@@ -344,6 +360,7 @@ function explore(update=true,from=-1,first=eyesOnly,mode=light){
   if(update)shareView();
 }
 function visit(i=-1,update=true,pov=0,mode=config.dusk?'gold':'day',fromField=false,reverse=false){
+  social.reset();
   const wasRoaming=roaming;
   if(wasRoaming){walking.stop();roamHud?.end()}
   roaming=false;
@@ -377,6 +394,7 @@ function visit(i=-1,update=true,pov=0,mode=config.dusk?'gold':'day',fromField=fa
 }
 const back=()=>returnToField?explore(true,-1,eyesOnly,light):visit(-1);
 function camera(index){
+  social.reset();
   shot=index;facingCrowd=false;
   view?.focus(stage,index);
   poster();shareView();
@@ -431,6 +449,9 @@ function settings(){
           ${still?'':'<div><dt>Light desk</dt><dd>Choose the desk in the passport or '+(touch?'the MainStage camera menu. Tap a cue.':'press 6 at MainStage. Use 1–4 to fire cues and L to loop.')+' Loop records 16 beats with the radio. Tap Loop again to clear.</dd></div>'}
           ${still?'':'<div><dt>Attendee POV</dt><dd>'+(touch?'Drag to look. Use the stick or slide two fingers to walk. Choose Turn around in the camera menu to face the crowd. Tap the dancer to cheer and the camera to take a photo.':'Press 5. Drag or double-click to look. Walk with W A S D, turn around with Q, raise hands with G, take a photo with P and reset with Home.')+'</dd></div>'}
           ${still?'':'<div><dt>Free Roam</dt><dd>'+(touch?'Move with the stick. Push to the edge to run. Tap the compass for travel.':'R enters or leaves. Drag to look, or double-click for mouse look. WASD to walk, Shift to sprint, Space to jump.')+'</dd></div><div><dt>On the island</dt><dd>'+(touch?'Use the gold action button at destinations. Switch camera with the eye button.':'E to interact, C for first person, G to dance, P for a photo and M for destinations.')+'</dd></div>'}
+          ${still?'':'<div><dt>Meet guests</dt><dd>In POV or first-person Free Roam, '+(touch?'tap a nearby guest':'click a guest or press T')+'. Ask about music or island life. Voices are synthesized. Typed replies use local dialogue options.</dd></div>'}
+          ${still?'':'<div><dt>Friends</dt><dd>Share a story or a dance, then choose Be friends. '+(touch?'Tap the friends icon':'Press J')+' to meet again or invite someone to a different stage. Friends stay on this device.</dd></div>'}
+          ${still?'':'<div><dt>Dance together</dt><dd>Follow their lead or choose a move.'+(touch?'':' Use number keys to reply. G starts or ends the dance, V toggles voices, Esc goes back.')+' On a controller, press right to talk or left for friends, then use the D-pad, A and B.</dd></div>'}
           <div><dt>Hide controls</dt><dd>${touch?'Eye button':'H'}</dd></div>
           <div><dt>Play or pause</dt><dd>${touch?'Radio button':'Radio button or Space outside Free Roam'}</dd></div>
           ${still||touch?'':'<div><dt>Island sounds</dt><dd>V in Free Roam or Attendee POV</dd></div>'}
@@ -609,7 +630,7 @@ clicks('cheer',()=>{
 clicks('roam',()=>explore(true));
 clicks('exitRoam',()=>visit(-1,true,0,light));
 canvas.addEventListener('dblclick',()=>{
-  if(still||!view||(!roaming&&shot!==POV)||!canvas.requestPointerLock||matchMedia('(pointer:coarse)').matches)return;
+  if(still||!view||social.active()||(!roaming&&shot!==POV)||!canvas.requestPointerLock||matchMedia('(pointer:coarse)').matches)return;
   try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
 });
 doc.addEventListener('pointerlockchange',()=>{
@@ -645,6 +666,7 @@ function trap(e,area){
 }
 doc.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return;
+  if(social.key(e))return;
   const key=e.key.toLowerCase();
   if(key==='escape'){
     if(!pop.hidden)closeMenu(true);
@@ -698,9 +720,11 @@ doc.addEventListener('keydown',e=>{
   };
   if(Object.hasOwn(commands,key)){e.preventDefault();explored();commands[key]()}
 });
-gestures(canvas,{renderer:()=>view,stage:()=>roaming?-2:stage,interacted:explored,visit,clean});
+gestures(canvas,{renderer:()=>social.active()?null:view,stage:()=>roaming?-2:stage,interacted:explored,visit,clean,
+  tap:social.tap,hover:social.pick});
 function padPress(key){
   if(still||!view)return;
+  if(social.pad(key))return;
   if(!pop.hidden||!panel.hidden){
     const area=pop.hidden?panel:pop;
     if(key===1&&area===panel&&body.dataset.panel==='album'){tab('destinations');return}
@@ -749,11 +773,12 @@ function padPress(key){
   else if(stage===-1&&(key===0||key===9)&&view.journey)explore();
 }
 gamepad({
-  active:()=>!still&&view&&panel.hidden&&pop.hidden&&(roaming||closeView()),
+  active:()=>!still&&view&&!social.active()&&panel.hidden&&pop.hidden&&(roaming||closeView()),
   boat:()=>view?.journey?.mode==='boat'&&roaming,
   move:walking.gamepad,press:padPress
 });
 function followLocation(){
+  social.reset();
   const next=preset(config.dusk);
   if(next.roaming){
     if(!roaming||next.first!==eyesOnly||light!==next.light||arrival!==next.arrival){
@@ -795,6 +820,7 @@ async function load(){
   initial.sounds=surroundings;
   initial.event=activity;
   initial.status=body=>roamHud?.status(body);
+  initial.nearby=social.update;
   const world=await mount(canvas,initial);
   if(still)return;
   view=world;
@@ -819,6 +845,7 @@ async function load(){
 }
 function gallery(){
   if(still)return;
+  social.reset();
   controls.show(false);
   walking.stop();hideWalkHint();
   radio.listen();

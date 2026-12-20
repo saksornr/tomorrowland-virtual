@@ -4,7 +4,7 @@ function pair(points){
   const [a,b]=points.values();
   return {radius:Math.max(1,distance(a,b)),x:(a.x+b.x)/2,y:(a.y+b.y)/2};
 }
-export function gestures(el,{renderer,stage,visit,interacted,clean}){
+export function gestures(el,{renderer,stage,visit,interacted,clean,tap,hover}){
   const points=new Map();
   let start,dragged=false,pan=false;
   el.addEventListener('pointerdown',e=>{
@@ -22,7 +22,7 @@ export function gestures(el,{renderer,stage,visit,interacted,clean}){
     if(!api)return;
     const prev=points.get(e.pointerId),p=xy(e);
     if(!prev){
-      if(e.pointerType==='mouse')el.style.cursor=stage()===-1&&api.ground(p.x,p.y)>=0?'pointer':'';
+      if(e.pointerType==='mouse')el.style.cursor=(stage()===-1?api.ground(p.x,p.y)>=0:hover?.(p))?'pointer':'';
       return;
     }
     const before=points.size>1?pair(points):null;
@@ -55,7 +55,7 @@ export function gestures(el,{renderer,stage,visit,interacted,clean}){
         else if(stage()===-1){
           const i=api.ground(e.clientX,e.clientY);
           if(i>=0)visit(i);
-        }
+        }else tap?.(xy(e),e.pointerType);
       }
     }
   }

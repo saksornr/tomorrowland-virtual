@@ -5,6 +5,7 @@ import {gunzipSync} from 'node:zlib';
 import {fileURLToPath} from 'node:url';
 import './play.mjs';
 import './people.mjs';
+import './social.mjs';
 import {cameraList,days,stages,sets} from '../dist/data.js';
 import {Radio,transport} from '../dist/radio.js';
 import {T} from '../dist/model.js';

@@ -233,6 +233,7 @@ export async function mount(canvas,options){
   }
   const paths=await groundData;
   const guests=audience(scene,lights,U,paths,batches.flatMap(b=>b.counters||[]));
+  const social=guests.social;
   const journey=paths?new Journey(paths,options.event,options.progress):null;
   const playground=new T.Group(),playerModel=new T.Group();
   park.add(playground);scene.add(playerModel);
@@ -257,11 +258,17 @@ export async function mount(canvas,options){
     const now=performance.now();
     const dt=simTime?Math.min(.52,(now-simTime)*.001):0;
     simTime=now;
+    if(social.current?.approach){
+      journey.stop();
+      social.approach(journey);
+    }
     journey.update(dt,reduced,clock);
     options.sounds?.update(journey);
   }
   function enter(start,first){
     if(!journey)return false;
+    social.end(true);
+    social.visitor=null;social.stage=-1;
     if(!signs)signs=wayfinding(playground,U,batches);
     resetCues();
     guests.cheer(null);
@@ -352,17 +359,18 @@ export async function mount(canvas,options){
     camera.lookAt(x-cos(tilt)*sin(yaw),y-sin(tilt),z-cos(tilt)*cos(yaw));
     if(pose.roll)camera.rotateZ(pose.roll);
     camera.updateMatrixWorld();
+    social.frame(camera,yaw,tilt);
     U.theater.value=U.mapView.value=U.fan.value=0;
     U.pov.value=1;U.haze.value=.084;
     U.viewDepth.value=7.8;
     U.pixels.value=canvas.height*.5*camera.projectionMatrix.elements[5];
-    horizon.value=tilt;
+    horizon.value=social.current?.tilt??tilt;
     park.visible=true;arena.visible=false;
-    person(journey,{...pose,aspect:w/h});props(journey);
+    person(journey,{...pose,aspect:w/h,session:social.current});props(journey);
     trail(journey,camera,quality,travelLod);
     const source=stages[journey.music];
     const angle=Math.atan2(journey.x-source.x,journey.z-source.z);
-    player?.listen?.(yaw-angle,journey.musicDistance);
+    player?.listen?.((social.current?.yaw??yaw)-angle,journey.musicDistance);
     guests(camera,quality,false,journey,travelLod);
     options.status?.(journey);
   }
@@ -371,7 +379,7 @@ export async function mount(canvas,options){
   // pass and shoes without a second camera or a screen-space overlay.
   function onFloor(dt){
     person??=visitor(playerModel,U,lights,renderer,()=>people);
-    const gaze=current.angle;
+    const gaze=social.current?.yaw??current.angle;
     const eye=eyes(stage,spot);
     hands=reduced?Number(cheer):mix(hands,Number(cheer),1-Math.exp(-dt*10));
     if(!reduced&&quality>0&&hands>.001){
@@ -388,7 +396,7 @@ export async function mount(canvas,options){
       dancing:cheer,dance:hands,outfit:journey?.outfit??0,concert:true,
       near:{color:stage===0&&U.cue.value>.5?'#71ceff':stages[stage].hue}
     };
-    person(visitorState,{hero:false,aspect:w/h});
+    person(visitorState,{hero:false,aspect:w/h,session:social.current});
   }
   function projection(){
     const {x,y,z,dist,angle,tilt,fov,map,cut,shift,lift}=current;
@@ -402,7 +410,7 @@ export async function mount(canvas,options){
     U.pov.value=Number(pov);
     if(pov){
       const bearing=stages[stage].angle+Math.atan2(listener.x,listener.z);
-      player?.listen?.(angle-bearing,Math.hypot(listener.x,listener.z));
+      player?.listen?.((social.current?.yaw??angle)-bearing,Math.hypot(listener.x,listener.z));
     }else player?.listen?.();
     const scenic=pov?current.room:current.room*(1.-smooth((tilt-.293)/.156));
     const concert=scenic>.563;
@@ -426,7 +434,7 @@ export async function mount(canvas,options){
     if(pov){
       const e=mixing?boothEye:lowerGaze(eyes(stage,spot,!reduced),tilt,angle,spot.speed);
       const bearing=stages[stage].angle+Math.atan2(listener.x,listener.z);
-      options.sounds?.update(listener,true,angle-bearing,stage);
+      options.sounds?.update(listener,true,(social.current?.yaw??angle)-bearing,stage);
       camera.position.set(e.x,e.y,e.z);
       camera.lookAt(e.x-cos(tilt)*sin(angle),e.y-sin(tilt),e.z-cos(tilt)*cos(angle));
     }else{
@@ -434,8 +442,9 @@ export async function mount(canvas,options){
       camera.lookAt(x,y,z);
     }
     camera.updateMatrixWorld();
+    if(attending())social.frame(camera,angle,tilt);
     const panorama=map*smooth((dist-14)/26);
-    horizon.value=mix(Math.min(tilt,.211),.143+Math.max(tilt-(.584+clamp((1.14-w/h)*1.46)*.199),0)*.86,panorama);
+    horizon.value=social.current?.tilt??mix(Math.min(tilt,.211),.143+Math.max(tilt-(.584+clamp((1.14-w/h)*1.46)*.199),0)*.86,panorama);
     U.pixels.value=canvas.height*.5*camera.projectionMatrix.elements[5];
     U.viewDepth.value=pov?Math.hypot(listener.x,listener.z)/cos(base.tilt):dist;
     U.mapView.value=panorama;
@@ -500,7 +509,14 @@ export async function mount(canvas,options){
       gl.deleteSync(fence);fence=null;
     }
     const dt=prev?Math.max(0,(now-prev)*.001):0;
-    const traveling=exploring&&!frozen&&journey.moving;
+    const session=social.current;
+    const reframing=session&&(session.weight<1||session.pivot<1||session.leaving||session.duet||session.pair||
+      session.touch||session.hands||['five','clap'].includes(session.speech?.mouth?.key)&&
+        (!session.reply||session.reply.age<2.25));
+    // The stationary camera can reuse its visibility list while actors
+    // keep animating. Reduced motion also comes to rest between lines.
+    const speaking=reduced&&session&&['speaking','caption','silent'].includes(session.speech?.state)&&!session.speech.mouth?.finished;
+    const traveling=!!(reframing&&(!reduced||session.leaving||!session.weight)||speaking)||exploring&&!frozen&&journey.moving;
     const sunMoving=solar?.run&&!frozen;
     const moving=traveling||Object.keys(target).some(k=>Math.abs(target[k]-current[k])>.000035)||!solar&&Math.abs(dusk-U.night.value)>.001;
     // The launch can reverse or turn at the dock with zero forward speed.
@@ -535,6 +551,9 @@ export async function mount(canvas,options){
     const quick=!!(slowTravel&&quality===0&&navigating&&!capture);
     if(quick!==travelLod){detail(quick);dirty=true}
     if(!reduced)clock+=Math.min(.419,dt);
+    social.enabled=attending()||exploring&&journey.walking&&journey.first&&!journey.trial&&!journey.air;
+    social.stage=attending()?stage:-1;
+    social.advance(reduced);
     const k=reduced||first||software?1:1-Math.exp(-(drag?38:7.64)*Math.max(.012,dt));
     const leaning=attending()&&!reduced&&quality>0&&(cheer||hands>.001);
     if(moving||dirty||!settled||exploring||leaning||sunMoving){
@@ -563,6 +582,7 @@ export async function mount(canvas,options){
     }
     if(!exploring)score();
     guests.animate(camera,options.sounds);
+    options.nearby?.(social);
     U.reclining.value=Number(exploring&&journey.mode==='beach');
     playerModel.visible=exploring||attending();
     if(!playerModel.visible)U.bodyOrigin.value.w=-1;
@@ -579,7 +599,7 @@ export async function mount(canvas,options){
     projectCast(camera,quality,attending()?stages[stage]:
       exploring&&journey.musicDistance<6?stages[journey.music]:null,travelLod);
     const cache=quality===0&&!travelLod&&(!reduced||traveling||sunMoving)&&!capture;
-    develop(()=>render(cache,dirty||sunlightChanged||!exploring&&(moving||!settled)),quality>0);
+    develop(()=>render(cache,dirty||sunlightChanged||!exploring&&(moving||!settled)),quality>0,social.current);
     if(capture){
       const done=capture;
       const frame=subject(exploring?journey:null,attending()&&stage===0&&cheer,(x,y,z)=>{
@@ -615,6 +635,44 @@ export async function mount(canvas,options){
   }
   const api={
     journey,
+    social,
+    invite(id){return attending()?social.invite(id,camera):null},
+    talk(face,speech,seat){
+      if(!face||!attending()&&!(exploring&&journey.walking&&journey.first))return null;
+      const address=seat??(exploring?
+        {stage:-1,x:journey.x,z:journey.z,island:journey.island,yaw:journey.yaw}:
+        {stage,x:spot.x,z:spot.z,yaw:current.angle});
+      if(address.stage!==stage)return null;
+      if(seat){
+        // A reunion is an explicit fast travel to the original spot.
+        // Restore the floor position before aiming the conversation.
+        if(exploring){
+          if(!journey.reset(seat,seat.island))return null;
+          journey.first=true;
+        }else{
+          spot={...startingSpot(stage),x:seat.x,z:seat.z,heading:seat.yaw};
+          current.angle=target.angle=seat.yaw;
+          current.tilt=target.tilt=.028;
+        }
+      }
+      if(exploring){
+        journey.stop();
+        journey.vx=journey.vz=journey.speed=journey.lean=journey.dance=0;
+        journey.dancing=false;
+      }else{
+        spot.speed=0;hands=0;cheer=false;
+      }
+      const session=social.begin(face,address,speech);
+      if(session)session.distance=face.distance;
+      if(session&&exploring&&session.i===5&&!reduced)
+        session.approach=Math.hypot(session.x-journey.x,session.z-journey.z)>.299;
+      request();
+      return session;
+    },
+    farewell(instant=false){
+      if(exploring&&social.current?.approach){journey.stop();social.current.approach=false}
+      social.end(instant);request();
+    },
     perform(mask){
       if(!desk())return;
       if(mask===0)resetCues();
@@ -761,6 +819,8 @@ export async function mount(canvas,options){
     },
     touch(v){drag=v;if(!v&&travelLod)request()},
     focus(i=-1,preset=0,panel=false){
+      social.end(true);
+      social.visitor=null;social.stage=-1;
       const wasAttending=attending()||exploring||desk();
       resetCues();
       if(exploring){journey.stop();exploring=false;frozen=false}

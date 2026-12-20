@@ -383,6 +383,7 @@ export class Radio {
     this.offset = 0;
     this.revision = 0;
     this._volume = .77;
+    this.duck = 1;
   }
   get playing() { return this._playing; }
   get index() { return this._index; }
@@ -394,7 +395,11 @@ export class Radio {
   get volume() { return this._volume; }
   set volume(value) {
     this._volume = clamp(value);
-    if (this.bus) this.bus.gain.setTargetAtTime(this.volume, this.context.currentTime, .017);
+    if (this.bus) this.bus.gain.setTargetAtTime(this.volume*this.duck, this.context.currentTime, .017);
+  }
+  dialogue(on) {
+    this.duck=on?.29:1;
+    if(this.bus)this.bus.gain.setTargetAtTime(this.volume*this.duck,this.context.currentTime,on?.048:.224);
   }
   // The sound system is a wide stereo source at the stage. A head turn
   // changes the balance and softens upper frequencies behind the listener.
@@ -445,7 +450,7 @@ export class Radio {
     const ctx = this.context;
     if (!this.bus) {
       this.bus=ctx.createGain();
-      this.bus.gain.value=this.volume;
+      this.bus.gain.value=this.volume*this.duck;
       if (ctx.createStereoPanner && ctx.createBiquadFilter) {
         this.pan=ctx.createStereoPanner();
         this.tone=ctx.createBiquadFilter();

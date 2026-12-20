@@ -163,11 +163,12 @@ export function sceneryCache(renderer,scene,camera,U){
       night=U.night.value;moon=U.nightfall.value;
       sunAxis.copy(U.sunsetSun.value);moonAxis.copy(U.moonDirection.value);
       orientation.copy(camera.matrixWorld);projection.copy(camera.projectionMatrix);
+      const destination=renderer.getRenderTarget();
       renderer.setRenderTarget(target);
       camera.layers.set(1);
       renderer.setClearColor(0,0);
       renderer.render(scene,camera);
-      renderer.setRenderTarget(null);
+      renderer.setRenderTarget(destination);
       renderer.setClearColor(0,1);
     }
     quad.visible=true;

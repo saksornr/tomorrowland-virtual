@@ -315,3 +315,59 @@ export function fitTraveller(person){
     }
   };
 }
+
+// Both rigs reach for the same world-space contact. Reconstruct the arm
+// from its solved shoulder, preserving each rig's actual segment lengths
+// (including the wearer's retargeted forearms). A curved approach keeps
+// the elbow outside the ribs and rolls the palm forward before impact.
+const wristFrom=vector(),wristTo=vector(),handAim=new T.Matrix4();
+const prior=new T.Quaternion(),next=new T.Quaternion();
+export function meetPalm(rig,person,touch,side){
+  if(!touch?.weight)return;
+  const {mesh,joints}=rig;
+  const m=side>0?1:0,r=person.bind.sides[m],k=5+7*m;
+  const amount=touch.weight;
+  const arm=joints[k+1],forearm=joints[k+2],hand=joints[k+3];
+  at.copy(r.shoulder).applyMatrix4(arm);
+  elbow.copy(r.elbow).applyMatrix4(forearm);
+  wristFrom.copy(r.wrist).applyMatrix4(hand);
+  const a=at.distanceTo(elbow),b=wristFrom.distanceTo(elbow);
+  const arc=4*amount*(1-amount);
+  wristTo.copy(touch.point).sub(mesh.position)
+    .applyQuaternion(rotation.copy(mesh.quaternion).invert()).divide(mesh.scale);
+  wristTo.z+=.0105;
+  wristTo.lerp(wristFrom,1-amount);
+  wristTo.x+=side*arc*.069;
+  wristTo.z-=arc*.107;
+  target.subVectors(wristTo,at);
+  const distance=clamp(target.length(),Math.abs(a-b)+.01,a+b-.0003);
+  target.normalize();
+  const along=(a*a-b*b+distance*distance)/(2*distance);
+  pole.subVectors(elbow,at).normalize().lerp(K.set(side*.412,-.86,.12),amount);
+  pole.addScaledVector(target,-pole.dot(target)).normalize();
+  U.copy(target).multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along))).normalize();
+  L.copy(target).multiplyScalar(distance).addScaledVector(U,-a).normalize();
+  // Use the shortest swing to avoid a half-turn at a straight elbow.
+  function carry(bone,source,from,to,dir,start){
+    K.subVectors(to,from).normalize();
+    swing.setFromUnitVectors(K,dir);
+    bone.setPosition(0,0,0).premultiply(q.makeRotationFromQuaternion(swing));
+    anchor(bone,source,start);
+  }
+  const oldElbow=tip.copy(elbow);
+  carry(arm,r.shoulder,at,oldElbow,U,at);
+  elbow.copy(at).addScaledVector(U,a);
+  carry(forearm,r.elbow,oldElbow,wristFrom,L,elbow);
+  wristTo.copy(elbow).addScaledVector(L,b);
+  D.set(side*.028,1.,-.083).normalize();
+  R.set(-.052,-.03*side,side);
+  basis(handAim,D,R).multiply(r.hand);
+  prior.setFromRotationMatrix(hand);
+  next.setFromRotationMatrix(handAim);
+  hand.makeRotationFromQuaternion(prior.slerp(next,easePalm(amount)));
+  anchor(hand,r.wrist,wristTo);
+  rig.point.setComponent(m,0);
+  rig.curl.setComponent(m,(1-amount)*rig.curl.getComponent(m));
+}
+
+const easePalm=value=>1-(1-value)**2;

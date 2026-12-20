@@ -6,10 +6,11 @@ import {faces} from './faces.js';
 import {participant} from './ensemble.js';
 import {perform,danceClock,guestBeat,clapGesture} from './choreography.js';
 import {footfall} from './gait.js';
-import {solve} from './skeleton.js';
+import {solve,meetPalm} from './skeleton.js';
 import {walkingStep,walkingPace} from './passages.js';
 import {plant,turnFoot,yieldStep,slopeFeet} from './footwork.js';
 import {rows} from './rows.js';
+import {engage,react,recognize} from './acting.js';
 
 const frac=x=>x-Math.floor(x);
 const ease=x=>clamp(x)**2*(3-2*clamp(x));
@@ -24,6 +25,7 @@ export function dressAudience(rows,stride,street=false){
   const buckets=new Map(),looks=new Uint8Array(rows.length/stride*3);
   const stamps=new Float32Array(32),ink=new Float32Array(16);
   const prints=new Uint8Array(rows.length/stride);
+  const voices=new Uint8Array(prints.length),cast=new Float32Array(16);
   const friends=new Int32Array(rows.length/stride).fill(-1);
   for(let k=0;k<rows.length;k+=stride){
     const seed=rows[k+19],extra=rows[k+20],style=frac(seed*7.491);
@@ -32,7 +34,7 @@ export function dressAudience(rows,stride,street=false){
     const bin=512*Math.floor(rows[k+2]*freq)+Math.floor(rows[k]*freq);
     let friend=-1,closest=street?.0324:.018;
     const chatting=extra!==5&&(street?rows[k+18]<.347:rows[k+18]<.338);
-    stamps.fill(0);ink.fill(0);
+    stamps.fill(0);ink.fill(0);cast.fill(0);
     for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
       const nearby=buckets.get(bin+x+z*512);
       if(!nearby)continue;
@@ -41,6 +43,7 @@ export function dressAudience(rows,stride,street=false){
         const weight=Math.max(0,(street?1.682:.132)-d2);
         stamps[looks[i/stride*3]]+=weight;
         ink[prints[i/stride]]+=weight;
+        cast[voices[i/stride]]+=weight;
         if(!chatting||d2>=closest||friends[i/stride]>=0||rows[i+20]===5||
           rows[i+18]>(street?.347:.821)||Math.abs(rows[i+1]-rows[k+1])>.041)continue;
         const x0=rows[k]-rows[i],z0=rows[k+2]-rows[i+2];
@@ -73,6 +76,15 @@ export function dressAudience(rows,stride,street=false){
       if(ink[alternative]<ink[stamp])stamp=alternative;
     }
     prints[k/stride]=stamp;
+    // Separate similar voices in the same way as adjacent faces. A
+    // pedestrian's original place in the parade is stable across visits.
+    const voice=Math.floor(frac(seed*31.021)*8);
+    let role=(female?8:0)+voice;
+    for(let j=1;j<8&&cast[role];j++){
+      const other=(female?8:0)+(voice+5*j)%8;
+      if(cast[other]<cast[role])role=other;
+    }
+    voices[k/stride]=role;
     const face=faces[index],kind=face.build;
     const cap=extra===3||extra===5;
     const choice=frac(seed*4.336);
@@ -91,7 +103,7 @@ export function dressAudience(rows,stride,street=false){
       rows[k+14+j]=roots[j]*((kind===1||kind===5)?.669:1.);
     }
   }
-  return {looks,friends,prints};
+  return {looks,friends,prints,voices};
 }
 
 const paceOf=seed=>frac(seed*8.31)<.137?.5:1;
@@ -176,6 +188,7 @@ function action(actor,U,response,camera,rhythm,host){
   }
   const lead=frac(seed*7.23),face=street?clamp(bearing,-1.114,1.114):bearing;
   return {seed,street,staff,still,time,walk,beats:rhythm.beats,energy:rhythm.energy,stage,
+    bearing,sightline,
     right:join&&lead<.67?1:right,left:join&&lead>.46?1:left,join,
     notice,chat,look:staff?uy:mix(focus,face,notice),hello:staff?ux:0,
     tilt:mix(staff?.018:pitch*(1.-chat),sightline,notice),
@@ -235,11 +248,12 @@ function earshot(U,regions,stride,response,turns){
   return {hear,play,reset(){n=0}};
 }
 
-export function neighbors(scene,U,people,regions,stride,response,turns){
+export function neighbors(scene,U,people,regions,stride,response,turns,social){
   const sound=earshot(U,regions,stride,response,turns);
   const invite=invitation();
   let host;
   const choices=regions.map((rows,i)=>dressAudience(rows,stride,i===5));
+  if(social)social.roles=choices;
   const active=[],waiting=[],close=[],middle=rows(scene,U);
   let previous=new Map(),current=new Map();
   let count=0;
@@ -249,19 +263,22 @@ export function neighbors(scene,U,people,regions,stride,response,turns){
   function offer(data,k,i,depth,height,batch,q,d2){
     // Vendors and walking groups are much more sparsely spaced than the
     // floor crowd. Cover the entire width of a path and across the counter.
+    const position=(i<<20)+k;
+    const visitor=position===social?.visitor?.position?social.visitor.face:null;
+    const partner=social?.current?.position===position;
     const staff=data[k+20]===5;
     const threshold=staff?2.3:i===5?[1.12,1.47,1.87][q]:[.618,.841,1.054][q];
     const area=i===5?[2.36,3.51,4.17][q]:[1.174,1.82,2.324][q];
-    if(d2>area*area||!staff&&height<[60,50,42][q]*(i===5?.83:1))return false;
-    const detailed=d2<=threshold*threshold&&(staff||height>=[94,78,65][q]*(i===5?.63:1));
-    waiting.push({data,k,i,depth,height,batch,d2,detailed});
+    if(!partner&&(d2>area*area||!staff&&height<[60,50,42][q]*(i===5?.83:1)))return false;
+    const detailed=partner||d2<=threshold*threshold&&(staff||height>=[94,78,65][q]*(i===5?.63:1));
+    waiting.push({data,k,i,depth,height,batch,d2,detailed,partner,visitor});
     return true;
   }
   function update(quality,player){
     host=invite(player,U.t.value,U.motion.value);
     [current,previous]=[previous,current];
     current.clear();
-    waiting.sort((a,b)=>Number(b.detailed)-Number(a.detailed)||a.d2-b.d2);
+    waiting.sort((a,b)=>Number(b.partner)-Number(a.partner)||Number(b.detailed)-Number(a.detailed)||a.d2-b.d2);
     const budget=[32,51,73][quality],fine=[8,14,21][quality];
     const radius=[.337,.443,.562][quality];
     const extra=[68,141,219][quality];
@@ -272,15 +289,17 @@ export function neighbors(scene,U,people,regions,stride,response,turns){
       const {data,k,i,height,d2,batch,detailed}=other;
       const near=detailed&&n<budget;
       if(!near&&active.length-n>=extra){batch.rows.push(data,k);continue}
-      const at=k/stride*3,identity=choices[i].looks,index=identity[at];
+      const outfit=other.visitor??other;
+      const original=regions[outfit.i],key=outfit.k;
+      const at=key/stride*3,identity=choices[outfit.i].looks,index=identity[at];
       other.friend=choices[i].friends[k/stride];
       const person=people[faces[index].build],style=identity[at+1];
-      const lod=n<fine&&d2<radius*radius&&height>196?0:1;
-      const seed=data[k+19],staff=data[k+20]===5,stage=stages[i===6?0:i]??stages[0];
+      const lod=other.partner||n<fine&&d2<radius*radius&&height>196?0:1;
+      const seed=original[key+19],staff=data[k+20]===5,stage=stages[i===6?0:i]??stages[0];
       const pick=frac(seed*17.792);
       const jewels=staff?5:pick<.164?0:pick<.436?1:pick<.61?2:pick<.743?3:4;
       const shades=!!identity[at+2];
-      const filming=i!==5&&filmingAt(U,data,k);
+      const filming=!other.partner&&i!==5&&filmingAt(U,data,k);
       let actor;
       if(near){
         actor=close[n]??=participant(U);
@@ -296,25 +315,25 @@ export function neighbors(scene,U,people,regions,stride,response,turns){
       actor.source=other;
       // Order changes with the view. Preserve arm inertia by the
       // person's immutable index, independent of the current mesh.
-      const id=(i<<20)+k;
+      const id=other.visitor?.id??(i<<20)+k;
       actor.history=previous.get(id)??{};
       current.set(id,actor.history);
       actor.person=person;
       const model=actor.mesh;
       model.visible=true;
-      const h=data[k+3];
+      const h=original[key+3];
       model.position.fromArray(data,k);
       model.rotation.y=Math.atan2(data[k+5],data[k+4]);
-      model.scale.set(h*(.91+.121*data[k+6]),h,h*(.899+.119*data[k+7]));
-      actor.tone.fromArray(data,k+11);
-      actor.tee.fromArray(data,k+8);
-      actor.hair.fromArray(data,k+14);
-      actor.accent.fromArray(data,k+21);
+      model.scale.set(h*(.91+.121*original[key+6]),h,h*(.899+.119*original[key+7]));
+      actor.tone.fromArray(original,key+11);
+      actor.tee.fromArray(original,key+8);
+      actor.hair.fromArray(original,key+14);
+      actor.accent.fromArray(original,key+21);
       actor.spill.fromArray(data,k+24);
       actor.shelter.fromArray(data,k+27);
       actor.show.fromArray(data,k+31);
       actor.key.set(stage.x-data[k],stage.y+1.641-data[k+1],stage.z-data[k+2]).normalize();
-      const pattern=frac(seed*15.824),stamp=choices[i].prints[k/stride];
+      const pattern=frac(seed*15.824),stamp=choices[outfit.i].prints[key/stride];
       const side=Number(frac(seed*5.761)>.508);
       actor.trousers.fromArray(denim[Math.floor(frac(seed*7.671)*8)]);
       const camp=person.cut===3,plain=person.cut===2||camp;
@@ -339,21 +358,42 @@ export function neighbors(scene,U,people,regions,stride,response,turns){
     for(let i=0;i<count;i++){
       const actor=active[i];
       const args=action(actor.source,U,response,camera,rhythm,host);
+      const session=actor.source.partner&&social?.current;
+      actor.articulation?.set(0,0,0);
+      if(session)engage(actor,args,camera,session);
+      let wave=0;
+      const {source}=actor;
+      if(source.visitor)args.seed=regions[source.visitor.i][source.visitor.k+19];
+      if(!args.still&&social?.enabled&&!social.current&&source.d2<.504&&
+        Math.abs(args.bearing)<1.37&&!actor.device.visible){
+        wave=social.wave(source.visitor?.id??(source.i<<20)+source.k,args.time);
+        if(wave>0&&wave<2.54){
+          const w=ease(wave/.432)*ease((2.54-wave)/.82);
+          args.notice=mix(args.notice,1,w);
+          args.look=mix(args.look,args.bearing,w);
+          args.tilt=mix(args.tilt,args.sightline,w);
+          args.chat*=1-w;
+        }
+      }
       perform(actor,actor.person,people.curves,args,true);
       const {mesh,posture:p,source:{data,k,i:zone}}=actor;
-      if(!args.street||data[k+18]<.347&&!args.staff)yieldStep(actor,args,data[k+4],data[k+5]);
-      if(zone===6)slopeFeet(actor,args.stage,data[k+4],data[k+5]);
-      if(args.street&&!args.staff)plant(actor,terrain,args,turns[k/stride]);
+      if(session)react(actor,args,session);
+      else if(wave>0&&wave<2.54)recognize(actor,args,wave);
+      const c=actor.c=session?cos(mesh.rotation.y):data[k+4];
+      const s=actor.s=session?sin(mesh.rotation.y):data[k+5];
+      if(zone!==5||data[k+18]<.347&&!args.staff)yieldStep(actor,args,c,s);
+      if(zone===6)slopeFeet(actor,args.stage,c,s);
+      if(zone===5&&!args.staff)plant(actor,terrain,args,turns[k/stride]);
       const a=p.shift.x-.151*p.chest.z,b=p.shift.z+.151*p.chest.x;
-      actor.centerX=mesh.position.x+mesh.scale.y*(a*data[k+4]+b*data[k+5]);
-      actor.centerZ=mesh.position.z+mesh.scale.y*(b*data[k+4]-a*data[k+5]);
+      actor.centerX=mesh.position.x+mesh.scale.y*(a*c+b*s);
+      actor.centerZ=mesh.position.z+mesh.scale.y*(b*c-a*s);
     }
     // Compute every torso before posing any arm. Proximity corrections
     // then agree even when sorting swaps the two dancers' drawing order.
     for(let i=0;i<count;i++){
       const actor=active[i];
-      const {mesh,source:{data,k}}=actor;
-      const height=mesh.scale.y,c=data[k+4],s=data[k+5];
+      const {mesh,c,s}=actor;
+      const height=mesh.scale.y;
       const space=actor.posture.space;
       space.length=0;
       for(let j=0;j<count;j++){
@@ -366,9 +406,14 @@ export function neighbors(scene,U,people,regions,stride,response,turns){
         space.push(c*dx-s*dz,s*dx+c*dz,y,h);
       }
       solve(actor,actor.person,actor.posture,actor.history,U.t.value);
+      if(actor.source.partner){
+        meetPalm(actor,actor.person,social.current?.touch,-1);
+        social.focus(actor,camera);
+      }
       actor.measure?.(actor.person.bind);
     }
     middle.upload();
+    social?.scan(camera,active);
   }
   return {offer,update,animate,sound};
 }

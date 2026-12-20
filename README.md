@@ -59,6 +59,10 @@ Choose **Free Roam** or press **R** to start. Open the festival passport with **
 | Use, board, dock or leave a ride | E | X |
 | Switch between follow and first person | C | Y |
 | Dance or raise hands in a crowd | G | RB |
+| Talk in first person | T or click a guest | D-pad right |
+| Festival friends | J | D-pad left |
+| Choose a reply | Number keys or click | D-pad, then A |
+| End a dance or step back | Escape | B |
 | Open the passport | M | Menu, then D-pad and A |
 | Enable island sounds | V | D-pad up |
 | Take a clean PNG photo | P | Press right stick |
@@ -71,6 +75,14 @@ On touchscreens, use the left stick to move and drag elsewhere to look. Push the
 ## Meet the crowd
 
 At any stage, choose **Attendee POV** with **5**. Press **Q**, choose **Turn around** from the camera menu or press **D-pad down** to face the dancers. Press again to look towards the stage from the same spot. A link ending in `/pov/people` starts at eye level facing the audience. **Home** returns to the original spot and sightline.
+
+**[Start with a conversation at MainStage](https://tomorrowland.saksorn.com/#mainstage/sunset/pov/people).** Look for the label above a guest. Press **T**, tap the label or select the person directly. In [Free Roam](https://tomorrowland.saksorn.com/#roam/sunset/eyes), switch to first person with **C** and walk up to a guest. You can meet people while walking on the three islands and from Attendee POV at all five stages.
+
+- Choose a reply or type into the box. Try “What brought you here?”, “Where are you from?”, “What’s your favorite song?” or “Let’s dance”. A guest can tell you a story, ask about your visit, pose for a photo and pick a real track on Island Radio. Choose **More** to find a high five at arm’s length or a cheer further away.
+- Choose **Dance together** or press **G** during a conversation. Follow the guest’s eight-beat phrases, take the lead and try **Sway**, **Bounce** and **Hands up**. Finish the dance with **G** or the on-screen control. Music and guest voices have separate controls. While talking, **V** toggles voices and **P** takes a photo.
+- After sharing a story, a dance or another moment, choose **Be friends**. Open the friends list with **J** or the friends icon. **Meet again** takes you back to the guest, even if they were walking when you met. In Attendee POV at a different stage, **Invite here** brings a friend to your dance floor. They stay for that stage visit, or until you invite someone else.
+- Friends can wave when they spot you and remember things like a move you led or whether it was your first festival. The browser saves guest IDs, a small in-game portrait when available, your meeting spot and these choices. Removing a friend clears that guest’s history. Saves stay in the current browser and site.
+- Dialogue is authored in English. The game recognizes a set of topics and plays locally rendered synthetic voices. Captions and typed replies work without a microphone. Optional dictation uses [browser speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) where supported. The browser may send audio to its speech service after you choose **Start mic**. The game does not store audio or conversation text. The remaining controls work offline.
 
 Walk between groups to see the guests up close. They step aside as you approach, take turns talking, watch the show, sing, clap and film their stage. With Motion enabled, press **G** to raise your hands and start a wave. Turn on **Island sounds** with **V** to hear the nearby claps. The pan follows your camera.
 
@@ -115,6 +127,7 @@ The renderer is hybrid. WebGL 2 rasterizes the primary surfaces, then shaders tr
 - `ensemble.js`, `faces.js`, `textiles.js`, `groom.js` and the accessory modules dress the close characters. `fibres.js` generates a shared map for hair coverage and highlights. `castlight.js` projects a separate shadow map around the visitor for contact between guests.
 - `attendee.js` controls the on-foot concert camera. `visitor.js` and `gait.js` follow the player's stride, including the landings and individual stair treads. `footwork.js` transfers weight between steps, turns and shuffles. It follows the slope behind MainStage under each shoe.
 - `skeleton.js` and `choreography.js` combine a 19-joint rig, captured motion, facial poses and two-link inverse kinematics to place the feet and aim the hands. `palms.js` shades the hands seen at eye level.
+- `encounter.js` handles picking, close camera framing and invitations. `social.js`, `conversation.js` and `cast.js` manage responses and memory. `speech.js` streams one guest bank at a time and samples the face track from the audio clock. `acting.js` and `duet.js` layer reactions and synchronized movement onto the player and their partner.
 - `fountain.js` simulates arcing jets, droplets and impact rings at the Sun Fountain. `desk.js` builds the control surface. `show.js` records cue combinations and follows the playback clock across seeks and track changes.
 - `journey.js`, `routes.js`, `terrain.js`, `navigation.js`, `directions.js` and `coastal.js` handle motion, collision, routes, rides and the race. `soundscape.js` and `stage-audio.js` position the sound sources around the listener.
 - `journal.js` checks the activity at exposure time, stores the six photos locally and lays out the souvenir.
@@ -130,6 +143,8 @@ node tools/check.mjs
 
 For character work, see the [character build guide](tools/people/README.md). Run `node tools/people.mjs` for focused checks without a browser.
 
+For conversations, see the [voice build guide](tools/voices/README.md). Run `node tools/social.mjs` to check the rig, camera targeting, dialogue, audio banks, friendship saves and walking reunions. New voices are picked up by the portable build automatically.
+
 For developers making changes, regenerate the relevant assets in this order.
 
 1. After replacing either sculpture texture, regenerate the relief grids with `node tools/reliefs.cjs /path/to/onnx/model_quantized.onnx`. This optional offline step uses sharp 0.34, onnxruntime-node 1.20 and [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small). The site only needs the finished grids.
@@ -142,5 +157,7 @@ For developers making changes, regenerate the relevant assets in this order.
 ## Credits
 
 The island uses original scene meshes, generated texture artwork and original Web Audio music. Its clothed characters use the [MakeHuman core assets](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.md) under CC0. Walking and dancing are adapted from the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) using the [2020 position fit](https://github.com/google-deepmind/dm_control/blob/main/dm_control/locomotion/mocap/cmu_mocap_data.py). The [character credits](dist/vendor/Characters.LICENSE.txt) travel with the offline edition.
+
+The 16 guest voices use original combinations of [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) English voices and the [ONNX Community conversion](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX). See the [voice credits](dist/vendor/Voices.LICENSE.txt). Only the generated recordings and timing data ship with the game.
 
 The full press photographs are external references. The local vendor directory includes Three.js r170 under the MIT license and Cinzel and DM Sans under the SIL Open Font License, with license texts beside the files.

@@ -1,0 +1,51 @@
+# Festival dialogue
+
+The player needs only the static site. All 1,552 dialogue clips are already
+rendered. Each of the 16 voices has a bank of 97 lines, including eight
+introductions and two three-part stories. Some names have explicit
+pronunciations in `bake.py` so their vowels and stress remain consistent.
+The original English scripts, guest names and performance variants are in
+[cast.js](../../dist/cast.js). Questions and replies take the same paths in
+[conversation.js](../../dist/conversation.js) whether the player picks a
+button, types or uses optional browser dictation.
+
+## Rebuild the sound banks
+
+Use Python 3.10 or newer, Node 22, FFmpeg with libmp3lame and a local copy
+of the [Kokoro 82M ONNX release](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX).
+Run these commands in Bash at the repository root. The model, voice vectors,
+Python environment and intermediate recordings stay outside the website.
+
+```sh
+work=$(mktemp -d)
+python3 -m venv "$work/env"
+source "$work/env/bin/activate"
+python -m pip install -r tools/voices/requirements.txt huggingface_hub
+hf download onnx-community/Kokoro-82M-v1.0-ONNX \
+  --revision 1939ad2a8e416c0acfeecc08a694d14ef25f2231 \
+  --local-dir "$work/kokoro" onnx/model.onnx \
+  voices/{am_michael,am_puck,am_fenrir,am_eric,am_echo,bm_george,bm_lewis,bm_fable}.bin \
+  voices/{af_heart,af_sarah,af_bella,af_nova,af_kore,bf_emma,bf_isabella,bf_lily}.bin
+python tools/voices/bake.py "$work/kokoro"
+node tools/social.mjs
+```
+
+To render just two banks, append `--cast maya leo` to the Python command.
+The cache hashes the line, performance and mixing version. Increment the
+version in the cache key when changing the recording or mixing code.
+Inference uses ONNX Runtime on CPU. The small extra output in the in-memory
+graph exposes token durations so phonemes line up with the recording.
+
+## Format
+
+Every bank starts with a little-endian unsigned 32-bit JSON byte count,
+then a UTF-8 object mapping line IDs to triples. A triple gives the byte
+offset from the end of the index, the number of animation frames and the
+MP3 length. At that offset are two bytes per 25 ms frame, followed by one
+complete 24 kHz mono MP3. The low nibble of the first byte describes jaw
+aperture. Its high nibble describes lip rounding. The second byte follows
+syllable intensity. The runtime interpolates from the Web Audio playhead,
+including each guest's individual rate and the device output latency.
+
+The build script uses the tokenizer from kokoro-onnx and eSpeak NG via
+phonemizer. Only the resulting audio and facial cues ship with the game.

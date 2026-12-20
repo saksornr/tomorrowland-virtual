@@ -233,12 +233,12 @@ export function environmentMix(ctx){
 }
 
 export function soundscape(){
-  let ctx,mix,speakers,timer,on=false,active=false,radio=false,volume=1;
+  let ctx,mix,speakers,timer,on=false,active=false,radio=false,volume=1,duck=1;
   function sync(){
     clearTimeout(timer);
     if(!ctx)return;
     const live=on&&active&&!document.hidden;
-    mix.level(live?volume:0);
+    mix.level(live?volume*duck:0);
     speakers.live(live&&volume>0&&!radio);
     if(live){
       if(ctx.state==='suspended')ctx.resume().catch(()=>{});
@@ -266,6 +266,10 @@ export function soundscape(){
     enable(value){on=value;sync()},
     focus(value){active=value;sync()},
     volume(value){volume=value;sync()},
+    dialogue(speaking){
+      duck=speaking?.35:1;
+      if(mix&&active&&on&&!document.hidden)mix.level(volume*duck);
+    },
     boom(distance,side,power){
       if(on&&active&&mix&&!document.hidden)mix.boom(distance,side,power);
     },

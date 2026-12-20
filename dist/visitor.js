@@ -10,7 +10,7 @@ import {portrait,portraitShader} from './portraits.js';
 import {grip,attitude,aboard,pilotSeat} from './helm.js';
 import {legs,running,stature as scale} from './gait.js';
 import {participant} from './ensemble.js';
-import {fitTraveller} from './skeleton.js';
+import {fitTraveller,meetPalm} from './skeleton.js';
 import {playerExpression,sampleClip,danceClock} from './choreography.js';
 
 const skin=paint(0xba754a,0),hair=paint(0x1e1720,3);
@@ -366,7 +366,8 @@ export function visitorRig(matrices){
     // Use recorded shoulder arcs and counter-rotation along with the
     // ground solver. Keep steering, reclining and seating in their IK frames.
     if(curves&&gait)sampleClip(route,curves,2,stride/TAU);
-    if(curves&&dance)sampleClip(music,curves,7,phase*.125+.112);
+    const pair=body.pair;
+    if(curves&&dance)sampleClip(music,curves,pair?.clip??7,phase*.125+.112,pair);
     const live=curves?gait*(1.-.69*run):0;
     const pulse=.5+.5*cos(phase*TAU-.416);
     const dip=dance*(close?.008+.024*pulse:.023+.066*pulse);
@@ -413,12 +414,16 @@ export function visitorRig(matrices){
       const air=close?1.:clamp(lead*2.-.18);
       const low=curves?Math.atan2(-music[at+2],-music[at+1]):.136;
       const high=1.876+.271*s*wave+.146*nod;
-      const raised=close?1.961+.096*s*wave+.024*nod:mix(.362+.715*low,high,air);
-      const spread=close?.127-.114*dance:.127+dance*(.192+.281*air+.111*sin(phase*PI*.523+s));
+      const swingBeat=pair?sin(phase*PI*.5)*pair.swing*dance:0;
+      const bounce=pair?.bounce||0;
+      const raised=pair?1.277+.689*pair.high-.197*s*swingBeat-.114*bounce*nod:
+        close?1.961+.096*s*wave+.024*nod:mix(.362+.715*low,high,air);
+      const spread=pair?.063+.092*s*swingBeat:close?.127-.114*dance:.127+dance*(.192+.281*air+.111*sin(phase*PI*.523+s));
       pivot(a,1,.129*s,.749,0,seat?.82:mix(cast-.135-.39*run*gait+lift,raised,dance),
-        s*(.041+(close?.075+.229*portrait:0)*dance),seat?-s*.064:s*(spread+.069*gait+.523*jump));
+        s*(.041+(close?.075+.229*portrait:0)*dance)+.162*swingBeat,seat?-s*.064:s*(spread+.069*gait+.523*jump));
       const curl=mix(1.146+.177*sin(phase*PI+s),.816+.163*nod,air);
-      pivot(a+1,a,.131*s,.59,0,seat?.463:mix(flex,close?.496-.063*nod:curl,dance),-s*.076);
+      const paired=pair?.816-.319*pair.high-.143*nod*bounce:0;
+      pivot(a+1,a,.131*s,.59,0,seat?.463:mix(flex,pair?paired:close?.496-.063*nod:curl,dance),-s*.076);
       pivot(a+2,a+1,.131*s,.419,-.017,mix(.09,close?-.34+.072*wave:.09+.177*wave,dance),
         s*(.21+(close?1.934:.39)*dance),close?.576*dance*s:0);
       if(body.mode==='boat')steer(matrices,body,a,s);
@@ -476,11 +481,13 @@ function traveller(parent,U,pose,uniforms,people){
     for(const [i,s] of sides.entries()){
       const pulse=sin(phase*PI+s*1.135);
       const rest=.31+.055*sin(time*2.16+s)+.137*running(body.speed);
-      const signal=dance*clamp((sin(phase*PI*.25+s*1.681)-.701)*4.);
+      const signal=body.pair?dance*body.pair.high*clamp((-s*sin(phase*PI*.5)-.359)*1.73):
+        dance*clamp((sin(phase*PI*.25+s*1.681)-.701)*4.);
       const curl=body.mode==='boat'?.755:mix(rest,(-.061+.074*pulse)+signal*.821,dance);
       actor.curl.setComponent(i,curl);
       actor.point.setComponent(i,signal);
     }
+    meetPalm(actor,person,body.touch,1);
   };
 }
 
@@ -500,6 +507,11 @@ export function visitor(parent,U,lights,renderer,cast=()=>null){
   let previous,wearer;
   const tint=(c,target)=>target.set((c>>16)/255,(c>>8&255)/255,(c&255)/255);
   return (body,camera)=>{
+    const session=camera.session;
+    if(session){
+      body={...body,walking:body.walking,yaw:session.yaw,pitch:session.tilt,heading:session.yaw,pair:session.pair,touch:session.touch,
+        dance:Math.max(session.dance,session.hands)};
+    }
     if(!wearer&&cast()){
       wearer=traveller(parent,U,pose,uniforms,cast());
       mesh.geometry=pack;
@@ -508,7 +520,7 @@ export function visitor(parent,U,lights,renderer,cast=()=>null){
     const embodied=body.first&&(body.walking||body.mode==='boat'||rest);
     mesh.visible=camera.hero||embodied||(seat&&!body.first);
     uniforms.behindEyes.value=Number(embodied);
-    const phase=U.motion.value?danceClock(U).beats:body.time*1.91;
+    const phase=body.pair?.beats??(U.motion.value?danceClock(U).beats:body.time*1.91);
     if(body.walking||mesh.visible)animate(body,phase,U.motion.value,clamp(1.37-camera.aspect),cast()?.curves);
     project(body);
     if(!mesh.visible){wearer?.(body,mesh,embodied,phase);return}

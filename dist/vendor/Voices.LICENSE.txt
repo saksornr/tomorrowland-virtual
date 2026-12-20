@@ -1,0 +1,17 @@
+TMR Lands guest dialogue
+
+Guest names, dialogue, stories and character performances for this game
+are fictional. The game includes synthesized speech rendered offline
+using Kokoro-82M v1.0 by hexgrad and the ONNX Community conversion.
+The model and the voice embeddings are distributed separately under
+Apache License 2.0. They are not bundled in this game.
+
+https://huggingface.co/hexgrad/Kokoro-82M
+https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX
+https://www.apache.org/licenses/LICENSE-2.0
+
+Voice timbres are custom mixes of English voice vectors. The line bank
+also contains timing and articulation data derived from the takes.
+Audio is played locally. Optional dictation uses the player's browser
+and its speech recognition service. The game stores no microphone audio
+or transcript.

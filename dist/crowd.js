@@ -2,6 +2,7 @@ import {T,PI,TAU,sides,cos,sin,sqrt,random,pick,rgb,clamp,tint,Batch,paint} from
 import {stages} from './data.js';
 import {passages} from './passages.js';
 import {neighbors} from './neighbors.js';
+import {Encounters} from './encounter.js';
 import {portrait,portraitShader} from './portraits.js';
 import {palette} from './production.js';
 import {head} from './lighting.js';
@@ -128,7 +129,7 @@ function distribute(field,counters,terrain){
       zones[5].at(-1)[18]=rand(.018,.331);
     }
   }
-  friends(-.769,11.091,-2.54);friends(-.062,10.957,2.521);
+  friends(-.769,11.091,-2.54);friends(-.244,11.049,2.521);
   friends(.687,10.187,1.992);
   friends(-.414,5.719,-2.392);friends(.526,5.742,2.366);
   friends(-.339,8.263,-2.632);friends(.469,8.39,2.219);
@@ -906,7 +907,8 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
   for(const m of [rest,slope,floor])m.layers.set(1);
   scene.add(floor,rest,promenade,slope);
   const makeSpace=passages(regions,stride,[floor,rest,rest,rest,rest,promenade,slope],terrain);
-  const castGroup=cast=>neighbors(scene,uniforms,cast,regions,stride,response,makeSpace.turns);
+  const social=new Encounters(regions,stride,makeSpace,terrain);
+  const castGroup=cast=>neighbors(scene,uniforms,cast,regions,stride,response,makeSpace.turns,social);
   let guests=people?castGroup(people):null;
   const greetings=new Map();
   const counterStart=regions[5].length-counters.length*stride;
@@ -935,7 +937,7 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
       greetings.clear();
       for(let k=counterStart;k<regions[5].length;k+=stride)regions[5][k+34]=regions[5][k+35]=0;
     }
-    makeSpace(visitor,player||anchor,concert,uniforms.motion?.value?uniforms.t.value:0);
+    makeSpace(visitor,player||anchor,concert,uniforms.motion?.value?uniforms.t.value:0,social.current);
     rest.visible=promenade.visible=!concert;slope.visible=concert;
     const view=camera.matrixWorldInverse,e=view.elements,eye=camera.position;
     const sound=guests?.sound;
@@ -982,6 +984,7 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
     guests?.update(quality,player);
     for(const group of batches)group.flush();
   };
+  draw.social=social;
   draw.join=cast=>{guests??=castGroup(cast)};
   draw.animate=(camera,sounds)=>guests?.animate(camera,sounds,terrain);
   draw.population=concert=>regions.reduce((total,a,i)=>total+((i===0||(i===6)===concert)?a.length/stride:0),0);

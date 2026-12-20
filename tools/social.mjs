@@ -1,0 +1,354 @@
+// Exercise real crowd geometry, in-game dialogue, cue timing and saved
+// reunions without WebGL. Browser decode tests also check decoded peaks.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import {T,PI} from '../dist/model.js';
+import {stages} from '../dist/data.js';
+import {worldUniforms} from '../dist/lighting.js';
+import {audience} from '../dist/crowd.js';
+import {decodePeople,participant} from '../dist/ensemble.js';
+import {meetPalm,fitTraveller} from '../dist/skeleton.js';
+import {perform} from '../dist/choreography.js';
+import {visitorRig} from '../dist/visitor.js';
+import {Journey} from '../dist/journey.js';
+import {terrain} from '../dist/terrain.js';
+import {startingSpot,eyes,attendeeFrame} from '../dist/attendee.js';
+import {performers,script,guestName,thread} from '../dist/cast.js';
+import {readBank,articulate} from '../dist/speech.js';
+import {Friends,Conversation,interpret,safeSeat} from '../dist/conversation.js';
+import {Duet} from '../dist/duet.js';
+
+const read=key=>readFileSync(new URL('../dist/assets/'+key,import.meta.url));
+const unpack=key=>Uint8Array.from(gunzipSync(read(key))).buffer;
+function banks(){
+  const names=new Set();
+  let lines=0,seconds=0;
+  for(const [index,name] of performers.entries()){
+    const b=Uint8Array.from(read('voices/'+name+'.bin')).buffer;
+    const clip=readBank(b),text=script(index);
+    for(let j=0;j<8;j++){
+      const firstName=guestName(index,j);
+      assert(text['hello'+j].includes(firstName)&&text['name'+j].includes(firstName));
+      names.add(firstName);
+    }
+    for(let story=0;story<2;story++){
+      const person={story,voice:index};
+      const [follow,question,detail]=thread(person);
+      assert.equal(interpret(follow,'story',0,person),'more');
+      assert.equal(interpret(question,'more',0,person),'detail');
+      assert.equal(text['detail'+story],detail);
+    }
+    const size=new DataView(b).getUint32(0,true);
+    let length=4+size;
+    for(const [key,line] of Object.entries(text)){
+      const c=clip(key);
+      assert(c.duration>.3&&c.duration<10&&c.bytes().byteLength>1500,line);
+      assert.match(line,/^[^@]+$/);
+      const start=articulate(c.frames,0);
+      assert.equal(start.jaw,0);
+      assert.equal(articulate(c.frames,c.duration).jaw,0);
+      let jaw=0,round=0;
+      for(let t=0;t<c.duration;t+=1/60){
+        const s=articulate(c.frames,t);
+        assert(Object.values(s).every(n=>n>=0&&n<=1.001),key);
+        jaw=Math.max(jaw,s.jaw);
+        round=Math.max(round,s.round);
+      }
+      assert(jaw>.13&&round>=0,line);
+      length+=c.frames.byteLength+c.bytes().byteLength;
+      seconds+=c.duration;lines++;
+    }
+    assert.equal(length,b.byteLength,name);
+  }
+  assert.equal(names.size,128);
+  console.log('Checked',lines,'recordings for',names.size,'names,',Math.round(seconds),'seconds of speech');
+}
+
+const cache=new Map(),memory={
+  get(name){return structuredClone(cache.get(name))},
+  set(name,value){cache.set(name,structuredClone(value));return true}
+};
+
+function conversation(session){
+  const book=new Friends(memory);
+  const chat=new Conversation(session,book);
+  assert.equal(chat.greeting,'hello'+session.variant);
+  function say(text,key){
+    const answer=chat.say(text);
+    assert.equal(answer.action,key,text);
+    assert(script(session.voice)[answer.key],answer.key);
+  }
+  say('Can we be friends?','soon');
+  say('What’s your name?','name');
+  say('What do you do for work?','story');
+  say('Go on, tell me more','more');
+  say('Where are you from?','home');
+  say('Have you been here before?','first');
+  say('Ask me something','ask');
+  say('Yeah, my first time here!','new');
+  say('My first time on the island, any tips?','tip');
+  say('What music do you like?','song');
+  say('Turn it up','play');
+  say('I love your outfit!','style');
+  say('Tell me a joke','joke');
+  say('Haha','laugh');
+  say('Shut up!','boundary');
+  say('Do you want to dance?','boundary');
+  say('I’m sorry','sorry');
+  say('Let’s dance!','dance');
+  chat.reply('finish');
+  say('add me as a friend','join');
+  assert(chat.friend);
+  assert.equal(chat.memory.dances,1);
+  say('Do you remember me?','know');
+  say('xyzzy','noise');
+  say('xyzzy','redirect');
+  assert.equal(book.crew.length,1);
+  const saved=new Friends(memory);
+  assert.equal(saved.crew[0].id,session.id);
+  assert(!JSON.stringify(saved.crew).includes('xyzzy'));
+  assert.equal(new Conversation(session,saved).greeting,'encore');
+  assert.equal(new Conversation(session,saved,true).greeting,'rememberFirst');
+  assert.equal(interpret('No, just me','crew'),'solo');
+  assert.equal(interpret('yes, with friends','crew'),'together');
+  assert.equal(interpret('No, I’ve been here before','ask'),'back');
+  assert.equal(interpret('Take a photo?'),'photo');
+  assert.equal(interpret('how are you today'),'mood');
+  assert.equal(interpret('You ok?'),'mood');
+  assert.equal(interpret('Whats up?'),'mood');
+  assert.equal(interpret('What are you doing later?'),'laterOn');
+  assert.equal(interpret('I’m from Seoul'),'visiting');
+  assert.equal(interpret('Im here with my friends','crew'),'together');
+  assert.equal(interpret('No, not that long','when'),'arrived');
+  assert.equal(interpret('I like your dancing'),'moves');
+  assert.equal(interpret('Yes!','song'),'play');
+  assert.equal(interpret('Yep','encore'),'dance');
+  assert.equal(interpret('Yeah, sure','invite'),'dance');
+  assert.equal(interpret('Maybe later','invite'),'no');
+  assert.equal(interpret('I dont wanna dance','invite'),'rest');
+  assert.equal(interpret('Stop talking','invite'),'bye');
+  say('Ask me something','musicTalk');
+  say('The melody','melody');
+  assert.equal(chat.memory.preference,'melody');
+  chat.memory.step=2;chat.book.save(chat.memory);
+  const again=new Conversation(session,new Friends(memory),true);
+  assert.match(again.greeting,/^remember(High|First|Melody)$/);
+  const recall=again.reply('know');
+  assert.match(recall.key,/^remember(High|First|Melody)$/);
+  assert.notEqual(recall.key,again.greeting);
+  saved.remove(session.id);
+  assert.equal(new Friends(memory).crew.length,0);
+  const invalid=new Friends({get:()=>[null,'broken',{id:1,seat:{stage:3,x:0,z:2,place:{}}}]});
+  assert.equal(invalid.crew.length,0);
+}
+
+const axes=[[.46,0],[1.56,1],[2.1,2]];
+function stageTest(draw,scene,U){
+  const social=draw.social;
+  const camera=new T.PerspectiveCamera();
+  const near=scene.getObjectByName('Nearby festival guests');
+  const radio={active:true,position:.03,bpm:121};
+  let turn=0;
+  for(const [stage,s] of stages.entries())for(const reverse of [false,true]){
+    const spot=startingSpot(stage);
+    let id;
+    for(const [aspect,q] of axes){
+      const at=eyes(stage,spot);
+      const frame=attendeeFrame(aspect,1,stage);
+      const yaw=reverse?s.angle+PI+.151*Math.atan2(spot.x,spot.z):frame.angle;
+      const tilt=reverse?.041:frame.tilt;
+      camera.position.copy(at);
+      camera.near=.012;camera.far=190;camera.aspect=aspect;
+      camera.fov=frame.fov*(reverse?.914:1);camera.updateProjectionMatrix();
+      camera.rotation.set(-tilt,yaw,0,'YXZ');
+      camera.updateMatrixWorld();
+      U.pixels.value=340*camera.projectionMatrix.elements[5];
+      draw(camera,q,stage===0,spot);
+      draw.animate(camera);
+      const head=social.chosen;
+      assert(head,'No guest at '+s.name+' aspect '+aspect);
+      assert(social.pick(head.u,head.v));
+      assert.equal(head.name,social.recall(head.id).name);
+      const seat={stage,x:spot.x,z:spot.z,yaw};
+      const speech={sample:()=>({active:true,key:'hello1',age:.46,jaw:.51,accent:.79,round:.81})};
+      const session=social.begin(head,seat,speech);
+      id=session.id;
+      assert(safeSeat(session.seat));
+      if(stage===0&&reverse&&q===0)conversation(session);
+      for(let i=0;i<5;i++){
+        if(i===2)session.duet=new Duet(radio,head,session.started);
+        if(i>2)session.duet.lead(i-2);
+        U.t.value=turn+.26*i;
+        radio.position=U.t.value;
+        social.advance(false,session.started+720+i*500);
+        social.frame(camera,yaw,tilt);
+        draw(camera,(q+i)%3,stage===0,spot);
+        draw.animate(camera);
+        const actor=near.children[0];
+        assert(actor.visible);
+        assert.equal(social.current.id,id);
+        assert(Number.isFinite(session.depth));
+        const u=actor.material.uniforms;
+        assert(u.expression.value.y>.3);
+        assert(u.articulation.value.x>.72);
+        assert(u.joints.value.every(m=>m.elements.every(Number.isFinite)));
+        assert(camera.fov>=14&&camera.fov<72);
+        assert.equal(social.chosen,null);
+      }
+      social.end(true);
+      turn+=1.32;
+    }
+  }
+}
+
+function pathTest(draw,U,field){
+  const j=new Journey(field),s=draw.social;
+  j.first=true;
+  const camera=new T.PerspectiveCamera(88,.46,.008,190);
+  const render=(time,reduced)=>{
+    U.t.value=time;U.motion.value=Number(!reduced);
+    const {x,y,z,tilt,yaw,fov}=j.viewpoint(camera.aspect);
+    camera.position.set(x,y,z);
+    camera.rotation.set(-tilt,yaw,0,'YXZ');
+    camera.fov=fov;camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    s.frame(camera,yaw,tilt);
+    U.pixels.value=380*camera.projectionMatrix.elements[5];
+    draw(camera,0,false,j);
+    draw.animate(camera);
+  };
+  render(0,true);
+  const face=s.chosen;
+  assert(face&&face.i===5,'Group not visible in portrait at the gate');
+  const address={stage:-1,x:j.x,z:j.z,island:j.island,yaw:j.yaw};
+  const partner=s.begin(face,address);
+  assert(safeSeat(partner.seat));
+  partner.approach=true;
+  for(let frame=0;frame<56;frame++){
+    const t=frame/16;
+    s.advance(false,partner.started+t*1000);
+    j.stop();
+    s.approach(j);
+    j.update(1/16,false,t);
+    render(t,false);
+    assert(field.valid(j.x,j.z));
+    const a=s.regions[partner.i],k=partner.k;
+    assert(Math.hypot(a[k]-partner.x,a[k+2]-partner.z)<.0001);
+  }
+  const d=Math.hypot(j.x-partner.x,j.z-partner.z);
+  assert(d>.16&&d<.264,'Conversation distance '+d);
+  s.end(true);
+  render(4,false);
+  // Freeze and resume a moving pedestrian, then replay the saved moment.
+  const a=s.regions[5];
+  let actor;
+  for(let k=0;k<a.length;k+=s.stride){
+    if(Math.hypot(a[k+34],a[k+35])<.92||!s.walk.clocks[k/s.stride])continue;
+    const x=a[k]-.226*a[k+5],z=a[k+2]-.226*a[k+4];
+    if(!field.valid(x,z,a[k+1]))continue;
+    j.reset({x,z,yaw:Math.atan2(x-a[k],z-a[k+2])});
+    render(4,false);
+    actor=s.list.find(w=>w.k===k);
+    if(actor)break;
+  }
+  assert(actor);
+  const session=s.begin(actor,{...address,x:j.x,z:j.z,yaw:j.yaw});
+  const {k,seat,route}=session;
+  for(let frame=0;frame<12;frame++){
+    s.advance(true);render(4+frame*.206,false);
+    assert.equal(a[k],seat.place.x);assert.equal(a[k+2],seat.place.z);
+    assert(Math.abs(route-s.walk.clocks[k/s.stride])<1.e-5);
+    assert.equal(Math.hypot(a[k+34],a[k+35]),0);
+  }
+  s.end(true);
+  render(6.29,false);
+  assert(Math.hypot(a[k]-session.x,a[k+2]-session.z)<.034);
+  render(6.89,false);
+  assert(Math.hypot(a[k]-session.x,a[k+2]-session.z)>.032);
+  const again=s.begin(s.recall(session.id),seat);
+  s.advance(true);
+  render(52.64,false);
+  assert.equal(a[k],seat.place.x);assert.equal(a[k+2],seat.place.z);
+  assert.equal(again.name,session.name);
+  s.end(true);
+  for(const [stage,venue] of stages.entries()){
+    s.stage=stage;
+    const spot=startingSpot(stage);
+    const eye=eyes(stage,spot);
+    const yaw=venue.angle+PI;
+    camera.position.copy(eye);
+    camera.aspect=1.62;camera.fov=71;
+    camera.rotation.set(-.04,yaw,0,'YXZ');
+    camera.updateProjectionMatrix();camera.updateMatrixWorld();
+    draw(camera,0,stage===0,spot);draw.animate(camera);
+    const invited=s.invite(face.id,camera);
+    assert(invited,'No room for '+face.name+' at '+venue.name);
+    const visit=s.begin(invited,{stage,x:spot.x,z:spot.z,yaw});
+    assert(visit.invited&&visit.id===face.id&&visit.i===stage);
+    assert.equal(visit.voice,face.voice);
+    assert.notEqual(visit.position,visit.id);
+    s.advance(true);s.frame(camera,yaw,.04);
+    draw(camera,0,stage===0,spot);draw.animate(camera);
+    assert(Number.isFinite(visit.depth)&&visit.depth<.42,'Visitor at '+venue.name);
+    s.end(true);
+    draw(camera,0,stage===0,spot);draw.animate(camera);
+    assert(s.list.some(g=>g.id===face.id),'Guest stays at '+venue.name);
+    s.visitor=null;
+  }
+  s.stage=-1;
+  console.log('Same guest identity and follow-up conversation on all five dance floors passed');
+  console.log('Gate guest',face.name,'and returning pedestrian',session.name,'passed');
+}
+function highFive(actors){
+  let worst=0;
+  const point=new T.Vector3(.023,.1835,-.051);
+  function reach(guest,person,side){
+    const k=side===1?12:5;
+    const r=person.bind.sides[side===1?1:0];
+    const copy=guest.joints.map(m=>m.clone());
+    const p=(key,index)=>r[key].clone().applyMatrix4(guest.joints[k+index]);
+    const shoulder=p('shoulder',1),elbow=p('elbow',2),wrist=p('wrist',3);
+    const a=shoulder.distanceTo(elbow),b=elbow.distanceTo(wrist);
+    for(let frame=0;frame<=40;frame++){
+      guest.joints.forEach((m,i)=>m.copy(copy[i]));
+      meetPalm(guest,person,{point,weight:frame/40},side);
+      assert(p('shoulder',1).distanceTo(shoulder)<1e-6);
+      assert(p('elbow',1).distanceTo(p('elbow',2))<1e-6);
+      assert(p('wrist',2).distanceTo(p('wrist',3))<1e-6);
+      assert(Math.abs(shoulder.distanceTo(p('elbow',2))-a)<1e-6);
+      assert(Math.abs(p('elbow',2).distanceTo(p('wrist',3))-b)<1e-6);
+    }
+    return guest.mesh.localToWorld(p('wrist',3));
+  }
+  const model=actors[0],player=participant({}),matrices=Array.from({length:16},()=>new T.Matrix4());
+  const fit=fitTraveller(model);
+  visitorRig(matrices)({mode:'walk',first:true,air:0,lean:0,dance:0,stride:0,speed:0,
+    time:.67,yaw:0,heading:0,pitch:.26,x:0,y:0,z:0},1,true,0,actors.curves);
+  fit(player.joints,matrices,0,1);
+  player.mesh.scale.setScalar(.224);
+  player.mesh.position.z=.018;
+  const palm=reach(player,model,1);
+  for(const [i,person] of actors.entries()){
+    const actor=participant({});
+    actor.mesh.scale.setScalar(.216);
+    actor.mesh.position.z=-.11;
+    actor.mesh.rotation.y=PI;
+    perform(actor,person,actors.curves,{time:2,seed:i*.542,street:true});
+    const other=reach(actor,person,-1);
+    worst=Math.max(worst,other.distanceTo(palm));
+  }
+  assert(worst<.013,'Wrist separation '+worst);
+  console.log('Palm reach and bone lengths passed for',actors.length,'body types');
+}
+const field=terrain(unpack('island.walk'));
+const scene=new T.Scene(),U=worldUniforms();
+U.monitors={value:true};U.motion.value=1;
+const actors=decodePeople(unpack('people.bin'));
+highFive(actors);
+const draw=audience(scene,{at:()=>[0,0,0]},U,field,[],actors);
+draw.social.enabled=true;
+stageTest(draw,scene,U);
+pathTest(draw,U,field);
+console.log('Talk, friendship, dance, saved encounters and all stage views passed');
+banks();

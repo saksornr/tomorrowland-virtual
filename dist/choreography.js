@@ -33,12 +33,18 @@ export function danceClock(U){
   return previous;
 }
 
-export function sampleClip(out,curves,index,position){
+const lastPose=new Float32Array(31);
+export function sampleClip(out,curves,index,position,transition){
   const edge=96*frac(position);
   const frame=Math.floor(edge);
   const a=(index*96+frame)*31,b=a+(frame===95?-95:1)*31;
   const t=edge-frame;
   for(let j=0;j<31;j++)out[j]=mix(curves[a+j],curves[b+j],t);
+  if(transition?.shift<1&&transition.previous!==index){
+    // Sample both steps at the same beat before solving the limbs.
+    sampleClip(lastPose,curves,transition.previous,position);
+    for(let j=0;j<31;j++)out[j]=mix(lastPose[j],out[j],transition.shift);
+  }
   return out;
 }
 
@@ -173,7 +179,7 @@ function arms(p,index,s,curve,args,b,activity,seed,show,rally,walk){
 // Sample landing positions rather than moving the support foot with the
 // root of the dance clip. One foot travels for part of a beat while the
 // other remains planted, even when the song changes intensity.
-function danceStep(p,curves,select,index,m,cycle,amount,heel,stagger,width){
+function danceStep(p,curves,select,index,m,cycle,amount,heel,stagger,width,pair){
   const side=sides[m];
   const phase=cycle*4+m*.5;
   const n=Math.floor(phase);
@@ -181,7 +187,11 @@ function danceStep(p,curves,select,index,m,cycle,amount,heel,stagger,width){
   const lift=sin(PI*change);
   const from=(select*96+Math.floor(96*frac(.125+(n-m*.5)*.25)))*31+index;
   const to=(select*96+Math.floor(96*frac(.375+(n-m*.5)*.25)))*31+index;
-  const sample=k=>mix(curves[from+k],curves[to+k],change);
+  const offset=pair?.shift<1?(pair.previous-select)*96*31:0;
+  const sample=k=>{
+    const target=mix(curves[from+k],curves[to+k],change);
+    return offset?mix(mix(curves[from+k+offset],curves[to+k+offset],change),target,pair.shift):target;
+  };
   const tap=(n&1)?change:1-change;
   const out=clamp(side*sample(6)*.236+.026*tap,-.021,.062);
   p.ankle.set(side*(width+out*amount),
@@ -211,11 +221,11 @@ export function perform(rig,person,curves,args,defer=false){
   const pose=rig.posture??=posture();
   const show=staff?0:street?join:1;
   const a=frac(seed*5.683),b=frac(seed*3.694);
-  const clock=guestBeat(seed,beats,time,pace);
+  const clock=args.partnerBeat??guestBeat(seed,beats,time,pace);
   const beat=clock*TAU;
-  const cycle=clock*.125+seed*.183;
+  const cycle=clock*.125+(args.partnerBeat==null?seed*.183:.112);
   const select=clip??(show?4+Math.floor(frac(37.21*seed)*6.):Math.floor(a*4));
-  const curve=sampleClip(pose.samples,curves,select,show?cycle:stride/TAU);
+  const curve=sampleClip(pose.samples,curves,select,show?cycle:stride/TAU,args.pair);
   const enthusiasm=clamp(.166+.551*a+.436*energy+.371*rally,.143,1.);
   const groove=show*enthusiasm;
   const activity=groove+walk;
@@ -227,7 +237,7 @@ export function perform(rig,person,curves,args,defer=false){
   const jump=(a>.857?1.:ease((rally-.36)/.44))*(.016+.047*rally)*Math.max(0,sin(beat-.521))**1.53*groove;
   // A few people clap for a phrase, then fall back into their own
   // rhythm. The hand targets close on the beat, with a short contact.
-  clapGesture(pose,seed,clock,rally,!street&&!staff&&!args.phone&&!still);
+  clapGesture(pose,seed,clock,rally,!street&&!staff&&!args.phone&&!still&&args.partnerBeat==null);
   pose.high=Number(frac(seed*1.789)<.487)*ease((pose.clap-.19)/.77);
   rig.trailing.set(.007*drift+.016*walk*sin(stride-.617)+.024*groove*sin(.5*beat+seed-.11),
     .005*activity+.01*groove*cos(beat-.816)+.004*walk*sin(2.*stride-.693),
@@ -257,9 +267,9 @@ export function perform(rig,person,curves,args,defer=false){
     const width=.062+.023*b;
     const stagger=s*.022*(.29+cos(7.3*seed));
     p.heading=-s*(.065+.118*b)*(1.-.56*walk);
-    if(show&&!street){
+    if(show&&(!street||args.pair)){
       const heel=groove*clamp(curve[index+7],.0,.077);
-      danceStep(p,curves,select,index,m,cycle,.392+.608*a,heel,stagger,width);
+      danceStep(p,curves,select,index,m,cycle,(.392+.608*a)*show,heel,stagger,width,args.pair);
       p.ankle.y+=jump;
     }else if(join){
       // Room for a heel tap on a path, with the other shoe planted.

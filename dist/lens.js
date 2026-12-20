@@ -34,6 +34,7 @@ void main(){
 const expose=`
 uniform highp sampler2D image,surfaceDepth,nearHalo,midHalo,farHalo,beams;
 uniform float night,cue,theater,pixels,viewDepth,mapView,pov;
+uniform vec2 closeFocus;
 uniform vec3 sunUV;
 `+filmShader+`
 uniform vec2 clip;
@@ -69,13 +70,17 @@ float contact(float z){
 // and suppress nearer surfaces when resolving an out-of-focus background.
 vec3 focus(vec3 c,float z){
   vec3 sum=c*c;
-  if(mapView>.99||z>clip.y*.97)return sum;
+  if(mapView>.99||z>clip.y*.97&&closeFocus.y==0.)return sum;
   float defocus=max(abs(viewDepth/z-1.)-.173,0.);
   float scale=clamp(.00131/texel.y,.662,2.08);
   float radius=min(defocus*1.193,mix(3.04,1.32,pov))*scale*(1.-mapView);
   // Let the eye accommodate people at arm's length without blurring the
   // stage. This also keeps the wearer's hands sharp against bright lamps.
   radius*=mix(1.,.19+.81*smoothstep(1.09,2.3,z),pov);
+  // Follow the speaker's posed eyes. Include the full depth of the
+  // head and admit a wider cone as we refocus on a dancing pair.
+  float portrait=smoothstep(.145,.67,abs(1.-closeFocus.x/z))*closeFocus.y;
+  radius=mix(radius,4.73*portrait*scale,closeFocus.y);
   if(radius<.38)return sum;
   vec2 d=vec2(.971,.239);
   float total=1.;
@@ -88,7 +93,7 @@ vec3 focus(vec3 c,float z){
     total+=w;
     d=mat2(-.737369,.67549,-.67549,-.737369)*d;
   }
-  return mix(c*c,sum/total,smoothstep(.38,1.13,radius));
+  return mix(c*c,sum/total,smoothstep(.38,1.13,radius))*(1.-.169*portrait);
 }
 vec3 shafts(float jitter){
   float strength=theater*sunUV.z*(1.-cue);
@@ -115,6 +120,11 @@ vec3 glow(sampler2D field,vec2 offset){
 void main(){
   vec3 imageColor=max(vec3(0.),texture2D(image,p).rgb);
   float z=depth(p);
+  #ifdef PORTRAIT_ONLY
+  // Lite already developed the image. Reuse the same depth-aware disk
+  // without the HDR chain, screen-space lighting or a second film curve.
+  gl_FragColor=vec4(sqrt(focus(imageColor,z)),1.);
+  #else
   float ambient=contact(z);
   float shade=mix(ambient,1.,smoothstep(.721,1.299,max(imageColor.r,max(imageColor.g,imageColor.b))));
   vec3 radiance=focus(imageColor,z)*shade*shade;
@@ -128,6 +138,7 @@ void main(){
   vec2 field=p-.5;
   radiance*=1.-dot(field,field)*mix(.406,.229,mapView);
   gl_FragColor=vec4(developFilm(radiance)+(dither-.5)/255.,1.);
+  #endif
 }`;
 export function lens(renderer,scene,camera,U,rig){
   const gl=renderer.getContext();
@@ -139,29 +150,53 @@ export function lens(renderer,scene,camera,U,rig){
   const common={beams,surfaceDepth:depth,image:{value:null},stepUV:{value:new T.Vector2()},extract:{value:0}};
   const uniforms={beams,pov:U.pov,night:U.night,theater:U.theater,cue:U.cue,pixels:U.pixels,
     sunUV:{value:new T.Vector3()},viewDepth:U.viewDepth,mapView:U.mapView,
-    image:{value:null},surfaceDepth:depth,clip:{value:new T.Vector2()},
+    image:{value:null},surfaceDepth:depth,clip:{value:new T.Vector2()},closeFocus:{value:new T.Vector2()},
     nearHalo:{value:null},midHalo:{value:null},farHalo:{value:null},texel:{value:new T.Vector2()}};
   const material=(uniforms,fragmentShader)=>new T.ShaderMaterial({
     uniforms,fragmentShader,vertexShader:vert,depthTest:false,depthWrite:false,blending:T.NoBlending
   });
   const down=material(common,scattering),resolve=material(uniforms,expose);
+  const portrait=material(uniforms,expose);
+  portrait.defines={PORTRAIT_ONLY:1};
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),resolve);
   const cam=new T.OrthographicCamera(-1,1,1,-1,.01,2);
   quad.frustumCulled=false;
-  let buffer,light,chain=[];
+  let buffer,light,standard,chain=[];
   function release(){
     buffer?.dispose();buffer=null;
     light?.dispose();light=null;
     for(const level of chain)level.dispose();
     chain=[];
   }
-  return function develop(draw,enabled){
+  return function develop(draw,enabled,session=null){
     const w=canvas.width,h=canvas.height;
+    const weight=session?.depth?session.weight*(1.-.62*session.dance):0;
+    uniforms.closeFocus.value.set(session?.depth||0,weight);
+    if(standard&&(!weight||enabled&&samples)){
+      standard.dispose();standard=null;
+    }
     if(!enabled||!samples){
       release();
       U.hdr.value=0;
       rig.prepare();
-      draw();return;
+      if(!weight){draw();return}
+      if(standard?.width!==w||standard.height!==h){
+        standard?.dispose();
+        standard=new T.WebGLRenderTarget(w,h,{
+          depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType),
+          samples:Math.min(4,gl.getParameter(gl.MAX_SAMPLES))
+        });
+      }
+      renderer.setRenderTarget(standard);
+      draw();
+      renderer.setRenderTarget(null);
+      uniforms.image.value=standard.texture;
+      uniforms.surfaceDepth.value=standard.depthTexture;
+      uniforms.texel.value.set(1/w,1/h);
+      uniforms.clip.value.set(camera.near,camera.far);
+      quad.material=portrait;
+      renderer.render(quad,cam);
+      return;
     }
     if(buffer?.width!==w||buffer.height!==h){
       release();

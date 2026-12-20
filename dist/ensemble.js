@@ -59,6 +59,7 @@ const vertex=`
   attribute vec3 bone,strength,grin,voice,blink,grinN,voiceN,blinkN;
   attribute vec4 chart;
   uniform vec3 expression;
+  uniform vec3 articulation;
   uniform vec3 trailing;
   uniform vec2 curl,point;
   uniform float filming;
@@ -112,6 +113,15 @@ const vertex=`
       float lip=(1.-smoothstep(.002,.012,abs(p.y-.889)))*(1.-smoothstep(.004,.013,abs(position.x)));
       float press=(1.-smoothstep(.09,.63,motion.x))*(1.-smoothstep(.0,.157,motion.y));
       p.y-=lip*press*grin.y*motion.x*.022;
+      // Rounded vowels narrow the opening and push the vermilion out.
+      // Use the rest position to move the inner lining with the lips.
+      float face=smoothstep(.027,.05,skull.z-position.z);
+      float rim=face*(1.-smoothstep(.53,1.,length((position.xy-vec2(0.,.889))*vec2(42.,71.))));
+      p.x*=1.-.267*rim*articulation.x;
+      p.z-=.00282*rim*articulation.x;
+      p.y+=rim*position.x*.079*articulation.z;
+      float brow=(1.-smoothstep(.004,.018,abs(position.y-.944)))*face;
+      p.y+=brow*articulation.y*(.00216+.00074*sign(position.x)*articulation.z);
     }
     vec3 n=normal+1.86765*(grinN*motion.x+voiceN*motion.y+blinkN*motion.z);
     if(chart.x==4.)n=normalize(vec3(p.xy-chart.zw,-.0086));
@@ -457,6 +467,7 @@ export function participant(U){
   const define=(s,v)=>{uniforms[s]={value:v};return v};
   const joints=define('joints',Array.from({length:19},()=>new T.Matrix4()));
   const expression=define('expression',new T.Vector3()),gaze=define('gaze',new T.Vector2());
+  const articulation=define('articulation',new T.Vector3());
   const curl=define('curl',new T.Vector2()),point=define('point',new T.Vector2());
   const trailing=define('trailing',new T.Vector3());
   const wearer=uniforms.wearer={value:0};
@@ -572,5 +583,5 @@ export function participant(U){
     eye.fromArray(face.eye);mouth.fromArray(face.mouth);iris.fromArray(face.iris);
     cheek.fromArray(face.tone);tone.copy(cheek);
   }
-  return {mesh,trim,device,record,measure,joints,key,show,expression,gaze,select,shelter,spill,tone,hair,tee,accent,curl,point,trousers,dye,wearer,trailing};
+  return {mesh,trim,device,record,measure,joints,key,show,expression,articulation,gaze,select,shelter,spill,tone,hair,tee,accent,curl,point,trousers,dye,wearer,trailing};
 }
