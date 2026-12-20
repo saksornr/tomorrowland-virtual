@@ -64,7 +64,7 @@ const vertex=`
   uniform vec3 articulation;
   uniform vec3 trailing;
   uniform vec4 cameraLift;
-  uniform vec2 curl,point;
+  uniform vec2 curl,point,gaze;
   uniform float filming,cut;
   uniform vec3 skull;
   ${sculptShader}
@@ -120,6 +120,10 @@ const vertex=`
     mat4 bind=joints[int(bone.x)]*w.x+joints[int(bone.y)]*w.y+joints[int(bone.z)]*w.z;
     vec3 motion=expression;
     if(cut==8.)motion.xy*=vec2(.887,.786);
+    // The upper lid follows a glance down to the watch or a partner's
+    // hands. Leave the end of a real blink fully closed.
+    float lids=.736*clamp(-gaze.y-.062,.0,.339)+(cut==9.?.049:0.);
+    motion.z+=lids*(1.-motion.z);
     if(chart.x<.5||chart.x>7.5)motion=vec3(0.);
     if(chart.x==.0){
       float flex=position.x<.0?curl.x:curl.y;
@@ -255,9 +259,17 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+streetSh
       specColor=vec3(.007)*(.316+strand);
       if(cut==9.){
         float roll=.5+.5*cos(uv.y*34.+.42*sin(uv.x*25.1327)+.37*coarse);
-        float roots=smoothstep(.012,.329,uv.y);
-        float buzz=.928+.275*roll+.34*(pore-.5);
-        pigment=mix(complexion*.52,hairColor*buzz,.443+.556*roots);
+        // The temples are cut shorter. Let the lit scalp show through
+        // the lowest rows and break the transition into fine stubble.
+        float temple=smoothstep(.135,.193,min(uv.x,1.-uv.x));
+        float edge=uv.y+.061*(pore-.5)+.042*(coarse-.5);
+        float cutLine=smoothstep(.034,.351,edge);
+        float highFade=smoothstep(.917,.966,rest.y+.0031*(pore-.5));
+        float fade=cutLine*(.528+.472*highFade);
+        float roots=mix(.563+.437*smoothstep(.013,.294,uv.y),.164+.836*fade,temple);
+        float buzz=.939+.39*roll+.58*(pore-.5);
+        pigment=mix(complexion*(.588+.344*temple),hairColor*buzz,roots);
+        occ=mix(occ,.945,(1.-fade)*temple);
         rough=.587+.068*roll;
         micro=.000037*pore+.000044*roll;
         sheen=.039;
@@ -311,6 +323,13 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+streetSh
       rough=.526-oil*.49+.11*(coarse-.5)+fuzz*.18;
       micro=(.000011+.000047*fuzz)*(pore-.5);
       sheen=.093;
+      if(cut==9.){
+        float lips=(1.-smoothstep(.67,1.074,abs(uv.x)))*(1.-smoothstep(.083,.142,abs(uv.y)));
+        float cheekbone=1.-smoothstep(.09,.458,length(vec2((abs(uv.x)-1.451)*.698,uv.y-.673)));
+        rough=max(.29,rough-.063*lips-.042*cheekbone);
+        micro+=.000083*(dot(pigment,vec3(.25,.56,.19))-.357);
+        specColor+=vec3(.016*lips+.006*cheekbone);
+      }
       if(cut==8.){
         float brow=1.-smoothstep(.124,.257,abs(uv.y-1.23));
         float cheekbone=1.-smoothstep(.14,.427,length(vec2((abs(uv.x)-1.39)*.62,uv.y-.667)));
@@ -324,7 +343,7 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+streetSh
       pigment=vec3(.078,.052,.051);
     }else if(eye){
       vec2 at=(local.xy-uv)/.00328;
-      pigment=cornea(at);
+      pigment=cornea(at+vec2(.048*sign(local.x)*pov,0.));
       rough=.223;
       specColor=vec3(.021);
     }else if(kind==5.){

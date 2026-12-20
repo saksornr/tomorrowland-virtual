@@ -132,7 +132,7 @@ test('The guest waits for CJ, and cancelling either half cancels the whole excha
     decodeAudioData:async data=>({duration:data.byteLength>1?1.75:0})
   };
   voice.mix={level:{},input:{}};
-  voice.unlock=()=>voice.enabled;
+  voice.unlock=()=>{clearTimeout(voice.sleep);return voice.enabled};
   voice.bank=async id=>id===cj.voice?own:other;
   const say=async (q=question)=>{
     voice.say(guest,'partnerBand',.15,()=>done++,q);
@@ -171,6 +171,30 @@ test('The guest waits for CJ, and cancelling either half cancels the whole excha
   const missing=await say();
   assert(!missing.own&&missing.source);
   assert.equal(voice.question,null);
+  // A busy render thread can release the timeout and voice download at once.
+  // A queued greeting still plays, but an unreachable bank falls back once.
+  context.mock.timers.enable({apis:['setTimeout']});
+  let now=0;
+  context.mock.method(performance,'now',()=>now);
+  let deliver;
+  voice.bank=()=>new Promise(resolve=>{deliver=resolve});
+  const delayed=await say(null);
+  now=26000;
+  context.mock.timers.tick(6000);
+  assert.equal(voice.state,'loading');
+  deliver(other);
+  await new Promise(resolve=>setImmediate(resolve));
+  context.mock.timers.tick(750);
+  assert(delayed.source);
+  assert.equal(voice.state,'speaking');
+  const stalled=await say(null);
+  now+=6000;
+  context.mock.timers.tick(6000);
+  assert.equal(voice.state,'silent');
+  deliver(other);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert(!stalled.source);
+  voice.bank=async()=>other;
   voice.enabled=false;
   const silent=await say();
   assert(!silent.source&&!silent.own);

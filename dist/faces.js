@@ -140,7 +140,11 @@ export const faceShader=`
       // Unwarp the small natural differences between the left and right
       // eyelid heights on his texture. The new irises sit in eye space.
       at.y-=3.6*clamp(x,-1.,1.)*smoothstep(.54,1.,y);
-      at.y+=12.*smoothstep(1.064,1.335,y)*(1.-smoothstep(1.36,1.5,y));
+      // Follow his natural brow ridge above the moving upper lid.
+      // Lift the medial ends a little without moving the temple notch.
+      float arch=1.-smoothstep(.36,1.48,abs(x));
+      float ridge=smoothstep(1.028,1.166,y)*(1.-smoothstep(1.318,1.56,y));
+      at.y+=ridge*(7.+22.5*arch-72.*(y-1.214));
     }
     vec2 cell=solo?at/1254.:at/313.5-tile;
     inside*=smoothstep(.01,.114,min(cell.x,1.-cell.x));
@@ -183,6 +187,7 @@ export const faceShader=`
   vec3 cornea(vec2 uv){
     vec2 u=uv-gaze;
     if(mouthMap.w==32.)u*=.904;
+    if(mouthMap.w==33.)u=(u-vec2(0.,0.034))*.955;
     float r=length(u);
     float margin=max(.025,.6*fwidth(r));
     float iris=1.-smoothstep(.887-margin,1.+margin,r);

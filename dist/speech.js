@@ -217,7 +217,15 @@ export class Speech{
     };
     // No connection, slow download, a muted device or a blocked gamepad
     // gesture must never hold the player or start an obsolete line later.
-    this.timer=setTimeout(()=>begin(null,null),6000);
+    // A long shader compile can queue the download and this timer together.
+    // Give the decoder one bounded chance to finish before using captions.
+    const due=performance.now()+6000;
+    this.timer=setTimeout(()=>{
+      if(this.mouth!==line||line.since!=null)return;
+      if(line.decoding||performance.now()-due>200){
+        this.timer=setTimeout(()=>begin(null,null),750);
+      }else begin(null,null);
+    },6000);
     const player=asking?this.bank(asking.voice).then(async get=>{
       if(!get||this.mouth!==line||line.since!=null)return null;
       const clip=get(asking.key);
@@ -227,6 +235,7 @@ export class Speech{
       if(this.mouth!==line||line.since!=null)return;
       const clip=get?.(key);
       if(!audio||!clip){begin(clip,null);return}
+      line.decoding=true;
       const buffer=await this.ctx.decodeAudioData(clip.bytes());
       if(this.ctx.state==='suspended'){
         await Promise.race([this.ctx.resume(),new Promise(resolve=>setTimeout(resolve,350))]);
