@@ -390,8 +390,8 @@ export function visitorRig(matrices){
     pivot(15,1,-.006,.663,.092,-.051*gait*(1.-cos(2.*stride-.3)),-lag,lag+.048*dance*wave);
     // A close orbit can put the camera in front of the visitor. Meet
     // the lens there and let the shoulders settle before the next step.
-    const front=(body.frontView||0)*idle;
-    const pose=body.asMali?front*(.81+.19*(motion?cos(body.time*.93):1)):0;
+    const front=(body.frontView||0)*(1-gait)*(1-jump);
+    const pose=body.asMali?front*(1-dance)*(.81+.19*(motion?cos(body.time*.93):1)):0;
     const angle=body.yaw-body.heading;
     const look=Math.atan2(sin(angle),cos(angle));
     const glance=mix(clamp(look,-.724,.724)*.61,-sin(look)*.883,front);

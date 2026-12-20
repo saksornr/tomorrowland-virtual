@@ -53,6 +53,9 @@ export class Journey {
   frameOutfit(){
     this.stop();
     this.first=false;
+    // At the gate, keep the fountain and stage in the background even
+    // when the player was facing inland before opening the passport.
+    if(distance(this,entrance)<1.51)this.heading=mali.yaw+Math.atan2(this.x-mali.x,3.1);
     this.yaw=this.heading+PI+.12;
     this.pitch=.177;
     this.zoom=1.51;

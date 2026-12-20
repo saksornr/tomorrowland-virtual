@@ -314,9 +314,15 @@ function guestAtGate(j,s,render){
   j.character(false);
   render(0,true);
   assert.equal(s.chosen?.id,person.id);
-  j.first=false;
+  const gate=[j.x,j.z];
+  j.frameOutfit();
+  assert.deepEqual([j.x,j.z],gate);
+  assert(Math.cos(j.yaw)>.89,'The outfit camera faces away from the festival');
   assert(j.travel({type:'mali',play:true}));
   assert(j.asMali&&j.viewpoint(1.6).hero);
+  j.reset({x:0,z:6.209,yaw:1.044});
+  j.frameOutfit();
+  assert.equal(j.heading,1.044,'Changing at another destination rotated the character');
   j.character(false);
   j.first=true;
   j.reset();
