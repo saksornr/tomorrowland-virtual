@@ -26,4 +26,25 @@ const list=[
 export const mixes=new Map(list.map(([name,date,minutes,slug,title='Friendship Mix'])=>[
   name,{id:'tomorrowland/'+slug,audio:true,minutes,event:[title,date].filter(Boolean).join(' · '),channel:'Tomorrowland'}
 ]));
+// Additional sets shared by the artists on their own channels.
+export const additionalMixes=new Map([
+  ['Lennert Wolfs',[{id:'lennertwolfs/lennert-wolfs-live-at-the-great-library-tomorrowland-2025',minutes:59,event:'The Great Library · Belgium 2025',audio:true,channel:'Lennert Wolfs'}]],
+  ['Jerrooo',[{id:'jerrooo/apres-ski_carnaval-mixtape-2026',minutes:59,event:'Carnaval Mix 2026',audio:true,channel:'Jerrooo'}]],
+  ['DaDoo',[{id:'dadoodj/echoes-radio-show-40',minutes:61,event:'Echoes Radio Show 40',audio:true,channel:'DaDoo'}]],
+  ['Jan V',[{id:'dj-janv/q-party-guest-mix',minutes:59,event:'Q-Party Guest Mix',audio:true,channel:'Jan V'}]],
+  ['JoWaves',[{id:'johan-wertheimer/road-to-hollywood-jowaves',minutes:64,event:'Road to Hollywood',audio:true,channel:'JOWAVES'}]],
+  ['Arten',[{id:'arten_music/arten_ushuaia26',minutes:64,event:'Ushuaïa Ibiza 2026',audio:true,channel:'ARTEN'}]],
+  ['Sm1le',[{id:'user-349574620/sm1le-tmrl-thailand-2026-mix',minutes:43,event:'Thailand 2026 Mix',audio:true,channel:'Sm1le'}]],
+  ['Mike Bond',[{id:'mike-bond-790993142/nostalgia-radio-56',minutes:60,event:'Nostalgia Radio 56',audio:true,channel:'Mike Bond'}]],
+  ['Semsei',[
+    {id:'semseimusic/live-from-tomorrowland-freedom',minutes:89,event:'Freedom · Belgium 2026'},
+    {id:'semseimusic/semsei-live-from-core',minutes:81,event:'CORE · Winter 2026'}
+  ].map(m=>({...m,channel:'Semsei',audio:true}))],
+  ['JOULIE',[
+    {id:'joulie-music/joulie-melodia-stage',minutes:90,event:'Melodia · Belgium 2026'},
+    {id:'joulie-music/joulie-live-ushuaia-ibiza-2026',minutes:75,event:'Ushuaïa Ibiza 2026'},
+    {id:'joulie-music/shomi-presents-ampere-joulie',minutes:119,event:'SHOMI · Ampere Antwerp'}
+  ].map(m=>({...m,channel:'JOULIE',audio:true}))]
+]);
+for(const [name,tracks] of additionalMixes)mixes.set(name,tracks[0]);
 export const audioURL=mix=>'https://soundcloud.com/'+mix.id;

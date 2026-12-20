@@ -1,6 +1,6 @@
 import {stages} from './data.js';
 import {sets,venues,dateLabel,time} from './timetable.js';
-import {watchURL,otherVideos,picks} from './recordings.js';
+import {watchURL,picks,videoLabel,recordings} from './recordings.js';
 import {stream} from './stream.js';
 import {audioStream} from './audio-stream.js';
 import {mixes,audioURL} from './mixes.js';
@@ -25,6 +25,17 @@ export const setSlug=set=>set.artist.toLowerCase().normalize('NFD').replace(/[\u
 export function setKey(s){
   const slug=setSlug(s);
   return sets.some(other=>other!==s&&setSlug(other)===slug)?s.id:slug;
+}
+// Only the IDs in our catalogue can be shared. Pasted links are private.
+export function recordingLink(href,set,clip){
+  const url=new URL(href);
+  for(const key of ['set','mix','v','artist','artists'])url.searchParams.delete(key);
+  if(set&&clip&&!clip.custom){
+    url.searchParams.set('set',setKey(set));
+    if(clip.audio)url.searchParams.set('mix',clip.id.startsWith('tomorrowland/')?'1':clip.id.split('/')[1]);
+    else if(clip!==recordings.get(set.artist))url.searchParams.set('v',clip.id);
+  }
+  return url.href;
 }
 export function setArtwork(set,small=false){
   const scene=set.stage?stages[set.stage].id:'mainstage';
@@ -99,20 +110,20 @@ export function concert({catalogue,radio,book,refresh,browse,join,prepare,toast}
   const provider=()=>video.audio?'SoundCloud':'YouTube';
   const seriesClip=s=>catalogue.get(s,origin);
   function alternate(){
-    const clip=video.audio?catalogue.get(set):mixes.get(set.artist);
+    const clip=catalogue.get(set,video.audio?'video':'mixes');
     return clip&&clip.id!==video.id?clip:null;
   }
   function swap(){
     const next=alternate();
     if(!next)return;
-    const from=next.audio?'mixes':'lineup';
-    const pool=sets.filter(s=>next.audio?mixes.has(s.artist):s.venue===set.venue&&catalogue.get(s));
+    const from=next.audio?'mixes':'video';
+    const pool=sets.filter(s=>next.audio?mixes.has(s.artist):s.venue===set.venue&&catalogue.get(s,'video'));
     const at=pool.indexOf(set);
-    open(set,[...pool.slice(at),...pool.slice(0,at)],{from});
+    open(set,[...pool.slice(at),...pool.slice(0,at)],{from,recording:next});
   }
   function switchLabel(clip){
     return clip.audio?icon('headphones',16)+clip.event.split(' · ')[0]+' · '+clip.minutes+' min':
-      icon('play',14)+'Video · '+clip.event;
+      icon('play',14)+'Video · '+videoLabel(clip);
   }
   $('swapSource').onclick=swap;
   function slate(reason){
@@ -121,10 +132,10 @@ export function concert({catalogue,radio,book,refresh,browse,join,prepare,toast}
     el.className='setSlate';
     el.style.backgroundImage='linear-gradient(0deg,#0d0b1ae8,#0d0b1a55),url("'+setArtwork(set)+'")';
     const note=document.createElement('p');
-    note.textContent=reason||set.artist+' · '+video.event;
+    note.textContent=reason||(video.solo||set.artist)+' · '+videoLabel(video);
     const action=document.createElement('button');
     action.className='primary capsule';
-    action.innerHTML=icon('play',17)+(video.audio?'Play mix':'Play set');
+    action.innerHTML=icon('play',17)+(video.audio?'Play mix':video.short?'Play video':'Play set');
     action.onclick=connect;
     el.append(note,action);
     const other=alternate();
@@ -148,16 +159,15 @@ export function concert({catalogue,radio,book,refresh,browse,join,prepare,toast}
       options.append(retry);
       if(location.protocol==='file:'){
         action.textContent='Open online game';
-        action.onclick=()=>window.open('https://tomorrowland.saksorn.com/?set='+setKey(set)+(video.audio?'&mix=1':''),'_blank','noopener');
+        action.onclick=()=>window.open(recordingLink('https://tomorrowland.saksorn.com/',set,video),'_blank','noopener');
         if(video.custom)action.remove();
         retry.textContent='Open on '+provider()+' ↗';
         retry.onclick=alongside;
       }else if(navigator.onLine){
-        const choice=otherVideos.get(set.artist);
         const alternative=document.createElement('button');
-        if(choice&&choice.id!==video.id&&!video.custom&&!video.audio){
-          alternative.innerHTML=icon('play',13)+choice.event;
-          alternative.onclick=()=>open(set,queue,{from:origin,recording:choice});
+        if(catalogue.choices(set).length>1){
+          alternative.innerHTML=icon('lineup',14)+'Other recordings';
+          alternative.onclick=()=>browse(set,true);
         }else if(!other){
           const another=selections()[0];
           if(another){
@@ -195,7 +205,7 @@ export function concert({catalogue,radio,book,refresh,browse,join,prepare,toast}
   }
   function selections(){
     const names=picks.filter(artist=>artist!==set.artist);
-    return names.map(name=>sets.find(s=>s.artist===name)).filter(s=>s&&!catalogue.get(s)?.custom);
+    return names.map(name=>sets.find(s=>s.artist===name)).filter(s=>s&&catalogue.get(s,'picks'));
   }
   function upcoming(){
     const current=queue.indexOf(set);
@@ -212,7 +222,7 @@ export function concert({catalogue,radio,book,refresh,browse,join,prepare,toast}
       item.innerHTML='<img alt=""><span><b></b><small></small></span>'+icon('play',14);
       item.querySelector('img').src=setArtwork(s,true);
       item.querySelector('b').textContent=s.artist;
-      item.querySelector('small').textContent=(suggest?catalogue.get(s):seriesClip(s)).event;
+      item.querySelector('small').textContent=videoLabel(suggest?catalogue.get(s,'picks'):seriesClip(s));
       item.onclick=()=>open(s,list,{from:suggest?'picks':origin});
       rows.append(item);
     }
@@ -242,11 +252,12 @@ export function concert({catalogue,radio,book,refresh,browse,join,prepare,toast}
     panel.hidden=false;
     document.body.classList.add('broadcast');
     radio.pause();
-    $('headliner').textContent=set.artist;
-    $('eventName').textContent=video.event;
-    $('setName').title=set.artist+' · '+video.event;
+    $('headliner').textContent=video.solo||set.artist;
+    $('eventName').textContent=videoLabel(video);
+    $('setName').title=set.artist+' · '+videoLabel(video);
+    $('selectRecording').querySelector('span').textContent='Recordings ('+catalogue.choices(set).length+')';
     $('channel').textContent=video.channel;
-    $('channel').title='YouTube · '+video.channel;
+    $('channel').title=provider()+' · '+video.channel;
     const link=$('watch');
     link.href=destination();
     link.innerHTML=provider()+icon('open',14);
@@ -284,10 +295,13 @@ export function concert({catalogue,radio,book,refresh,browse,join,prepare,toast}
   }
   $('stopShow').onclick=close;
   $('browseSets').onclick=()=>{more(false);browse(set)};
-  $('editVideo').onclick=()=>{more(false);browse(set,true)};
+  $('selectRecording').onclick=()=>{more(false);browse(set,true)};
+  $('editVideo').onclick=()=>{
+    $('selectRecording').click();$('videoLink')?.focus();
+  };
   $('setName').onclick=()=>{
     if(getComputedStyle(panel).getPropertyValue('--compact').trim()==='1')more(!panel.classList.contains('expanded'));
-    else $('editVideo').click();
+    else $('selectRecording').click();
   };
   $('joinShow').onclick=()=>{more(false);join(set)};
   $('skipShow').onclick=()=>skip(1);

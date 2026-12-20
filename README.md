@@ -4,12 +4,14 @@ An independent 3D festival island with a photo-based interpretation of the Consc
 
 ## Hear a DJ set
 
+[Browse all artists](https://tomorrowland.saksorn.com/?artists=1) or [choose a Martin Garrix recording](https://tomorrowland.saksorn.com/?artist=martin-garrix). Each billing has at least two choices. The picker lists the event, uploader and length. A recording you choose becomes the default for that slot on this device.
+
 [Martin Garrix at MainStage](https://tomorrowland.saksorn.com/?set=martin-garrix#mainstage/time-2350/pov) opens the [Thailand video](https://www.youtube.com/watch?v=QkGIWwEzhrY). [Play his January 2025 Friendship Mix](https://tomorrowland.saksorn.com/?set=martin-garrix&mix=1#roam/sunset/play-cj) opens a separate [Tomorrowland recording](https://soundcloud.com/tomorrowland/tomorrowland-friendship-mix-with-martin-garrix-january-2025) while you explore as CJ. Press **Play set** or **Play mix** to connect.
 
-- Open **Lineup** or press **Y**. Select a time for the stage view or an artist for playback. Search spans all three days. **All sets** includes filters for **Audio mixes**, **DJ picks**, **Thailand videos** and **All videos**. Select **All stages** when starting from a single stage. Use the heart to build **My Plan**. **Autoplay** can advance through the current selection.
-- Tap the artist name on a phone to reveal the queue and controls. **Join** takes you to the artist’s island stage at the scheduled time. A mix keeps playing as you walk, change cameras or meet guests. Close the player to stop it. The original scores are under **Island Radio**.
+- Open **Lineup** or press **Y**. Select **Artists** to browse A–Z. Choose a name for the recording picker, a time for the stage view or the circular play button to start immediately. Search spans all three days. **All sets** includes filters for **Full sets**, **Audio mixes**, **DJ picks**, **Thailand videos** and **All videos**. Select **All stages** when starting from a single stage. Use the heart to build **My Plan**. **Autoplay** can advance through the current selection.
+- Tap the artist name on a phone to reveal the queue and controls. **Recordings** lets you change shows. You can share the current address for a specific catalog choice. Personal YouTube URLs stay on this device. **Join** takes you to the artist’s island stage at the scheduled time. A mix keeps playing as you walk, change cameras or meet guests. Close the player to stop it. The original scores are under **Island Radio**.
 - The light rig and dancers follow the player clock at an estimated tempo. Tap **B** on the beat several times or use **Tap beat** to adjust timing during a set. Music sync and Motion must be on for the full light show. An external window has no link to the game clock.
-- Some videos can only be watched on YouTube. The player offers the original watch page, a retry and alternate music where available. With the link button, paste a single YouTube video URL for a slot. The game keeps only its ID in this browser. Unlinked slots open a search and link form.
+- Some videos can only be watched on YouTube. The player offers the original watch page, a retry and alternate music where available. With the link button, paste a single YouTube video URL for a slot. The game keeps only its ID in this browser. Each artist’s recording picker also links to a YouTube search.
 - Players load on request through the [YouTube IFrame API](https://developers.google.com/youtube/iframe_api_reference) and [SoundCloud Widget API](https://developers.soundcloud.com/docs/api/html5-widget). Streaming needs an online browser and HTTP or HTTPS. Playback availability depends on the source and the browser. No streamed media is bundled in the game. The local HTML edition includes the timetable and Island Radio.
 
 ### Sources and coverage
@@ -186,7 +188,7 @@ The renderer is hybrid. WebGL 2 rasterizes the primary surfaces, then shaders tr
 - `journal.js` checks the activity at exposure time, stores the six photos locally and lays out the souvenir.
 - `app.js`, `view.js`, `preview.js`, `controls.js`, `data.js`, `radio.js` and `schedule.js` contain navigation, preset lenses, user input, audio and planning. The game assets load from the site itself. The optional streaming players connect to their providers on demand. The About link opens the official photographs on request.
 
-The timetable and player are in `timetable.js`, `schedule.js`, `concert.js`, `stream.js` and `audio-stream.js`. Recording IDs, source labels and timing live in `recordings.js`, `mixes.js` and `set-clock.js`. Run `node tools/concert.mjs` for the schedule, source and clock checks.
+The timetable and player are in `timetable.js`, `schedule.js`, `concert.js`, `stream.js` and `audio-stream.js`. Recording IDs, source labels and timing live in `videos.js`, `recordings.js`, `mixes.js` and `set-clock.js`. Run `node tools/concert.mjs` for the schedule, source and clock checks.
 
 ## Check or rebuild assets
 

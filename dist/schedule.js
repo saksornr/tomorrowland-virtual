@@ -2,15 +2,16 @@ import {stages} from './data.js';
 import {sets,time,days,dateLabel,venues,byId} from './timetable.js';
 import {featured,setArtwork} from './concert.js';
 import {icon} from './icons.js';
-import {picks,searchURL,videoId} from './recordings.js';
+import {picks,searchURL,videoId,videoLabel,runtime} from './recordings.js';
 
 const escape=value=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const fold=value=>value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
 const searchTerms=new Map(sets.map(s=>[s,fold([s.artist,venues[s.venue].name,
   stages[s.stage].name,stages[s.stage].genre].join(' '))]));
 const check=(a,b)=>a.id!==b.id&&a.day===b.day&&a.start<b.end&&a.end>b.start;
-const dateTabs=day=>'<div class="days" role="group" aria-label="Festival day">'+days.map((name,i)=>
-  '<button data-day="'+i+'" aria-pressed="'+(i===day)+'" title="'+dateLabel(i)+'">'+name.slice(0,3)+' '+(i+11)+'</button>').join('')+'</div>';
+const dateTabs=(day,directory)=>'<div class="days" role="group" aria-label="Festival day or artist directory">'+days.map((name,i)=>
+  '<button data-day="'+i+'" aria-pressed="'+(i===day&&!directory)+'" title="'+dateLabel(i)+'">'+name.slice(0,3)+' '+(i+11)+'</button>').join('')+
+  '<button id="artistDirectory" aria-pressed="'+directory+'">Artists</button></div>';
 
 export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catalogue,original}){
   // Numeric bookmarks from the fictional schedule must never silently
@@ -18,9 +19,9 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
   const stored=storage.get('plan26');
   const saves=new Set((Array.isArray(stored)?stored:[]).filter(id=>byId.has(id)));
   const count=document.querySelector('#count');
-  let day=0,filter=-1,stage=-1,plan=false,query='',kind='all',selection=[],scroll=0;
+  let day=0,filter=-1,stage=-1,plan=false,directory=false,query='',kind='all',selection=[],scroll=0;
   const find=id=>panel.querySelector('#'+id);
-  const acrossDays=()=>!!query.trim()||kind==='picks'||kind==='mixes';
+  const acrossDays=()=>directory||!!query.trim()||kind==='picks'||kind==='mixes';
   const sourceFor=s=>catalogue.get(s,kind);
   const saved=s=>saves.has(s.id);
   const savedSets=()=>sets.filter(saved);
@@ -40,26 +41,39 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
     const overlap=yes?marked.filter(other=>check(s,other)):[];
     const warning=overlap.length?'<em>'+icon('alert',13)+'Overlaps '+escape(overlap.map(o=>o.artist).join(' and '))+'</em>':'';
     const venue=venues[s.venue].name;
-    const second=clip?.event??'Find a set';
+    const second=videoLabel(clip);
     const title=escape(s.artist+' · '+venue+' · '+dateLabel(s.day)+' at '+time(s.start));
     const label=(clip?'Play ':'Find a video for ')+title+' · '+escape(second);
     return `<article class="set" data-slot="${s.id}" style="--c:${st.hue}">
       <button class="set-time" data-visit="${s.stage}" title="Visit ${st.name}" aria-label="Visit ${st.name} at ${time(s.start)}">${time(s.start)}<small>${time(s.end)}</small></button>
-      <button class="set-link" data-show="${s.id}" aria-label="${label}" title="${label}">
-        <span><b>${escape(s.artist)}</b><small>${venue} · ${escape(second)}</small>${warning}</span>
-        <i class="${clip?'video-play':'video-link'}">${icon(clip?.audio?'headphones':clip?'play':'link',15)}</i>
+      <button class="set-link" data-choose="${s.id}" aria-label="Choose a recording for ${title}" title="Choose a recording">
+        <span><b>${escape(s.artist)} ${icon('right',12)}</b><small>${venue} · ${escape(second)}</small>${warning}</span>
+      </button>
+      <button class="quickPlay ${clip?'video-play':'video-link'}" data-show="${s.id}" aria-label="${label}" title="${label}">
+        ${icon(clip?.audio?'headphones':clip?'play':'link',15)}
       </button>
       <button class="star" aria-pressed="${yes}" title="${yes?'Remove from My Plan':'Add to My Plan'}" aria-label="${yes?'Remove ':'Save '}${title}" data-save="${s.id}">${icon('plan',20)}</button>
     </article>`;
   }
+  function artistRow(s){
+    const options=catalogue.choices(s),n=options.filter(v=>!v.audio).length,audio=options.length-n;
+    const bits=[];
+    const initials=s.artist.split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase();
+    if(n)bits.push(n+' YouTube video'+(n===1?'':'s'));
+    if(audio)bits.push(audio+' audio mix'+(audio===1?'':'es'));
+    return `<button class="artistRow" data-choose="${s.id}">
+      <i aria-hidden="true" style="--tint:${stages[s.stage].hue}"><img loading="lazy" src="${setArtwork(s,true)}" alt="">${escape(initials)}</i>
+      <span><b>${escape(s.artist)}</b><small>${bits.join(' · ')||'Find a recording'}</small></span>
+      ${icon('right',15)}</button>`;
+  }
   function feature(rows){
     const show=featured(stage,day);
-    const s=rows.includes(show)?show:rows.find(s=>catalogue.get(s)?.local)??rows.find(s=>catalogue.get(s));
+    const s=rows.includes(show)&&sourceFor(show)?show:rows.find(s=>sourceFor(s)?.local)??rows.find(sourceFor);
     if(!s)return '';
     const clip=sourceFor(s);
-    return `<button class="feature" data-show="${s.id}" aria-label="Play ${escape(s.artist)} · ${escape(clip.event)} on ${clip.audio?'SoundCloud':'YouTube'}">
+    return `<button class="feature" data-show="${s.id}" aria-label="Play ${escape(s.artist)} · ${escape(videoLabel(clip))} on ${clip.audio?'SoundCloud':'YouTube'}">
       <img src="${setArtwork(s)}" alt="">
-      <span><small>${icon('pulse',15)}${escape(clip.event)}</small><strong>${escape(s.artist)}</strong>
+      <span><small>${icon('pulse',15)}${escape(videoLabel(clip))}</small><strong>${escape(s.artist)}</strong>
       <span>${venues[s.venue].name} · ${time(s.start)} ICT</span></span>
       <i>${icon('play',18)}</i></button>`;
   }
@@ -70,8 +84,8 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
       el.innerHTML=icon(active?'pause':'play',14)+'Island Radio · '+stages[stage].track;
     }
     const current=radio.show?.current;
-    for(const row of panel.querySelectorAll('[data-show]')){
-      const match=row.dataset.show===current?.id;
+    for(const row of panel.querySelectorAll('[data-show],[data-choose]')){
+      const match=(row.dataset.show??row.dataset.choose)===current?.id;
       if(match)row.setAttribute('aria-current','true');
       else row.removeAttribute('aria-current');
     }
@@ -87,7 +101,7 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
       (!needle||searchTerms.get(s).includes(needle)));
     selection=plan||kind==='all'?scoped:scoped.filter(s=>{
       const clip=sourceFor(s);
-      if(kind==='picks')return picks.includes(s.artist);
+      if(kind==='picks')return picks.includes(s.artist)&&!!clip;
       if(kind==='local')return clip?.local;
       if(kind==='video')return clip&&!clip.audio;
       return clip;
@@ -99,7 +113,12 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
         <button class="primary" id="explore">Explore lineup</button></div>`;
       return;
     }
-    const totals=selection.length+' '+(selection.length===1?'set':'sets');
+    if(directory){
+      const unique=new Map();
+      for(const s of selection)if(!unique.has(s.artist))unique.set(s.artist,s);
+      selection=[...unique.values()].sort((a,b)=>a.artist.localeCompare(b.artist,'en',{sensitivity:'base'}));
+    }
+    const totals=selection.length+' '+(directory?'artist':'set')+(selection.length===1?'':'s');
     let body='';
     if(!plan&&!acrossDays())body=feature(selection);
     if(plan){
@@ -110,7 +129,7 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
     }else{
       const options=['All stages',...venues.map(v=>v.name)].map((name,i)=>
         '<option value="'+(i-1)+'"'+(filter===i-1?' selected':'')+'>'+name+'</option>').join('');
-      const records=[['all','All sets'],['mixes','Audio mixes'],['picks','DJ picks'],['local','Thailand videos'],['video','All videos']].map(([id,name])=>
+      const records=[['all','All sets'],['full','Full sets'],['mixes','Audio mixes'],['picks','DJ picks'],['local','Thailand videos'],['video','All videos']].map(([id,name])=>
         '<option value="'+id+'"'+(kind===id?' selected':'')+'>'+name+'</option>').join('');
       body+='<div class="subline">'+(stage<0?
         '<select aria-label="Filter by stage" id="filter">'+options+'</select>':
@@ -123,13 +142,15 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
     if(!selection.length){
       body+='<div class="saved-empty"><i>'+icon('search',26)+'</i><h3>No matching sets</h3><p>Try another artist, stage or recording.</p><button class="primary" id="showAll">Clear filters</button></div>';
     }
-    for(const [i] of days.entries()){
+    if(directory){
+      body+=selection.map(artistRow).join('');
+    }else for(const [i] of days.entries()){
       const rows=selection.filter(s=>s.day===i);
       if(!rows.length)continue;
       if(plan||acrossDays())body+='<h3 class="result-label">'+dateLabel(i)+'</h3>';
       body+=rows.map(s=>row(s,marked)).join('');
     }
-    if(selection.length)body+='<p class="schedule-note">Times are local to Thailand. Video labels show where the recording was made. Select a time to visit the island stage.</p>';
+    if(selection.length&&!directory)body+='<p class="schedule-note">Choose an artist for more recordings or a time to visit a stage. Times are local to Thailand.</p>';
     container.innerHTML=body;
     container.scrollTop=position;
     refreshMusic();
@@ -139,18 +160,19 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
     const source=stage>=0?'<button id="stageRadio"></button>':'<button id="original">'+icon('lineup',13)+'Island Radio</button>';
     const search='<div class="find">'+icon('search',18)+'<input type="text" autocomplete="off" spellcheck="false" placeholder="Search artists or stages" aria-label="Search artists, stages or genres"><button id="clear" aria-label="Clear search">'+icon('close',17)+'</button></div>';
     content.innerHTML='<div class="edition"><span>Thailand 2026 · ICT</span>'+source+'</div>'+
-      (!plan?'<div class="filters">'+search+dateTabs(day)+'</div>':'')+
+      (!plan?'<div class="filters">'+search+dateTabs(day,directory)+'</div>':'')+
       '<div class="scroller" id="results"></div>';
     if(!plan){
       content.querySelector('.find input').value=query;
-      content.querySelector('.days').hidden=acrossDays();
+      content.querySelector('.days').hidden=!directory&&acrossDays();
     }
     results();
   }
-  function setup(active,selected,focusSet){
+  function setup(active,selected,focusSet,artists=false){
+    directory=artists;
     plan=active==='plan';stage=selected;query='';
     if(focusSet)day=focusSet.day;
-    if(plan||stage>=0||focusSet){filter=-1;kind='all'}
+    if(plan||stage>=0||focusSet||directory){filter=-1;kind='all'}
     panel.insertAdjacentHTML('beforeend','<div id="listBody"></div>');
     paint();
   }
@@ -158,21 +180,38 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
     const input=panel.querySelector('.find input');
     if(!input)return;
     input.value=query=value;
-    panel.querySelector('.days').hidden=acrossDays();
+    panel.querySelector('.days').hidden=!directory&&acrossDays();
     results();
     find('results').scrollTop=0;
   }
   function playVideo(s){
-    playSet(s,selection,plan?'plan':kind==='mixes'?'mixes':'lineup');
+    playSet(s,selection,plan?'plan':kind==='all'?'lineup':kind);
   }
   function edit(s){
-    const clip=catalogue.get(s);
+    const choices=catalogue.choices(s);
+    const remembered=catalogue.get(s);
+    const selected=radio.show?.current===s?radio.show.recording:remembered;
+    const slots=sets.filter(other=>s.artist===other.artist);
+    const sources=choices.map((clip,index)=>{
+      const provider=clip.audio?'SoundCloud':'YouTube';
+      const label=clip.custom?'Your YouTube link':videoLabel(clip);
+      const playing=clip.id===radio.show?.recording?.id&&radio.show.current===s;
+      const detail=clip.custom?clip.id:provider+' · '+clip.channel;
+      return `<button class="sourceChoice" data-source="${index}" aria-current="${selected?.id===clip.id}"
+          aria-label="Play ${escape(label)} · ${escape(detail)} · ${runtime(clip)}">
+        <i>${icon(playing&&radio.show.playing?'pulse':clip.audio?'headphones':'play',16)}</i>
+        <span><b>${escape(label)}</b><small>${escape(detail)}</small></span>
+        <time>${runtime(clip)}</time></button>`;
+    }).join('');
+    const multiple=slots.length>1;
+    const where=slot=>dateLabel(slot.day)+' · '+time(slot.start)+' ICT · '+venues[slot.venue].name;
     scroll=find('results').scrollTop;
     const content=find('listBody');
     content.innerHTML=`<div class="scroller sourceForm" data-slot="${s.id}">
-      <button id="backToSets">${icon('left',16)}Back to sets</button>
+      <button id="backToSets">${icon('left',16)}Back to ${directory?'artists':plan?'My Plan':'sets'}</button>
       <h3>${escape(s.artist)}</h3>
-      <p>${dateLabel(s.day)} · ${time(s.start)} ICT · ${venues[s.venue].name}</p>
+      ${multiple?'<select aria-label="Festival slot" id="whichSlot">'+slots.map(slot=>'<option value="'+slot.id+'"'+(slot===s?' selected':'')+'>'+where(slot)+'</option>').join('')+'</select>':'<p>'+where(s)+'</p>'}
+      ${sources?'<h4>Choose a recording</h4><div class="sourceChoices">'+sources+'</div><p class="rememberSource">Your choice is remembered for this slot on this device.</p>':''}
       <a href="${searchURL(s.artist)}" target="_blank" rel="noopener">Find a set on YouTube ${icon('open',16)}</a>
       <form id="setLink">
         <label for="videoLink">YouTube link</label>
@@ -180,16 +219,33 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
         <span id="linkNote" role="status">Saved for this time slot on this device.</span>
         <button class="primary capsule">${icon('play',15)}Play set</button>
       </form>
-      ${clip?.custom?'<button id="forgetLink">Remove my link</button>':''}
+      ${choices.some(o=>o.custom)?'<button id="forgetLink">Remove my link</button>':''}
       <button class="chip" data-visit="${s.stage}">${icon('pin',16)}Visit ${stages[s.stage].name}${icon('right',16)}</button></div>`;
     const back=()=>{
       paint();find('results').scrollTop=scroll;
-      panel.querySelector('article [data-show="'+s.id+'"]')?.focus({preventScroll:true});
+      panel.querySelector('[data-choose="'+s.id+'"]')?.focus({preventScroll:true});
     };
     find('backToSets').onclick=back;
-    if(clip?.custom)find('forgetLink').onclick=()=>{
+    if(multiple)find('whichSlot').onchange=e=>{
+      const other=byId.get(e.target.value);
+      const y=scroll;
+      paint();find('results').scrollTop=y;edit(other);
+    };
+    for(const button of content.querySelectorAll('[data-source]')){
+      button.onclick=()=>{
+        const choice=choices[Number(button.dataset.source)];
+        const saved=catalogue.choose(s,choice.id);
+        let from=plan?'plan':'lineup',queue=selection;
+        if(!plan&&choice.audio){
+          from='mixes';queue=sets.filter(slot=>catalogue.get(slot,'mixes'));
+        }
+        playSet(s,queue,from,choice);
+        if(!saved)toast('Recording selected for this visit only');
+      };
+    }
+    if(find('forgetLink'))find('forgetLink').onclick=()=>{
       catalogue.replace(s,null);
-      if(radio.show?.current===s)radio.show.close();
+      if(radio.show?.current===s&&radio.show.recording?.custom)radio.show.close();
       back();
     };
     find('setLink').onsubmit=e=>{
@@ -203,7 +259,7 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
       playSet(s,selection,plan?'plan':'lineup');
       if(!persisted)toast('Link saved for this visit only');
     };
-    find('videoLink').focus({preventScroll:true});
+    (content.querySelector('.sourceChoice')??find('videoLink')).focus({preventScroll:true});
   }
   panel.addEventListener('input',e=>{
     if(e.target.matches('.find input'))search(e.target.value);
@@ -213,7 +269,7 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
     if(id==='filter')filter=Number(e.target.value);
     else if(id==='recordings'){
       kind=e.target.value;
-      panel.querySelector('.days').hidden=acrossDays();
+      panel.querySelector('.days').hidden=!directory&&acrossDays();
     }
     else return;
     results();find('results').scrollTop=0;
@@ -223,7 +279,19 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
     const button=e.target.closest('button');
     if(!button||!button.closest('#listBody'))return;
     const d=button.dataset;
+    if(button.id==='artistDirectory'){
+      directory=true;kind='all';filter=-1;
+      if(stage>=0){tab('artists');return}
+      paint();find('artistDirectory').focus({preventScroll:true});
+      return;
+    }
+    if(d.choose){edit(byId.get(d.choose));return}
     if(d.day!==undefined){
+      if(directory){
+        directory=false;day=Number(d.day);kind='all';query='';
+        paint();panel.querySelector('[data-day="'+day+'"]').focus({preventScroll:true});
+        return;
+      }
       day=Number(d.day);
       for(const b of panel.querySelectorAll('[data-day]'))b.setAttribute('aria-pressed',b===button);
       results();find('results').scrollTop=0;

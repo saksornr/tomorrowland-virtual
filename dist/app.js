@@ -9,9 +9,9 @@ import {soundscape} from './soundscape.js';
 import {socialUI} from './social.js';
 import {icon} from './icons.js';
 import {schedule} from './schedule.js';
-import {catalogue,otherVideos} from './recordings.js';
+import {catalogue,videoChoices} from './recordings.js';
 import {sets} from './timetable.js';
-import {concert,featured,setArtwork,setSlug,setKey} from './concert.js';
+import {concert,featured,setArtwork,setSlug,recordingLink} from './concert.js';
 import {gestures,markerLayout,mapTap,firstPersonControls} from './controls.js';
 import {gamepad} from './gamepad.js';
 import {displayTime,minuteOf,nearestLight,readTime,timeLink} from './daylight.js';
@@ -164,15 +164,12 @@ for(const key of ['keydown','pointerdown','click'])doc.addEventListener(key,e=>{
 });
 const videos=catalogue(storage);
 let discover=location.protocol!=='file:'&&storage.get('station')!=='radio',pick=null;
+const params=new URLSearchParams(location.search);
 const book=schedule({panel,storage,toast,visit:visitSlot,tab,radio,play,playSet,catalogue:videos,original});
 function syncSetLink(){
   if(location.protocol==='file:')return;
-  const url=new URL(location.href),clip=shows.recording;
-  if(clip&&!clip.custom)url.searchParams.set('set',clip.short?clip.id:setKey(shows.current));
-  else url.searchParams.delete('set');
-  if(clip?.audio)url.searchParams.set('mix','1');
-  else url.searchParams.delete('mix');
-  if(url.href!==location.href)history.replaceState(history.state,'',url);
+  const url=recordingLink(location.href,shows.current,shows.recording);
+  if(url!==location.href)history.replaceState(history.state,'',url);
 }
 const shows=radio.show=concert({
   catalogue:videos,radio,book,toast,
@@ -185,7 +182,7 @@ const shows=radio.show=concert({
   },
   browse(set,edit=false){
     if(social.active())social.reset();
-    dismiss();tab('allSets',set);
+    dismiss();tab(edit?'allSets':'artists',set);
     if(edit)book.edit(set);
   },
   join:s=>visitSlot(s.stage,s,true)
@@ -196,11 +193,11 @@ function visitSlot(i,s,forcePOV=false){
   visit(i,true,angle,mode,roaming||returnToField);
   shareView();
 }
-function playSet(s,queue,from='lineup'){
+function playSet(s,queue,from='lineup',recording){
   dismiss();closeMenu();
   if(!roaming&&!social.active())visitSlot(s.stage,s);
   discover=true;storage.set('station','sets');
-  shows.open(s,queue,{from});
+  shows.open(s,queue,{from,recording});
 }
 function offer(){
   return pick??featured(stage,0);
@@ -252,7 +249,7 @@ function playback(){
   $('cover').src=promo?setArtwork(promo,true):album(radio.index);
   $('seekBar').hidden=!!promo;
   $('song').textContent=title;
-  label($('toggle'),(active?'Pause ':'Play ')+title+(promo?' on YouTube':''));
+  label($('toggle'),(active?'Pause ':'Play ')+title+(promo?(videos.get(promo)?.audio?' on SoundCloud':' on YouTube'):''));
   tag($('toggle'),active?'pause':'play');
   book.refreshMusic();
   for(const b of pop.querySelectorAll('[data-track]')){
@@ -539,7 +536,7 @@ function settings(){
           ${still?'':'<div><dt>Friends</dt><dd>Share a story or a dance, then choose Be friends. '+(touch?'Tap the friends icon':'Press J')+' to meet again or invite someone to a different stage. Friends stay on this device.</dd></div>'}
           ${still?'':'<div><dt>Dance together</dt><dd>Follow their lead or choose a move.'+(touch?'':' Use number keys to reply. G starts or ends the dance, V toggles voices, Esc goes back.')+' On a controller, press right to talk or left for friends, then use the D-pad, A and B.</dd></div>'}
           <div><dt>Hide controls</dt><dd>${touch?'Eye button':'H'}</dd></div>
-          <div><dt>DJ sets</dt><dd>Choose Lineup${touch?'':' or press Y'}. Choose an artist for YouTube or filter by Audio mixes for SoundCloud. Select a time to visit a stage or use the link icon to add your own recording. Press B or tap the beat to adjust the lights. Island Radio plays offline.</dd></div>
+          <div><dt>DJ sets</dt><dd>Choose Lineup${touch?'':' or press Y'}. Select Artists for the A–Z list. Choose a name for recordings or use the play button for your favorite. Select a time to visit a stage or use the link icon to add your own recording. Press B or tap the beat to adjust the lights. Island Radio plays offline.</dd></div>
           <div><dt>Set controls</dt><dd>The player stays visible while you explore. Tap the beat${touch?'':' or press B'} with the music to adjust the lighting and dance tempo. Starting tempos are estimates.</dd></div>
           <div><dt>Play or pause</dt><dd>${touch?'Radio button':'Radio button or Space outside Free Roam'}</dd></div>
           ${still||touch?'':'<div><dt>Island sounds</dt><dd>V in Free Roam or Attendee POV</dd></div>'}
@@ -577,6 +574,7 @@ function dismiss(){
   if(roaming)view?.pause(false);
   hideToast();
   delete body.dataset.panel;
+  if(params.has('artists')||params.has('artist'))syncSetLink();
   panel.hidden=$('scrim').hidden=true;
   panel.replaceChildren();
   tabs('map');
@@ -584,7 +582,7 @@ function dismiss(){
   lastFocus=null;
 }
 function tab(name,focusSet){
-  const all=name==='allSets';
+  const artists=name==='artists',all=name==='allSets'||artists;
   if(all)name='lineup';
   walking.stop();hideWalkHint();hideToast();closeMenu();
   if(name==='map'||!all&&body.dataset.panel===name){dismiss();return}
@@ -601,7 +599,7 @@ function tab(name,focusSet){
   if(name==='destinations')roamHud.destinations(panel);
   else if(name==='album')roamHud.memories(panel);
   else if(name==='guide')settings();
-  else book.setup(name,st?stage:-1,focusSet);
+  else book.setup(name,st?stage:-1,focusSet,artists);
   clicks('dismiss',dismiss);
   panel.hidden=$('scrim').hidden=false;
   tabs(name==='guide'?null:name);
@@ -901,17 +899,26 @@ $('markers').hidden=!config.labels;
 if(roaming)explore(false,requested.arrival);
 else visit(stage,false,shot,light,false,requested.facingCrowd);
 playback();
-const requestedSet=new URLSearchParams(location.search).get('set');
+const requestedSet=params.get('set');
 if(requestedSet){
   const s=sets.find(s=>setSlug(s)===requestedSet||s.id===requestedSet||
-    otherVideos.get(s.artist)?.id===requestedSet);
+    videoChoices.get(s.artist)?.some(clip=>clip.id===requestedSet));
   if(s&&videos.get(s)){
     if(!roaming&&stage<0)visitSlot(s.stage,s,true);
-    const alternate=otherVideos.get(s.artist);
-    const audio=new URLSearchParams(location.search).get('mix')==='1'&&videos.get(s,'mixes');
-    const list=audio?sets.filter(s=>videos.get(s,'mixes')):series(s);
-    shows.open(s,list,{start:false,from:audio?'mixes':'lineup',recording:alternate?.id===requestedSet?alternate:null});
+    const mix=params.get('mix'),vid=params.get('v');
+    const clips=videos.choices(s).filter(clip=>!clip.custom);
+    const recording=(mix?clips.find(c=>c.audio&&(mix==='1'||c.id.endsWith('/'+mix))):
+      clips.find(c=>!c.audio&&(c.id===vid||c.id===requestedSet)))??clips[0];
+    if(recording){
+      const list=recording.audio?sets.filter(s=>videos.get(s,'mixes')):series(s);
+      shows.open(s,list,{start:false,from:recording.audio?'mixes':'lineup',recording});
+    }
   }
+}else if(params.has('artists')||params.has('artist')){
+  const name=params.get('artist');
+  const selected=sets.find(s=>s.id===name||setSlug(s)===name);
+  tab('artists',selected);
+  if(selected)book.edit(selected);
 }
 async function load(){
   const context=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});

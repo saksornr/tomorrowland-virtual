@@ -1071,9 +1071,9 @@ body:has(#pop:not([hidden])) #nearby{display:none!important}
 #results .set-link span{min-width:0;flex:1;padding-left:12px;border-left:2px solid var(--c);gap:3px}
 #results .set-link b{font-size:15px;font-variant-numeric:normal;line-height:1.2}
 #results .set-link small{font-size:12px;line-height:1.35;font-weight:450}
-.set-link>i{display:grid;place-items:center;border-radius:50%;width:33px;height:33px;flex:none;color:var(--gold);background:#ffe3ae13}
-.set-link .video-link{color:var(--muted);background:var(--light)}
-.set-link:hover .video-play,.set-link[aria-current]>i{background:var(--amber);color:#1b1422}
+.quickPlay{display:grid;place-items:center;border-radius:50%;width:33px;height:33px;flex:none;color:var(--gold);background:#ffe3ae13}
+.quickPlay.video-link{color:var(--muted);background:var(--light)}
+.quickPlay:hover,.quickPlay[aria-current]{background:var(--amber);color:#1b1422}
 .set-link[aria-current] b{color:var(--gold)}
 .schedule-note,.sourceForm p,.sourceForm form span{font-size:13px;line-height:1.5;color:var(--muted);margin:14px 0}
 .sourceForm h3{font-size:25px;line-height:1.15;margin:16px 0 4px;letter-spacing:-.024em}
@@ -1101,7 +1101,7 @@ body:has(#pop:not([hidden])) #nearby{display:none!important}
   #results .star{width:32px}
   #results .set-link b{font-size:14px}
   #results .set-link small{font-size:11.5px}
-  .set-link>i{width:29px;height:29px}
+  .quickPlay{width:29px;height:29px}
 }
 @container game (max-height:560px){
   #listBody .filters{gap:4px;padding-inline:15px;padding-bottom:3px}
@@ -1287,4 +1287,50 @@ body:has(#pop:not([hidden])) #nearby{display:none!important}
 }
 @media(max-width:359px),(max-height:505px) and (orientation:landscape){
   .switchSet,#swapSource,.setSlate:has(.retryOptions) .switchSet{font-size:11.5px;padding-inline:6px}
+}
+
+/* Browse by billing and choose a recording before opening a player. */
+#results .set-link b svg{vertical-align:middle;opacity:.64;display:inline}
+#results .set-link:hover b{color:var(--gold)}
+#artistDirectory{display:flex;align-items:center;gap:5px}
+#artistDirectory:not([aria-pressed=true]){color:var(--gold)}
+.artistRow,.sourceChoice{width:100%;display:flex;align-items:center;gap:12px;text-align:left;white-space:normal;border-radius:12px}
+.artistRow{padding:10px 8px 10px 4px}
+.artistRow i{width:44px;height:44px;position:relative;isolation:isolate;overflow:hidden;flex:none;display:grid;place-items:center;
+  border-radius:50%;font-size:14px;letter-spacing:.01em;font-weight:710;font-style:normal;color:#fff9ef;background:#111023;
+  border:1px solid color-mix(in srgb,var(--tint) 46%,transparent);text-shadow:0 1px 3px #05040c}
+.artistRow img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;opacity:.48}
+.artistRow i:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(132deg,color-mix(in srgb,var(--tint) 36%,transparent),#04041666 75%)}
+.artistRow span,.sourceChoice span{display:grid;gap:4px;flex:1;min-width:0}
+.artistRow b,.sourceChoice b{color:#fff9f3;font-weight:640;font-size:15px;line-height:1.22;overflow-wrap:anywhere}
+.artistRow small,.sourceChoice small{font-size:12px;color:var(--muted);font-weight:480;line-height:1.35;overflow-wrap:anywhere}
+.artistRow svg,.artistRow[aria-current=true] b{color:var(--gold)}
+.artistRow:hover,.sourceChoice:hover{background:var(--light)}
+.sourceChoices{display:grid;gap:6px}
+.sourceChoice{padding:11px 10px;gap:10px;border:1px solid var(--hair);background:#ffffff06}
+.sourceChoice[aria-current=true]{background:#ffe0a210;border-color:#ffda8b6b}
+.sourceChoice i{display:grid;width:32px;height:32px;place-items:center;border-radius:50%;color:var(--gold);flex:none;background:#ffffff0e}
+.sourceChoice[aria-current=true] i,.sourceChoice:hover i{background:var(--amber);color:#221626}
+.sourceChoice b{font-size:14.5px}
+.sourceChoice time{font-weight:560;font-size:12px;color:var(--gold);font-variant-numeric:tabular-nums}
+.sourceForm h4{margin:20px 0 10px;font-size:14px;color:var(--gold);font-weight:610}
+.sourceForm .rememberSource{font-size:12px;margin:10px 0 4px}
+.sourceForm a{color:var(--gold)}
+.sourceForm select{width:100%;padding-inline:9px;min-height:39px;font-size:13px}
+.sourceForm #forgetLink{display:flex;margin:0 0 16px}
+#selectRecording{display:flex;width:100%;justify-content:flex-start;border-radius:10px;min-height:39px;padding:7px 12px;border:1px solid var(--edge);background:#ffffff0a;font-size:13px;gap:9px;margin-top:12px}
+#selectRecording:hover{border-color:var(--gold)}
+#selectRecording i,.sourceChoice i{display:grid;place-items:center}
+#selectRecording svg{width:16px;height:16px;color:var(--gold)}
+#selectRecording i:last-child{margin-left:auto}
+#swapSource{margin-top:7px;white-space:normal;line-height:1.3;padding:6px 10px}
+#listBody .days button{font-size:13px}
+@container game (max-width:385px){
+  #listBody .days button{font-size:11.5px}
+  .artistRow{gap:9px;padding-inline:0 3px}
+  .sourceChoice{padding:10px 7px;gap:7px}
+  .sourceChoice i{width:28px;height:28px}
+  .sourceChoice b{font-size:13.5px}
+  .sourceChoice small{font-size:11.5px}
+  .sourceChoice time{font-size:11.5px}
 }
