@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101223">
-<meta name="description" content="Meet festival guests, make friends and dance together at five stages in TMR Lands. Explore on foot or by boat and hear original music.">
+<meta name="description" content="Meet festival guests, make friends and dance together at five stages in TMR Lands. Play DJ sets from Tomorrowland Thailand 2026 while you explore.">
 <title>TMR Lands — Festival Island</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="preload" href="vendor/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -16,6 +16,7 @@
 </head>
 <body data-view="map">
 <main id="app">
+<div id="playfield"><div id="scene">
   <div id="backdrop" aria-hidden="true"></div>
   <canvas id="island" tabindex="0" aria-label="Interactive festival island. Drag to rotate, scroll to zoom, or select a stage. Use the arrow keys to orbit."></canvas>
   <div class="vignette" aria-hidden="true"></div>
@@ -98,7 +99,7 @@
   <div id="radio" class="surface" role="group" aria-label="Island Radio">
     <button id="tune" title="Island Radio tracks" aria-label="Island Radio tracks" aria-expanded="false">
       <div class="album"><img id="cover" alt="" src="assets/record.webp"></div>
-      <span class="track"><span class="station"><i id="bars" aria-hidden="true"><b></b><b></b><b></b><b></b></i>Island Radio</span><strong id="song" aria-live="polite">Golden Hour</strong></span>
+      <span class="track"><span class="station"><i id="bars" aria-hidden="true"><b></b><b></b><b></b><b></b></i><span id="station">Island Radio</span></span><strong id="song" aria-live="polite">Golden Hour</strong></span>
     </button>
     <div class="controls">
       <button id="prev" aria-label="Previous track" title="Previous track"><i data-i="prev"></i></button>
@@ -167,6 +168,40 @@
   <div id="toast" role="status"></div>
   <div id="loading" role="status" aria-live="polite"><span></span>Loading 3D view</div>
   <noscript>This experience needs JavaScript to render the festival.</noscript>
+</div></div>
+<aside id="concert" aria-label="DJ set player" hidden>
+  <div class="bill">
+    <button id="browseSets" title="Browse DJ sets (Y)" aria-label="Browse DJ sets"><i data-i="lineup"></i></button>
+    <button id="setName" title="Set details" aria-controls="showOptions" aria-expanded="false">
+      <strong id="headliner"></strong><small id="eventName"></small>
+    </button>
+    <button id="skipShow" title="Next DJ set" aria-label="Next DJ set"><i data-i="next"></i></button>
+    <a id="watch" target="_blank" rel="noopener" title="Watch on YouTube" aria-label="Watch on YouTube">YouTube<i data-i="open"></i></a>
+    <button id="stopShow" title="Close and stop the set" aria-label="Close and stop the set"><i data-i="close"></i></button>
+  </div>
+  <div id="setScreen"></div>
+  <div class="showDetails" id="showOptions">
+    <div class="showBody">
+      <div class="sourceLine"><span id="onAir" role="status"></span><span id="channel"></span></div>
+      <p id="slotTime"></p>
+      <div class="showActions">
+        <button id="joinShow" class="primary"><i data-i="person"></i><span></span></button>
+        <button id="slotHeart" class="star" aria-pressed="false" title="Add to My Plan"><i data-i="plan"></i></button>
+        <button id="editVideo" aria-label="Change YouTube link" title="Change YouTube link"><i data-i="link"></i></button>
+      </div>
+      <button id="swapSource" hidden></button>
+      <button id="sideBySide" class="sideLink">Open in a separate window<i data-i="open"></i></button>
+      <div class="pulse">
+        <button id="tapTempo" title="Tap along with the music to set the light and dance tempo (B)"><i data-i="pulse"></i>Tap beat</button>
+        <span id="bpm"></span><button id="resetBeat" aria-label="Reset tempo" title="Reset tempo"><i data-i="turn"></i></button>
+      </div>
+    </div>
+    <div class="queue">
+      <div class="queueTitle"><strong id="upLabel">Up next</strong><label for="chain">Autoplay<input type="checkbox" id="chain"></label></div>
+      <div id="upNext"></div>
+    </div>
+  </div>
+</aside>
 </main>
 <script type="module" src="app.js"></script>
 </body>

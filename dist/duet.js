@@ -23,6 +23,7 @@ export class Duet{
     this.steps=jam?footwork:steps;
     this.labels=jam?rhythms:moves;
     this.radio=radio;
+    radio=radio.timing??radio;
     this.bpm=radio.bpm||120;
     this.started=this.last=now;
     this.beats=radio.active?radio.position*this.bpm/60%8:0;
@@ -56,7 +57,7 @@ export class Duet{
     // their weight and return their attention to the conversation.
     const rest=this.ending==null?0:reduced?1:ease((now-this.ending)/567);
     if(rest===1)return null;
-    const dt=Math.max(0,now-this.last)*.001,radio=this.radio;
+    const dt=Math.max(0,now-this.last)*.001,radio=this.radio.timing??this.radio;
     this.last=Math.max(now,this.last);
     this.bpm=radio.bpm||this.bpm;
     this.beats+=dt*this.bpm/60;

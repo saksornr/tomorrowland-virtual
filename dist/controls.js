@@ -114,7 +114,8 @@ export function markerLayout(children,north){
       if(children[0].parentElement.getClientRects().length)largest();
       return;
     }
-    const w=innerWidth,h=innerHeight,mobile=w<=760&&h>570;
+    const area=children[0].parentElement;
+    const w=area.clientWidth,h=area.clientHeight,mobile=w<=760&&h>570;
     const taken=[];
     const top=mobile?70:(h<570?53:97),bottom=h-(mobile?149:h<570?58:109);
     function overlaps(x,y,W,H){

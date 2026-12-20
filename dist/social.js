@@ -55,7 +55,7 @@ function option(key,action,label,symbol){
 }
 
 export function socialUI({world,storage,radio,surroundings,before,photo,travel,toast,trap,unmute}){
-  const nearby=$('nearby'),talk=$('talk'),friends=$('friends'),dialog=$('conversation');
+  const canvas=$('island'),nearby=$('nearby'),talk=$('talk'),friends=$('friends'),dialog=$('conversation');
   const crew=$('crew'),options=$('choices'),words=$('words');
   const book=new Friends(storage);
   const known=new Set(),upset=new Set();
@@ -145,7 +145,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
       talk.querySelector('i').innerHTML=icon(friend?'friends':'chat',18);
       talk.classList.toggle('known',!!friend);
     }
-    const x=Math.round(face.u*innerWidth),y=Math.round((face.v-face.r*1.43)*innerHeight)-19;
+    const x=Math.round(face.u*canvas.clientWidth),y=Math.round((face.v-face.r*1.43)*canvas.clientHeight)-19;
     if(changed||Math.abs(px-x)>5||Math.abs(py-y)>6){
       px=x;py=y;
       talk.style.setProperty('--sx',x+'px');
@@ -154,7 +154,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
   }
   function pick(p){
     if(!ready()||document.pointerLockElement)return null;
-    return world().social.pick(p.x/innerWidth,p.y/innerHeight);
+    return world().social.pick(p.x/canvas.clientWidth,p.y/canvas.clientHeight);
   }
   function tap(p,type){
     const who=pick(p);
@@ -175,7 +175,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     body.classList.add('social');
     nearby.hidden=true;
     selected=null;
-    for(const node of $('app').children){
+    for(const node of $('scene').children){
       if(node!==crew&&node!==dialog&&!node.inert){
         node.inert=true;
         node.dataset.socialInert='';
@@ -307,6 +307,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     world()?.refresh();
   }
   function playSong(index){
+    if(radio.show?.current)return;
     if(!radio.playing||radio.index!==index){
       radio.play(index).catch(()=>note('Music unavailable · You can still dance'));
     }
@@ -451,11 +452,14 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
         group.lastElementChild.querySelector('span').textContent=duet.leader?'Follow '+person.name:'Take the lead';
         moves.forEach((_,i)=>group.children[i].setAttribute('aria-pressed',String(duet.step===i)));
       }
-      const now=radio.playing+'-'+radio.index;
+      const source=radio.timing??radio;
+      const now=source.playing+'-'+(radio.show?.current?.id??radio.index);
       if(music!==now){
         music=now;
-        $('duetSong').innerHTML=icon(radio.playing?'pause':'play',16)+stages[radio.index].track;
-        $('duetSong').setAttribute('aria-label',(radio.playing?'Pause ':'Play ')+stages[radio.index].track);
+        const track=radio.show?.current?.artist??stages[radio.index].track;
+        $('duetSong').innerHTML=icon(source.playing?'pause':'play',16)+'<span></span>';
+        $('duetSong').lastChild.textContent=track;
+        $('duetSong').setAttribute('aria-label',(source.playing?'Pause ':'Play ')+track);
       }
       if(!still){
         const impulse=jam?1-pose.claps.player:1-(pose.beats%1);
@@ -592,7 +596,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
   };
   function resize(){
     const v=window.visualViewport;
-    const inset=typing&&v?Math.max(0,innerHeight-v.height-v.offsetTop):0;
+    const inset=typing&&v?Math.max(0,canvas.clientHeight-v.height-v.offsetTop):0;
     dialog.style.setProperty('--keyboard',inset+'px');
   }
   window.visualViewport?.addEventListener('resize',resize);
@@ -636,7 +640,8 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
   };
   $('endDance').onclick=endDance;
   $('duetSong').onclick=()=>{
-    if(radio.playing)radio.pause();
+    if(radio.show?.current)radio.show.toggle();
+    else if(radio.playing)radio.pause();
     else playSong(radio.index);
   };
 

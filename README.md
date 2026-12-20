@@ -1,6 +1,24 @@
 # TMR Lands
 
-An independent 3D festival island with a photo-based interpretation of the Consciencia MainStage at Tomorrowland Thailand 2026. The four other stages, island, acts, schedule and radio are original to this experience. The design is an approximation based on the [Thailand press photographs](https://press.thailand.tomorrowland.com/media/album/32d39b78-2562-47e8-a7a6-cf5155c94144). Exact construction dimensions, unseen surfaces, show-control files and calibrated camera data were unavailable.
+An independent 3D festival island with a photo-based interpretation of the Consciencia MainStage at Tomorrowland Thailand 2026. The island, four other stage designs and Island Radio are original. The lineup follows the December 2026 event, with optional YouTube sets and SoundCloud mixes. The design is an approximation based on the [Thailand press photographs](https://press.thailand.tomorrowland.com/media/album/32d39b78-2562-47e8-a7a6-cf5155c94144). Exact construction dimensions, unseen surfaces, show-control files and calibrated camera data were unavailable.
+
+## Hear a DJ set
+
+[Martin Garrix at MainStage](https://tomorrowland.saksorn.com/?set=martin-garrix#mainstage/time-2350/pov) opens the [Thailand video](https://www.youtube.com/watch?v=QkGIWwEzhrY). [Play his January 2025 Friendship Mix](https://tomorrowland.saksorn.com/?set=martin-garrix&mix=1#roam/sunset/play-cj) opens a separate [Tomorrowland recording](https://soundcloud.com/tomorrowland/tomorrowland-friendship-mix-with-martin-garrix-january-2025) while you explore as CJ. Press **Play set** or **Play mix** to connect.
+
+- Open **Lineup** or press **Y**. Select a time for the stage view or an artist for playback. Search spans all three days. **All sets** includes filters for **Audio mixes**, **DJ picks**, **Thailand videos** and **All videos**. Select **All stages** when starting from a single stage. Use the heart to build **My Plan**. **Autoplay** can advance through the current selection.
+- Tap the artist name on a phone to reveal the queue and controls. **Join** takes you to the artist’s island stage at the scheduled time. A mix keeps playing as you walk, change cameras or meet guests. Close the player to stop it. The original scores are under **Island Radio**.
+- The light rig and dancers follow the player clock at an estimated tempo. Tap **B** on the beat several times or use **Tap beat** to adjust timing during a set. Music sync and Motion must be on for the full light show. An external window has no link to the game clock.
+- Some videos can only be watched on YouTube. The player offers the original watch page, a retry and alternate music where available. With the link button, paste a single YouTube video URL for a slot. The game keeps only its ID in this browser. Unlinked slots open a search and link form.
+- Players load on request through the [YouTube IFrame API](https://developers.google.com/youtube/iframe_api_reference) and [SoundCloud Widget API](https://developers.soundcloud.com/docs/api/html5-widget). Streaming needs an online browser and HTTP or HTTPS. Playback availability depends on the source and the browser. No streamed media is bundled in the game. The local HTML edition includes the timetable and Island Radio.
+
+### Sources and coverage
+
+The [festival lineup](https://thailand.tomorrowland.com/en/line-up/?day=2026-12-11&page=timetable) and [archived timetable](https://www.unorthodoxmusic.co.uk/tomorrowland-thailand-2026-set-times/) cover 11–13 December 2026. The game lists 158 named time slots in Thailand time. Midnight sets stay with their festival day. The unnamed Sunday 17:00 Papillon slot is omitted.
+
+The seven programs use five island scenes. MainStage stays at MainStage, Freedom uses Tidal, Crystal Garden uses Afterglow, CODEX and Papillon use Bloom, and CORE and Moose Bar use The Grove. The lineup and player show the original venue.
+
+There are 109 distinct YouTube recordings for 110 time slots. They include 31 Thailand performances, drawn in part from [Tomorrowland’s replay collection](https://www.tomorrowland.com/article/tomorrowland-thailand-2026-relive/). Other performances are labeled by event. The short Garrix alternative is identified separately. The 21 additional SoundCloud mixes are from [Tomorrowland](https://soundcloud.com/tomorrowland). Select the player link to check the publisher or open a show separately. The game is independent of the festival and artists.
 
 ## Run locally
 
@@ -116,7 +134,7 @@ At any stage, choose **Attendee POV** with **5**. Press **Q**, choose **Turn aro
 - After sharing a story, a dance or another moment, choose **Be friends**. Open the friends list with **J** or the friends icon. **Meet again** takes you back to the guest, even if they were walking when you met. In Attendee POV at a different stage, **Invite here** brings a friend to your dance floor. They stay for that stage visit, or until you invite someone else.
 - Friends can wave when they spot you and remember things like a move you led or whether it was your first festival. The browser saves guest IDs, a small in-game portrait when available, your meeting spot and these choices. Removing a friend clears that guest’s history. Saves stay in the current browser and site.
 - When you play as CJ or Mali, choosing a reply lets you hear both sides of the conversation. The speaker name changes as they take turns. Typed and dictated questions go straight to the guest. Choose another response at any time to interrupt. Data Saver skips the extra player voice.
-- Dialogue is authored in English. The game recognizes a set of topics and plays locally rendered synthetic voices. Captions and typed replies work without a microphone. Optional dictation uses [browser speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) where supported. The browser may send audio to its speech service after you choose **One reply** or **Keep talking**. The game does not store audio or transcripts. The remaining controls work offline.
+- Dialogue is authored in English. The game recognizes a set of topics and plays locally rendered synthetic voices. Captions and typed replies work without a microphone. Optional dictation uses [browser speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) where supported. The browser may send audio to its speech service after you choose **One reply** or **Keep talking**. The game does not store audio or transcripts. The local game and voices work offline. Streaming music requires a connection.
 - **Keep talking** listens again after the guest finishes. Try “Tell me your story”, “Tell me more” and “Can we be friends?”. Say “Could you repeat that?” to hear a line again. Select **Stop mic**, say “Stop listening” or press **Esc** to stop. A dance, leaving the conversation, switching tabs or a long silence also stops the microphone.
 
 Walk between groups to see the guests up close. They step aside as you approach, take turns talking, watch the show, sing, clap and film their stage. With Motion enabled, press **G** to raise your hands and start a wave. Turn on **Island sounds** with **V** to hear the nearby claps. With Motion and dialogue voices on, pairs of visitors talk to each other and friends may call out when they spot you. Their voices move around you as you turn. These brief conversations pause while you talk. The small extra sound bank is skipped on connections that request reduced data usage.
@@ -128,7 +146,7 @@ Character detail loads independently. A slow or failed download leaves a lighter
 ## Cameras, lighting and audio
 
 - Drag to orbit, scroll or pinch to zoom. Shift-drag or use two fingers to pan. Select a venue on the map or switch from the venue menu. The address keeps the selected stage, lighting preset and camera.
-- In an orbit view, use the arrow keys to rotate, W A S D to pan and + and − to zoom. F requests full screen. Space toggles Island Radio outside Free Roam.
+- In an orbit view, use the arrow keys to rotate, W A S D to pan and + and − to zoom. F requests full screen. Space toggles the current player outside Free Roam.
 - Open the lighting menu at a stage or in Free Roam. Select a preset or drag **Festival time** to a particular minute. Play advances four festival minutes per second for a six-minute day. Links containing `time-HHMM` hold a time and `cycle-HHMM` start a running clock.
 - Turn on **Island sounds** with the speaker button in Free Roam or Attendee POV. The V key also works at the light desk. Listen for changes in footfall, crowd noise, boat speed and nearby music. Island Radio takes over the music while playing. Its volume slider controls both.
 - Start Island Radio to hear a different synthesized track for each venue. With Music sync and Motion enabled, the MainStage sunset show follows the arrangement and switches to blue during the drops. Midnight holds the blue show. The audio clock drives the cue sheet, including after seeking.
@@ -166,7 +184,9 @@ The renderer is hybrid. WebGL 2 rasterizes the primary surfaces, then shaders tr
 - `fountain.js` simulates arcing jets, droplets and impact rings at the Sun Fountain. `desk.js` builds the control surface. `show.js` records cue combinations and follows the playback clock across seeks and track changes.
 - `journey.js`, `routes.js`, `terrain.js`, `navigation.js`, `directions.js` and `coastal.js` handle motion, collision, routes, rides and the race. `soundscape.js` and `stage-audio.js` position the sound sources around the listener.
 - `journal.js` checks the activity at exposure time, stores the six photos locally and lays out the souvenir.
-- `app.js`, `view.js`, `preview.js`, `controls.js`, `data.js`, `radio.js` and `schedule.js` contain navigation, preset lenses, user input, audio and planning. All normal assets load from the site itself. The About link opens the official photographs on request.
+- `app.js`, `view.js`, `preview.js`, `controls.js`, `data.js`, `radio.js` and `schedule.js` contain navigation, preset lenses, user input, audio and planning. The game assets load from the site itself. The optional streaming players connect to their providers on demand. The About link opens the official photographs on request.
+
+The timetable and player are in `timetable.js`, `schedule.js`, `concert.js`, `stream.js` and `audio-stream.js`. Recording IDs, source labels and timing live in `recordings.js`, `mixes.js` and `set-clock.js`. Run `node tools/concert.mjs` for the schedule, source and clock checks.
 
 ## Check or rebuild assets
 

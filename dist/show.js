@@ -58,7 +58,8 @@ export function lightDesk({radio,view,toast,play,motion}){
   function transport(){
     // Position holds still while the track is buffering or paused.
     // Starting from the same value prevents a jump when audio arrives.
-    return [radio.position*radio.bpm/60,radio.index];
+    const source=radio.timing??radio;
+    return [source.position*source.bpm/60,radio.show?.current?.id??source.index];
   }
   function meter(){
     groove.hidden=!loop.armed;
@@ -98,7 +99,7 @@ export function lightDesk({radio,view,toast,play,motion}){
     if(i===4){
       if(loop.armed){stop();toast('Loop cleared');return}
       if(!motion()){toast('Turn on Motion in Settings for loop playback');return}
-      if(!radio.playing)play();
+      if(!radio.playing&&!radio.show?.current)play(radio.index);
       loop.arm(...transport());meter();
       keys[4].setAttribute('aria-pressed','true');
       keys[4].title='Stop and clear the loop (L)';

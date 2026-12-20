@@ -9,6 +9,9 @@ import {soundscape} from './soundscape.js';
 import {socialUI} from './social.js';
 import {icon} from './icons.js';
 import {schedule} from './schedule.js';
+import {catalogue,otherVideos} from './recordings.js';
+import {sets} from './timetable.js';
+import {concert,featured,setArtwork,setSlug,setKey} from './concert.js';
 import {gestures,markerLayout,mapTap,firstPersonControls} from './controls.js';
 import {gamepad} from './gamepad.js';
 import {displayTime,minuteOf,nearestLight,readTime,timeLink} from './daylight.js';
@@ -159,7 +162,65 @@ ambient();
 for(const key of ['keydown','pointerdown','click'])doc.addEventListener(key,e=>{
   if(e.isTrusted&&config.ambient&&!e.repeat&&surroundings.unlock())view?.refresh();
 });
-const book=schedule({panel,storage,toast,visit,tab,radio,play});
+const videos=catalogue(storage);
+let discover=location.protocol!=='file:'&&storage.get('station')!=='radio',pick=null;
+const book=schedule({panel,storage,toast,visit:visitSlot,tab,radio,play,playSet,catalogue:videos,original});
+function syncSetLink(){
+  if(location.protocol==='file:')return;
+  const url=new URL(location.href),clip=shows.recording;
+  if(clip&&!clip.custom)url.searchParams.set('set',clip.short?clip.id:setKey(shows.current));
+  else url.searchParams.delete('set');
+  if(clip?.audio)url.searchParams.set('mix','1');
+  else url.searchParams.delete('mix');
+  if(url.href!==location.href)history.replaceState(history.state,'',url);
+}
+const shows=radio.show=concert({
+  catalogue:videos,radio,book,toast,
+  refresh:playback,
+  prepare(){
+    walking.stop();hideWalkHint();
+    if(!shows.current)pick=null;
+    syncSetLink();
+    pins.measure();poster();view?.refresh();
+  },
+  browse(set,edit=false){
+    if(social.active())social.reset();
+    dismiss();tab('allSets',set);
+    if(edit)book.edit(set);
+  },
+  join:s=>visitSlot(s.stage,s,true)
+});
+function visitSlot(i,s,forcePOV=false){
+  const angle=forcePOV||stage!==i?POV:shot;
+  const mode=s?timeLink(s.start%1440,false):light;
+  visit(i,true,angle,mode,roaming||returnToField);
+  shareView();
+}
+function playSet(s,queue,from='lineup'){
+  dismiss();closeMenu();
+  if(!roaming&&!social.active())visitSlot(s.stage,s);
+  discover=true;storage.set('station','sets');
+  shows.open(s,queue,{from});
+}
+function offer(){
+  return pick??featured(stage,0);
+}
+function series(s){
+  return sets.filter(other=>other.venue===s.venue&&videos.get(other));
+}
+function skip(delta){
+  if(!discover){(delta>0?radio.next():radio.previous()).catch(skipError);return}
+  const s=offer(),list=series(s);
+  pick=list[(list.indexOf(s)+delta+list.length)%list.length];
+  playback();
+}
+function original(){
+  dismiss();closeMenu();
+  discover=false;
+  storage.set('station','radio');
+  shows.close();playback();
+  $('tune').click();
+}
 const markerButtons=stages.map((s,i)=>{
   const b=doc.createElement('button');
   b.className='pin';b.style.setProperty('--c',s.hue);
@@ -177,14 +238,21 @@ const album=i=>media(i===0?'record.webp':'album-'+i+'.webp');
 function cover(i){return '<div class="album"><img src="'+album(i)+'" alt=""></div>'}
 function playback(){
   const active=radio.playing,ready=!!radio.active;
-  surroundings.radio(active);
-  const title=stages[radio.index].track;
+  if(active)discover=false;
+  surroundings.radio(active||!!shows.current);
+  const promo=discover?offer():null;
+  const title=promo?.artist??stages[radio.index].track;
+  $('station').textContent=promo?'DJ sets':'Island Radio';
+  $('radio').classList.toggle('festivalRadio',!!promo);
+  $('radio').setAttribute('aria-label',promo?'Festival DJ sets':'Island Radio');
+  label($('tune'),promo?'Browse DJ sets':'Island Radio tracks');
   body.classList.toggle('playing',ready);
   body.classList.toggle('busy',active&&!ready);
   if(active)body.classList.add('played');
-  $('cover').src=album(radio.index);
+  $('cover').src=promo?setArtwork(promo,true):album(radio.index);
+  $('seekBar').hidden=!!promo;
   $('song').textContent=title;
-  label($('toggle'),(active?'Pause ':'Play ')+title);
+  label($('toggle'),(active?'Pause ':'Play ')+title+(promo?' on YouTube':''));
   tag($('toggle'),active?'pause':'play');
   book.refreshMusic();
   for(const b of pop.querySelectorAll('[data-track]')){
@@ -200,7 +268,14 @@ function skipError(err){
   console.warn('Island Radio',err);
   toast('Couldn’t start audio. Tap play to retry.');
 }
-function play(i=radio.index){
+function play(i){
+  if(i==null&&shows.current){shows.toggle();return}
+  if(i==null&&discover){
+    const s=offer();
+    playSet(s,series(s));return;
+  }
+  if(shows.current)shows.close();
+  i??=radio.index;
   if(radio.playing&&i===radio.index)radio.pause();
   else radio.play(i).catch(skipError);
 }
@@ -234,8 +309,8 @@ seek.addEventListener('change',()=>{
 seek.addEventListener('pointercancel',()=>{dragging=false});
 setInterval(()=>{if(radio.active&&!doc.hidden)progress()},200);
 clicks('toggle',()=>play());
-clicks('next',()=>radio.next().catch(skipError));
-clicks('prev',()=>radio.previous().catch(skipError));
+clicks('next',()=>skip(1));
+clicks('prev',()=>skip(-1));
 function lamp(mode,remember=false){
   if(still||stage<0&&!roaming)mode=nearestLight(mode);
   if(stage<0&&!roaming&&mode==='blue')mode='gold';
@@ -326,7 +401,7 @@ function activity(event){
     return;
   }
   if(event.type==='dance'){
-    if(!radio.playing)play(event.stage);
+    if(!radio.playing&&!shows.current)play(event.stage);
     return;
   }
   if(event.type==='finish'){
@@ -357,6 +432,7 @@ function explore(update=true,from=-1,first=eyesOnly,mode=light){
   if(shot===DESK)controls.show(false);
   roaming=true;stage=-1;shot=0;facingCrowd=false;eyesOnly=first;returnToField=false;
   body.dataset.view='roam';
+  pick=null;playback();
   surroundings.focus(true);
   body.dataset.camera=first?'eyes':'follow';
   canvas.style.cursor='';
@@ -382,6 +458,7 @@ function visit(i=-1,update=true,pov=0,mode=config.dusk?'gold':'day',fromField=fa
     history.pushState({},'',to);
   }
   stage=i;shot=pov;facingCrowd=reverse&&pov===POV;
+  if(changed)pick=null;
   const st=stages[i];
   body.dataset.view=st?'stage':'map';
   doc.title='TMR Lands — '+(st?st.name:'Festival Island');
@@ -394,6 +471,7 @@ function visit(i=-1,update=true,pov=0,mode=config.dusk?'gold':'day',fromField=fa
     Promise.resolve(radio.tune(i)).catch(skipError);
     label($('program'),st.name+' lineup');
   }
+  playback();
   view?.focus(i,shot);
   if(facingCrowd)view?.faceCrowd?.(true,true);
   lamp(mode);
@@ -461,6 +539,8 @@ function settings(){
           ${still?'':'<div><dt>Friends</dt><dd>Share a story or a dance, then choose Be friends. '+(touch?'Tap the friends icon':'Press J')+' to meet again or invite someone to a different stage. Friends stay on this device.</dd></div>'}
           ${still?'':'<div><dt>Dance together</dt><dd>Follow their lead or choose a move.'+(touch?'':' Use number keys to reply. G starts or ends the dance, V toggles voices, Esc goes back.')+' On a controller, press right to talk or left for friends, then use the D-pad, A and B.</dd></div>'}
           <div><dt>Hide controls</dt><dd>${touch?'Eye button':'H'}</dd></div>
+          <div><dt>DJ sets</dt><dd>Choose Lineup${touch?'':' or press Y'}. Choose an artist for YouTube or filter by Audio mixes for SoundCloud. Select a time to visit a stage or use the link icon to add your own recording. Press B or tap the beat to adjust the lights. Island Radio plays offline.</dd></div>
+          <div><dt>Set controls</dt><dd>The player stays visible while you explore. Tap the beat${touch?'':' or press B'} with the music to adjust the lighting and dance tempo. Starting tempos are estimates.</dd></div>
           <div><dt>Play or pause</dt><dd>${touch?'Radio button':'Radio button or Space outside Free Roam'}</dd></div>
           ${still||touch?'':'<div><dt>Island sounds</dt><dd>V in Free Roam or Attendee POV</dd></div>'}
           ${still?'':'<div><dt>Coastal Run</dt><dd>Start in the passport. Steer between the gold buoys. '+(touch?'Push the stick to the edge for full throttle.':'W or S for throttle, A or D to turn. Hold Shift for full speed.')+'</dd></div>'}
@@ -471,7 +551,7 @@ function settings(){
       </div>
       <div class="about sect">
         <span class="eyebrow">TMR Lands</span>
-        <p>An independent festival island inspired by the Consciencia MainStage at Tomorrowland Thailand 2026. The stage was modeled from photos. The island, artist lineup and music are fictional. Saved sets stay on this device.</p>
+        <p>An independent festival island inspired by the Consciencia MainStage at Tomorrowland Thailand 2026. The stage was modeled from photos. The timetable uses Thailand’s 2026 lineup and local times. The island has five original venues for the seven festival programs. Island Radio is an original score. Player links, favorites and plans stay on this device.</p>
         <a href="https://press.thailand.tomorrowland.com/media/album/32d39b78-2562-47e8-a7a6-cf5155c94144" target="_blank" rel="noopener noreferrer">Official photo gallery</a>
       </div>
     </div>`);
@@ -503,12 +583,14 @@ function dismiss(){
   lastFocus?.focus({preventScroll:true});
   lastFocus=null;
 }
-function tab(name){
+function tab(name,focusSet){
+  const all=name==='allSets';
+  if(all)name='lineup';
   walking.stop();hideWalkHint();hideToast();closeMenu();
-  if(name==='map'||body.dataset.panel===name){dismiss();return}
+  if(name==='map'||!all&&body.dataset.panel===name){dismiss();return}
   if(doc.pointerLockElement)doc.exitPointerLock();
   if(roaming)view?.pause(true);
-  const st=name==='lineup'&&stage>=0?stages[stage]:null;
+  const st=name==='lineup'&&stage>=0&&!all?stages[stage]:null;
   const title=name==='album'?'Island album':name==='destinations'?'Festival passport':st?st.name:name==='plan'?'My Plan':name==='guide'?'Settings':'Lineup';
   const graphic=name==='album'?'camera':name==='destinations'?'passport':st?stageIcons[stage]:name==='guide'?'settings':name;
   if(panel.hidden)lastFocus=doc.activeElement;
@@ -519,7 +601,7 @@ function tab(name){
   if(name==='destinations')roamHud.destinations(panel);
   else if(name==='album')roamHud.memories(panel);
   else if(name==='guide')settings();
-  else book.setup(name,st?stage:-1);
+  else book.setup(name,st?stage:-1,focusSet);
   clicks('dismiss',dismiss);
   panel.hidden=$('scrim').hidden=false;
   tabs(name==='guide'?null:name);
@@ -553,11 +635,13 @@ function option(iconKey,text,value,selected,c){
   return `<button class="opt" data-value="${value}" aria-pressed="${selected}"${c?' style="--c:'+c+'"':''}>${icon(iconKey,19)}${text}${selected?icon('check',17):''}</button>`;
 }
 clicks('tune',()=>{
+  if(discover){tab('lineup',offer());return}
   const trackList=stages.map((s,i)=>
     `<button class="opt track-opt" aria-pressed="${i===radio.index}" data-track="${i}">${cover(i)}<span><b>${s.track}</b><small>${s.name} · ${s.genre}</small></span><i></i></button>`).join('');
-  const show=menu('tune','Island Radio',trackList+'<div class="vol"><button id="mute" aria-label="Mute radio"></button><input type="range" min="0" max="100" value="77" id="volume" aria-label="Radio volume"></div>');
+  const show=menu('tune','Island Radio','<button id="djSets" class="opt">'+icon('pulse',19)+'Browse DJ sets'+icon('right',16)+'</button>'+trackList+'<div class="vol"><button id="mute" aria-label="Mute radio"></button><input type="range" min="0" max="100" value="77" id="volume" aria-label="Radio volume"></div>');
   if(!show)return;
   playback();setVolume(radio.volume);
+  clicks('djSets',()=>tab('allSets'));
   $('volume').oninput=()=>setVolume($('volume').valueAsNumber*.01);
   clicks('mute',()=>{
     if(radio.volume>0){mutedVolume=radio.volume;setVolume(0)}
@@ -633,7 +717,7 @@ clicks('cheer',()=>{
   if(still||!view||shot!==POV)return;
   const on=$('cheer').getAttribute('aria-pressed')!=='true';
   press($('cheer'),on);view.cheer(on);hideWalkHint();
-  if(on&&!radio.playing)play(stage);
+  if(on&&!radio.playing&&!shows.current)play(stage);
 });
 clicks('roam',()=>explore(true));
 clicks('exitRoam',()=>visit(-1,true,0,light));
@@ -688,6 +772,8 @@ doc.addEventListener('keydown',e=>{
   if(!pop.hidden)return trap(e,pop);
   if(!panel.hidden)return trap(e,panel);
   if(e.target.matches('input,select,a'))return;
+  if(key==='y'&&!e.repeat){tab('lineup',shows.current);return}
+  if(key==='b'&&!e.repeat&&shows.current){shows.tap();return}
   if(key==='p'&&!e.repeat&&!still){photograph();return}
   if(!still&&(roaming||closeView())&&key==='v'){
     if(!e.repeat)toggleSounds();
@@ -786,7 +872,7 @@ gamepad({
   move:walking.gamepad,press:padPress
 });
 function followLocation(){
-  social.reset();
+  syncSetLink();social.reset();
   const next=preset(config.dusk);
   if(next.roaming){
     if(!roaming||next.first!==eyesOnly||light!==next.light||arrival!==next.arrival){
@@ -815,6 +901,18 @@ $('markers').hidden=!config.labels;
 if(roaming)explore(false,requested.arrival);
 else visit(stage,false,shot,light,false,requested.facingCrowd);
 playback();
+const requestedSet=new URLSearchParams(location.search).get('set');
+if(requestedSet){
+  const s=sets.find(s=>setSlug(s)===requestedSet||s.id===requestedSet||
+    otherVideos.get(s.artist)?.id===requestedSet);
+  if(s&&videos.get(s)){
+    if(!roaming&&stage<0)visitSlot(s.stage,s,true);
+    const alternate=otherVideos.get(s.artist);
+    const audio=new URLSearchParams(location.search).get('mix')==='1'&&videos.get(s,'mixes');
+    const list=audio?sets.filter(s=>videos.get(s,'mixes')):series(s);
+    shows.open(s,list,{start:false,from:audio?'mixes':'lineup',recording:alternate?.id===requestedSet?alternate:null});
+  }
+}
 async function load(){
   const context=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
   if(!context)return gallery();

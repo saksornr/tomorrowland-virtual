@@ -31,7 +31,7 @@ let requested,kicked=false;
 export function preview(stage,shot,light,pins,facingCrowd=false){
   if(document.body.classList.contains('ready')&&!document.body.classList.contains('still'))return;
   light=nearestLight(light);
-  const w=innerWidth,h=innerHeight;
+  const w=backdrop.clientWidth||innerWidth,h=backdrop.clientHeight||innerHeight;
   const roam=document.body.dataset.view==='roam';
   const eyes=document.body.dataset.camera==='eyes';
   const stop=roam&&light==='gold'?preset(true).arrival:null;

@@ -386,6 +386,7 @@ export class Radio {
     this.duck = 1;
   }
   get playing() { return this._playing; }
+  get timing() { return this.show?.current?this.show:this; }
   get index() { return this._index; }
   get bpm() { return scores[this.index].bpm; }
   get position() {
@@ -539,6 +540,7 @@ export class Radio {
 // A visual transport sampled against the actual decoded buffer clock. The
 // percussion follows the score, including the syncopation in Blue Current.
 export function transport(player) {
+  if (player?.show?.current) return player.show.cue();
   if (!player?.active) return null;
   const phase=player.position*player.bpm/60;
   const bar=Math.floor(phase/4), local=phase%4;
