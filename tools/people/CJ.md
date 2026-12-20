@@ -4,6 +4,8 @@ CJ is a fictional 30-year-old live sound engineer from Long Beach. The design ad
 
 [Neckwear](../../dist/neckwear.js) fits Dre’s headphones and Toni’s camera to each person’s shirt. The padded cups and camera lens use turned profiles, with smaller details reserved for close range. During [Toni’s portrait session](../../dist/social.js) the wrists follow the case as the viewfinder rises to eye level. [The arm solver](../../dist/skeleton.js) preserves both bone lengths. The strap stays attached at the shoulders and bends as it goes slack. The [portrait lens](../../dist/encounter.js) and [traveller rig](../../dist/visitor.js) keep the player on the same patch of ground and leave room for raised hands when dancing.
 
+[Dre’s rhythms](../../dist/rhythm.js) share their note positions between the hand animation and Web Audio. The claps follow the actual track position through tempo changes. The second pair of hands has its own articulation, pitch and slight delay. The arms swing a shorter distance on quick notes. [The first-person rig](../../dist/skeleton.js) adjusts to the horizontal field of view and rolls the wrists at contact to keep the thumbs clear.
+
 ## Body, clothing and movement
 
 - [cj.py](cj.py) shapes CJ’s jaw, brows, cheeks and shoulders on an adult MakeHuman base and preserves the eyelid and mouth movements. Follow the [character build guide](README.md) to rebuild the three mesh resolutions.

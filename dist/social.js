@@ -6,7 +6,7 @@ import {stages} from './data.js';
 import {icon} from './icons.js';
 import {Conversation,Friends,safeSeat} from './conversation.js';
 import {thread} from './cast.js';
-import {Duet,moves} from './duet.js';
+import {Duet} from './duet.js';
 import {Speech} from './speech.js';
 import {dictation} from './dictation.js';
 
@@ -30,7 +30,7 @@ const choices={
   moves:['Nice moves!','dance'],clap:['Cheer together','hand'],
   five:['High five','hand'],
   home:['Where’s home?','pin'],joke:['Tell me a joke','chat'],photo:['Pose for a photo','camera'],
-  portrait:['Take my photo','camera'],
+  portrait:['Take my photo','camera'],jam:['Show me a beat','hand'],
   new:['My first time','pin'],back:['I’ve been before','turn'],
   bye:['Say goodbye','hand'],options:['More','more'],
   return:['Back','left'],sorry:['I’m sorry','heart']
@@ -232,6 +232,10 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     if(!active())return;
     if(guest){
       if(chat.dancing)chat.reply('rest');
+      if(guest.duet?.claps){
+        guest.duet.claps.cancel();
+        if(playedTogether(guest.duet))chat.reply('drumFinish');
+      }
       mic.stop();
       words.blur();words.value='';
       speech.stop();
@@ -265,10 +269,10 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     const resident=byVoice.get(guest.voice);
     const suggestion=chat.last==='partner'?
       [['reminisce',resident.id==='dre'?'Our first single?':'How do I look?']]:answers[chat.last];
-    const introduce=resident?.id==='toni'&&(!chat.last||chat.last===chat.greeting)&&
-      (!suggestion||suggestion.length<2);
-    const suggested=more||chat.memory.upset?null:introduce?
-      [...(suggestion??[]),['portrait','Take my photo']]:suggestion;
+    const activity=resident?.id==='toni'?'portrait':resident?.id==='dre'?'jam':null;
+    const offer=activity&&(!chat.last||chat.last===chat.greeting)&&(!suggestion||suggestion.length<2);
+    const suggested=more||chat.memory.upset?null:offer?
+      [...(suggestion??[]),[activity,choices[activity][0]]]:suggestion;
     const replies=$('answers');
     replies.hidden=!suggested;
     if(suggested)replies.replaceChildren(...suggested.map(([key,label])=>{
@@ -285,6 +289,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     }:null;
     options.replaceChildren(...list.map((action,i)=>{
       if(action==='photo'&&resident?.id==='toni')action='portrait';
+      if(action==='joke'&&resident?.id==='dre')action='jam';
       const [title,symbol]=action==='play'?['Play '+stages[guest.favorite].track,'play']:
         second&&action==='story1'?[origin[resident.id],'chat']:
         second&&action==='more1'?[second[0],'chat']:
@@ -321,8 +326,10 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     if(!guest||(!composing&&!guest.portrait))return;
     if(mode==='print'){photo();return}
     if(mode==='return'){
+      const pose=guest.portrait;
       speech.stop();
       clearPortrait();
+      if(pose)say(chat.reply(pose==='smile'?'caughtSmile':'caughtDance').key,.109);
       drawOptions();
       focus(options.firstElementChild);
       return;
@@ -378,7 +385,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     note('');
     if(action==='portrait'){preparePortrait(key,question);return}
     if(action==='play')playSong(guest.favorite);
-    if(action==='dance'){mic.stop();startDance(question);return}
+    if(action==='dance'||action==='jam'){mic.stop();startDance(question,action==='jam');return}
     if(action==='join'){
       markFriend();
       note(book.saved?'Added to festival friends':'Friends for this visit · Storage unavailable');
@@ -411,17 +418,25 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     if(focusButton)focus(options.firstElementChild);
   }
 
-  function startDance(question){
+  function playedTogether(duet){
+    return duet.beats-duet.first>=8||duet.moves>0;
+  }
+  function startDance(question,jam){
     const person=guest;
     if(!radio.playing)playSong(chat.memory.song?guest.favorite:radio.index);
-    const duet=guest.duet=new Duet(radio,person);
+    const duet=guest.duet=new Duet(radio,person,performance.now(),jam);
+    const moves=duet.labels;
     guest.cooldown=null;
-    dialog.dataset.duet='';
+    dialog.dataset.duet=jam?'claps':'';
     options.hidden=$('say').hidden=$('answers').hidden=true;
     $('steps').hidden=false;
-    say(chat.memory.dances?'togetherAgain':'dance',.083,undefined,question);
-    const group=$('danceChoices');
-    group.replaceChildren(...moves.map((move,i)=>option(i+1,String(i),move,['wave','jump','hand'][i])),
+    say(jam?'jam':chat.memory.dances?'togetherAgain':'dance',.083,undefined,question);
+    const group=$('danceChoices'),finish=$('endDance');
+    const words=jam?'Finish rhythm':'Finish dance';
+    finish.firstChild.textContent=words;
+    finish.title=words+' (G)';
+    group.setAttribute('aria-label',jam?'Clapping rhythms':'Dance moves');
+    group.replaceChildren(...moves.map((move,i)=>option(i+1,String(i),move,jam?'hand':['wave','jump','hand'][i])),
       option(4,'lead','Take the lead','turn'));
     focus(group.firstElementChild);
     let mode='',music='';
@@ -443,7 +458,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
         $('duetSong').setAttribute('aria-label',(radio.playing?'Pause ':'Play ')+stages[radio.index].track);
       }
       if(!still){
-        const impulse=1-(pose.beats%1);
+        const impulse=jam?1-pose.claps.player:1-(pose.beats%1);
         group.style.setProperty('--pulse',impulse.toFixed(2));
       }
       frame=requestAnimationFrame(dance);
@@ -456,9 +471,14 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     const was=duet.leader;
     if(index===3)duet.lead(was?null:duet.step);
     else duet.lead(index);
-    if(duet.leader)chat.memory.step=duet.step;
-    if(was!==duet.leader)say(was?'switch':'lead',.09);
-    else if(!speech.mouth||speech.mouth.finished)say(['slow','quick','high'][index],.22);
+    if(duet.claps){
+      const key=duet.leader?['backbeat','fourClaps','doubleClap'][duet.step]:'drumLead';
+      if(!speech.mouth||speech.mouth.finished||speech.mouth.key!==key)say(key,.268);
+    }else{
+      if(duet.leader)chat.memory.step=duet.step;
+      if(was!==duet.leader)say(was?'switch':'lead',.09);
+      else if(!speech.mouth||speech.mouth.finished)say(['slow','quick','high'][index],.22);
+    }
     world()?.refresh();
   }
   function endDance(){
@@ -470,7 +490,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     delete dialog.dataset.duet;
     $('steps').hidden=true;
     options.hidden=$('say').hidden=false;
-    answer(duet.moves>0||duet.beats-duet.first>=8?'finish':'rest');
+    answer(playedTogether(duet)?duet.claps?'drumFinish':'finish':'rest');
     focus(options.firstElementChild);
   }
   // Crop an actual frame from this meeting for the local friends list.

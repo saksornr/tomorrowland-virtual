@@ -83,11 +83,17 @@ On touchscreens, use the left stick to move and drag elsewhere to look. Push the
 
 [Meet CJ](https://tomorrowland.saksorn.com/#roam/sunset/eyes/cj) to talk to him in first person. Press **T** or tap his name. Ask about the snare he recorded in his dad’s garage, or choose **More → Love your outfit** to hear about his watch. Share a story or a dance and choose **Be friends** to trade wristbands. Open the friends list with **J** to return to the gate or invite him to a show. See [CJ’s design notes](tools/people/CJ.md) for the character, clothing and portrait.
 
+### A rhythm with Dre
+
+[Find Dre](https://tomorrowland.saksorn.com/#roam/sunset/eyes/dre), press **T** and choose **Show me a beat**. You can also find it under **More**, or say “Clap along with me.” Watch his hands and hear the first claps on beats two and four. Your character joins in automatically.
+
+Choose **Backbeat**, **Every beat** or **Double clap** with **1–3**. The double adds a quick pickup before the next bar. Press **4** to trade the lead. Use **G** or **Finish rhythm** to return to the conversation. Dre can remember the rhythm and your dance moves separately.
+
 ### A portrait from Toni
 
 [Find Toni](https://tomorrowland.saksorn.com/#roam/sunset/eyes/toni), start a conversation and choose **Take my photo**. You can also find it under **More**, or ask her “Could you take my picture?” She brings the viewfinder up to her eye and frames your current character. At the gate she steps around you to get the stage in the background. At a show she stays in the crowd.
 
-Choose **Smile** or **Dance**. **Save photo** or **P** saves the current pose as a PNG without interface elements. **Back** or **Esc** returns to the conversation. **Leave** ends it. The camera works with your festival outfit, CJ or Mali. It uses only the rendered scene and never accesses a device camera.
+Choose **Smile** or **Dance**. **Save photo** or **P** saves the current pose as a PNG without interface elements. **Back** or **Esc** returns to the conversation. Toni reacts to your last pose. **Leave** ends the conversation. The camera works with your festival outfit, CJ or Mali. It uses only the rendered scene and never accesses a device camera.
 
 The passport offers **Play as CJ**, **Play as Mali** and **Switch back**. Switching back restores the festival outfit you wore before choosing a character. Meeting the character you currently play also restores that outfit, so there is only one copy of them in the crowd.
 

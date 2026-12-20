@@ -65,6 +65,9 @@ export function interpret(text,last,misses=0,person){
   if(['boundary','sorry','bye','repeat','rest','no','comfort'].includes(matched)&&
     !(matched==='no'&&['ask','crew','when'].includes(last)))return matched;
   const resident=byVoice.get(person?.voice);
+  if(resident===dre&&/\b(clap(?:ping)? (?:along|with|together)|(?:show|give|teach|play|drop|try|make|do|tap|keep|clap) (?:me )?(?:(?:that|the|a|some|your|our) )?(?:beat|rhythm|drums?|backbeat)|jam(?: together| with me)?|double clap)\b/.test(line)){
+    return /\b(no|not|stop|don t|never|won t|can t)\b/.test(line)?'gentle':'jam';
+  }
   // Separate asking the photographer for a portrait from asking her
   // to pose for the player's camera, even halfway through a story.
   if(resident===toni&&/\b(my (picture|photo|pic|portrait)|(?:shot|photo|picture|portrait|pic) of (?:me|myself)|photograph me|take (?:me )?(?:a )?portrait|portrait mode|pose for you|^portrait$)\b/.test(line))return 'portrait';
@@ -142,8 +145,8 @@ export function interpret(text,last,misses=0,person){
 
 // Remember choices, never transcripts. Refer to a different shared
 // moment each time there's enough history to do so.
-function memories(r){
-  return [(['rememberSway','rememberBounce','rememberHigh'])[r.step],
+function memories(r,person){
+  return [person.voice===dre.voice&&r.jammed?'rememberBeat':null,(['rememberSway','rememberBounce','rememberHigh'])[r.step],
     r.preference==='bass'?'rememberBass':r.preference==='melody'?'rememberMelody':null,
     r.answer==='new'?'rememberFirst':r.answer==='back'?'rememberBack':null,
     r.company==='solo'?'rememberSolo':r.company==='together'?'rememberCrew':null].filter(Boolean);
@@ -208,7 +211,7 @@ export class Conversation{
     this.memory=record;
     this.missed=0;
     this.returning=returning;
-    const history=memories(record);
+    const history=memories(record,person);
     record.visits=(Number.isSafeInteger(record.visits)?record.visits:0)+1;
     const bandmate=lead===cj&&(person.voice===dre.voice||person.voice===toni.voice);
     this.bandmate=bandmate;
@@ -227,6 +230,7 @@ export class Conversation{
     if(r.upset)return 'sorry';
     const resident=byVoice.get(this.person.voice);
     if(resident){
+      if(resident===dre&&!this.bandmate&&this.last==='wild')return 'jam';
       if(this.last==='story1')return 'more1';
       if(this.last==='more1')return 'detail1';
       if(this.last==='detail1')return 'musicTalk';
@@ -277,6 +281,7 @@ export class Conversation{
     if(action==='more')r.story=Math.max(r.story,2);
     if(action==='detail')r.story=3;
     if(action==='song'||action==='play')r.song=true;
+    if(action==='drumFinish'&&this.person.voice===dre.voice)r.jammed=true;
     if(action==='dance')this.dancing=true;
     if(action==='finish'||action==='rest'){
       if(this.dancing)r.dances++;
@@ -285,14 +290,14 @@ export class Conversation{
     if(['story','more','detail','story1','more1','detail1','style','crystal','flower','make','shoes','watch','mix','band','reminisce','song','play','first','clap','five','moves','new','back','home','solo',
         'bass','melody','visiting','kindred','laterOn',
         'together','arrived','awhile','okay','kind','photo','portrait','comfort','joke','mood','tip',
-        'finish','rest','laugh'].includes(action))r.shared=true;
+        'finish','rest','laugh','drumFinish','caughtSmile','caughtDance'].includes(action))r.shared=true;
     this.missed=action==='noise'||action==='redirect'?this.missed+1:0;
     this.last=action;
     this.book.save(r);
     const key=action==='story'||action==='more'||action==='detail'?action+this.person.story:
       action==='song'?action+this.person.favorite:
       action==='name'?'name'+this.person.variant:
-      action==='know'?memories(r).find(k=>k!==this.greeting)??'know':
+      action==='know'?memories(r,this.person).find(k=>k!==this.greeting)??'know':
       action==='bye'?(r.friend?'later':'part'):action;
     // The same events happened when you play as CJ. His friends speak
     // directly to him and remember his part in their shared stories.

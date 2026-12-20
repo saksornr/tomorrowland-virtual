@@ -21,6 +21,7 @@ const prompts={
   melody:'The melody, for me.',band:'Who else is in the band?'
 };
 const asCJ={
+  jam:'Hey, show me a beat.',
   reminiscedre:'Wait, is that our first single?',reminiscetoni:'How do I look?',
   story:'So, what’s your story?',join:'Hey, let’s keep in touch.',
   dance:'Wanna dance?',band:'How’s the crew doing?',
@@ -32,6 +33,7 @@ const asCJ={
   more1toni:'What was on it?',detail1toni:'Was that my birthday present?'
 };
 const asMali={
+  jam:'Can you teach me that rhythm?',
   story:'Tell me a little about you.',join:'Want to be friends?',
   dance:'Come dance with me!',mix:'Any tips for getting the best sound?',
   watch:'Where did you get that watch?',story1cj:'How was your first gig?',

@@ -8,7 +8,7 @@ import {stages} from '../dist/data.js';
 import {worldUniforms} from '../dist/lighting.js';
 import {audience} from '../dist/crowd.js';
 import {decodePeople,participant} from '../dist/ensemble.js';
-import {meetPalm,fitTraveller} from '../dist/skeleton.js';
+import {meetPalm,fitTraveller,clapAlong} from '../dist/skeleton.js';
 import {perform} from '../dist/choreography.js';
 import {visitorRig} from '../dist/visitor.js';
 import {stature} from '../dist/gait.js';
@@ -57,6 +57,7 @@ function playerChoices(){
           else hear('band');
           if(resident===cj){hear('watch');hear('mix')}
           if(resident===toni)hear('portrait');
+          if(resident===dre)hear('jam');
         }
       }
     }
@@ -449,6 +450,22 @@ function gateCrew(j,s,render,camera){
     chat.reply('dance');chat.memory.step=1;chat.reply('finish');
     const reunion=new Conversation(session,new Friends(memory),true);
     assert.equal(reunion.greeting,'rememberBounce');
+    if(resident===dre){
+      for(const lead of leads){
+        const turn=playerLine(lead,person,'jam');
+        assert.equal(reunion.say(turn.text).action,'jam');
+      }
+      for(const words of ['Let’s jam!','Clap along with me','Can you play the drums?','Drop a beat']){
+        assert.equal(reunion.say(words).action,'jam');
+      }
+      assert.notEqual(reunion.say('I don’t want to jam').action,'jam');
+      assert(lines[reunion.reply('drumFinish').key]);
+      const check=new Conversation(session,new Friends(memory),true);
+      assert.equal(check.memory.jammed,true);
+      assert.equal(check.memory.dances,1);
+      assert.equal(check.memory.step,1);
+      assert.equal(check.reply('know').key,'rememberBeat');
+    }else assert.notEqual(chat.say('Show me a beat').action,'jam');
     book.remove(person.id);
     s.end(true);
     result.push(person);
@@ -683,6 +700,59 @@ function checkPortraitFraming(actors){
   }
 }
 
+function checkHandRhythms(actors){
+  const pose=Array.from({length:16},()=>new T.Matrix4());
+  const rig=visitorRig(pose),player=participant({});
+  const body={mode:'walk',first:true,air:0,lean:0,speed:0,dance:1,stride:0,yaw:0,heading:0};
+  const camera=new T.PerspectiveCamera(58,1,.002,20);
+  camera.position.set(0,.2075,0);
+  let count=0;
+  for(const lead of [null,...leads]){
+    const person=actors[lead?.build??0],fit=fitTraveller(person);
+    const at=(name,i,bone)=>person.bind.sides[i][name].clone().applyMatrix4(player.joints[5+i*7+bone]);
+    for(const [aspect,cone] of [[.43,.629],[.71,.48],[1,.39],[1.77,.534],[2.15,.271]]){
+      body.aspect=aspect;body.cone=cone;body.pitch=Math.atan(cone*.521);
+      camera.rotation.x=-body.pitch;
+      camera.fov=2*Math.atan(cone)*180/PI;camera.aspect=aspect;
+      camera.updateProjectionMatrix();camera.updateMatrixWorld();
+      for(let rhythm=0;rhythm<3;rhythm++){
+        const radio={bpm:120},duet=new Duet(radio,dre,0,true);
+        duet.lead(rhythm);
+        let contacts=0;
+        for(let frame=0;frame<144;frame++){
+          body.time=2+2*frame/144;
+          const pair=body.pair=duet.sample(body.time*1000);
+          rig(body,pair.beats,1,Math.max(0,1-aspect),actors.curves);
+          fit(player.joints,pose,1,pair.beats);
+          clapAlong(player,person,body);
+          const contact=pair.claps.player<.0001;
+          const gap=at('wrist',1,3).distanceTo(at('wrist',0,3));
+          if(contact){
+            contacts++;
+            assert(Math.abs(gap-.027)<.002,'Clap missed '+[lead?.name,aspect,rhythm,frame,gap]);
+          }
+          for(let i=0;i<2;i++){
+            assert(at('elbow',i,1).distanceTo(at('elbow',i,2))<1e-6);
+            assert(at('wrist',i,2).distanceTo(at('wrist',i,3))<1e-6);
+            const finger=new T.Vector3(...person.joints['finger-2-3']);
+            if(!i)finger.x*=-1;
+            finger.applyMatrix4(player.joints[8+7*i]).multiplyScalar(stature);
+            finger.z+=.018;
+            finger.project(camera);
+            assert(Math.hypot(finger.x*aspect,(finger.y-.521)*.868)>.22,
+              'Finger in front of partner '+[lead?.name,aspect,frame,finger.x,finger.y]);
+            if(contact)assert(Math.abs(finger.y)<1&&Math.abs(finger.x)<1&&finger.z<1,
+              'Clap outside the lens '+[lead?.name,aspect,frame,finger.x,finger.y]);
+          }
+          count++;
+        }
+        assert(contacts>0);
+      }
+    }
+  }
+  console.log('Clap contact, arm continuity and first person sightlines passed for',count,'poses');
+}
+
 function highFive(actors){
   let worst=0;
   const point=new T.Vector3(.023,.1835,-.051);
@@ -732,6 +802,7 @@ sharedSightline(actors,actors[0]);
 sharedSightline(actors,actors[mali.build]);
 sharedSightline(actors,actors[cj.build]);
 checkPortraitFraming(actors);
+checkHandRhythms(actors);
 highFive(actors);
 const draw=audience(scene,{at:()=>[0,0,0]},U,field,[],actors);
 draw.social.enabled=true;

@@ -1,9 +1,9 @@
 # Festival dialogue
 
-The player needs only the static site. All 2,437 clips are rendered.
+The player needs only the static site. All 2,448 clips are rendered.
 Each of the 16 crowd voices has a bank of 97 lines, including eight
 introductions and two three-part stories. Mali, CJ, Dre and Toni each
-have their own bank. The 2,137 dialogue clips include 229 player lines
+have their own bank. The 2,148 dialogue clips include 231 player lines
 for CJ and Mali. A separate bank holds 300 short lines from
 [sidecast.js](../../dist/sidecast.js), used for pairs of guests talking
 nearby and friends calling out across the crowd. It loads on demand when

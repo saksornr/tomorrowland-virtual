@@ -146,7 +146,7 @@ export function react(actor,args,s){
   const key=r?.key??'';
   const open=r?.jaw||0,accent=r?.accent||0;
   const first=key.startsWith('hello')||key.startsWith('remember')||['meet','partner','friend','welcome','again','encore','part','later'].includes(key);
-  const laugh=['laugh','joke','finish','moves','style','play','join','five','encore','photo','reminisce','kind','kindred','quick','high','different'].includes(key);
+  const laugh=['laugh','joke','finish','moves','style','play','join','five','encore','photo','caughtSmile','caughtDance','drumFinish','doubleClap','fourClaps','reminisce','kind','kindred','quick','high','different'].includes(key);
   const jewellery=actor.source?.featured?.id==='mali'&&(key==='crystal'||key==='style'||key==='make');
   const soft=['comfort','sorry','soon','gentle','flower'].includes(key);
   const defensive=key==='boundary',question=['ask','checkIn','musicTalk','noise','invite'].includes(key);
@@ -193,6 +193,17 @@ export function react(actor,args,s){
   pose.chest.z+=w*side*.036*attention;
   pose.shift.z+=w*.022*lean*attention;
   if(pair)duet(pose,pair,w*dance);
+  const rhythm=pair?.claps;
+  if(rhythm){
+    pose.clap=w*dance;
+    pose.open=rhythm.partner;
+    pose.high=-.104+.067*sin(pair.beats*PI*.5);
+    // He checks the other pair of hands briefly on each downbeat.
+    const watchHands=pose.clap*bell(2.84*sin(pair.beats*PI*.25-.44));
+    actor.gaze.y-=.235*watchHands;
+    actor.expression.x+=.138*pose.clap*(1-pose.open);
+    pose.chest.x+=.023*pose.clap*(1-pose.open);
+  }
   const bow=(defensive?.026:.069)*(rise-1.212*dip)+.025*accent+.012*breathe-.06*listening+.087*chuckle;
   const shake=defensive?sin(age*12.33)*.149*attention:0;
   pose.head.x=mix(pose.head.x,args.tilt-.949*pose.chest.x+bow+.058*dance*sin(pair?.beats*PI||0),w);
@@ -238,6 +249,12 @@ export function react(actor,args,s){
       p.grip=mix(p.grip,.616,watch);
       p.twist=mix(p.twist,-.572,watch);
       p.point*=1-watch;
+    }
+    if(rhythm){
+      p.shrug=mix(p.shrug,.156+.073*pose.open,pose.clap);
+      p.twist=mix(p.twist,-sign*.182,pose.clap);
+      p.grip=mix(p.grip,.024+.11*pose.open,pose.clap);
+      p.point*=1-pose.clap;
     }
     if(pose.cameraGrip){
       p.grip=mix(p.grip,sign<0?.804:.533,pose.cameraGrip);

@@ -7,6 +7,8 @@ import {Speech,readBank} from '../../dist/speech.js';
 import {cj,dre} from '../../dist/cj.js';
 import {playerLine} from '../../dist/player-lines.js';
 import {dictation} from '../../dist/dictation.js';
+import {Duet} from '../../dist/duet.js';
+import {separation} from '../../dist/rhythm.js';
 
 test('Microphone turns, cancellation, consent and privacy',context=>{
   context.mock.timers.enable({apis:['setTimeout']});
@@ -175,4 +177,57 @@ test('The guest waits for CJ, and cancelling either half cancels the whole excha
   assert.equal(voice.state,'caption');
   voice.stop();
   clearTimeout(voice.sleep);
+});
+
+test('A pair of claps per contact, including the pickup on the last eighth',()=>{
+  for(const bpm of [114,118,121,124,136]){
+    for(const [step,times] of [[0,[1,3]],[1,[0,1,2,3]],[2,[1,3,3.5]]]){
+      const sounds=[];
+      const nodes=()=>({connect(n){return n},gain:{},pan:{}});
+      const context={
+        state:'running',currentTime:15,outputLatency:.026,sampleRate:44100,destination:{},
+        createBuffer:(_,length)=>({getChannelData:()=>new Float32Array(length)}),
+        createGain:nodes,createStereoPanner:nodes,
+        createBufferSource:()=>({...nodes(),playbackRate:{},
+          start(at){this.at=at;sounds.push(this)},stop(){this.stopped=true}})
+      };
+      const startedAt=14,radio={bpm,context,active:{},startedAt,volume:.72,
+        get position(){return context.currentTime-startedAt}};
+      const duet=new Duet(radio,dre,0,true);
+      duet.lead(step);
+      // Simulate different display rates. The UI and the character can
+      // sample the same beat on different frames without duplicate audio.
+      for(let i=0;i<230;i++){
+        context.currentTime=startedAt+1.51+i*.0123;
+        const t=1000*radio.position;
+        const pair=duet.sample(t);
+        duet.sample(t);
+        if(i===30){
+          const at=(radio.position-context.outputLatency)*bpm/60;
+          assert(Math.abs(pair.claps.partner-separation(at,step,bpm))<1e-7);
+        }
+      }
+      const notes=sounds.filter(n=>n.at>=startedAt+4*60/bpm-1e-5&&n.at<startedAt+8*60/bpm-1e-5);
+      assert.equal(notes.length,2*times.length,'Hits at '+bpm+' bpm');
+      for(const [i,beat] of times.entries()){
+        const [drums,player]=notes.slice(2*i,2*i+2);
+        assert(Math.abs(drums.at-startedAt-(4+beat)*60/bpm)<1e-6);
+        assert(Math.abs(player.at-drums.at-.018)<1e-6);
+        assert(drums.playbackRate.value<1&&player.playbackRate.value>1);
+        assert.equal(separation(beat,step,bpm),0);
+        assert.equal(separation(beat-4,step,bpm),0);
+      }
+      const still=duet.sample(5000,true);
+      assert.deepEqual(duet.sample(5400,true).claps,still.claps);
+      radio.active=null;
+      duet.sample(5500);
+      assert(sounds.every(n=>n.stopped));
+      radio.active={};radio.volume=0;
+      const count=sounds.length;
+      duet.sample(5800);
+      assert.equal(sounds.length,count);
+      duet.finish(5900);
+      assert.equal(duet.sample(6600),null);
+    }
+  }
 });

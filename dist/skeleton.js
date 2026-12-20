@@ -151,8 +151,11 @@ function clap(pose,s,limb,torso){
     .applyMatrix4(torso).sub(at);
   pole.set(s*.861,-.983+.611*high,-.124).transformDirection(torso);
   wristGoal(limb,clap);
-  palm.set(s*(.116-.478*open),.843+.15*high,-.554+.266*high).transformDirection(torso);
-  across.copy(lateral).transformDirection(torso);
+  // The open-hand mesh has a cupped palm and opposed thumb. Roll each
+  // wrist outward at contact so the thumbs pass beside one another.
+  palm.set(s*(.213-.574*open),.843+.15*high,-.554+.266*high).normalize();
+  across.copy(lateral).applyAxisAngle(palm,s*(.29-.092*open)).transformDirection(torso);
+  palm.transformDirection(torso);
 }
 
 // Keep the film back just ahead of the nose at eye height, even on
@@ -364,22 +367,45 @@ export function fitTraveller(person){
 // from its solved shoulder, preserving each rig's actual segment lengths
 // (including the wearer's retargeted forearms). A curved approach keeps
 // the elbow outside the ribs and rolls the palm forward before impact.
-const wristFrom=vector(),wristTo=vector(),handAim=new T.Matrix4();
+const wristFrom=vector(),wristTo=vector(),handAim=new T.Matrix4(),forwardAxis=vector(0,0,1);
 const prior=new T.Quaternion(),next=new T.Quaternion();
 export function meetPalm(rig,person,touch,side){
   if(!touch?.weight)return;
-  const {mesh,joints}=rig;
+  const {mesh}=rig;
+  wristTo.copy(touch.point).sub(mesh.position)
+    .applyQuaternion(rotation.copy(mesh.quaternion).invert()).divide(mesh.scale);
+  wristTo.z+=.0105;
+  placeHand(rig,person,side,touch.weight);
+}
+
+// A pair of hands at the lower edge of the first-person view. Aim just
+// below the other person's wrists, leaving their face clear on a phone.
+export function clapAlong(rig,person,body){
+  const {pitch,pair,cone}=body;
+  const open=pair.claps.player;
+  const span=.192-.017*open;
+  const field=(cone??.46)*span;
+  const edge=field*(body.aspect??1);
+  const shift=clamp(.177*edge,.006,.028);
+  const swing=clamp(.914*edge-.008,.035,.084);
+  const drop=.055+field*.591;
+  const height=.92634-span*sin(pitch)-drop*cos(pitch);
+  const depth=-.08036-span*cos(pitch)+drop*sin(pitch);
+  for(const s of sides){
+    const side=s*(.0135+swing*open);
+    wristTo.set(shift+.98*side,height-.174*side-.006*open,depth-.093*side);
+    placeHand(rig,person,s,pair.weight,open*swing/.084);
+  }
+}
+function placeHand(rig,person,side,amount,opening){
+  const {joints}=rig;
   const m=side>0?1:0,r=person.bind.sides[m],k=5+7*m;
-  const amount=touch.weight;
   const arm=joints[k+1],forearm=joints[k+2],hand=joints[k+3];
   at.copy(r.shoulder).applyMatrix4(arm);
   elbow.copy(r.elbow).applyMatrix4(forearm);
   wristFrom.copy(r.wrist).applyMatrix4(hand);
   const a=at.distanceTo(elbow),b=wristFrom.distanceTo(elbow);
   const arc=4*amount*(1-amount);
-  wristTo.copy(touch.point).sub(mesh.position)
-    .applyQuaternion(rotation.copy(mesh.quaternion).invert()).divide(mesh.scale);
-  wristTo.z+=.0105;
   wristTo.lerp(wristFrom,1-amount);
   wristTo.x+=side*arc*.069;
   wristTo.z-=arc*.107;
@@ -403,8 +429,17 @@ export function meetPalm(rig,person,touch,side){
   elbow.copy(at).addScaledVector(U,a);
   carry(forearm,r.elbow,oldElbow,wristFrom,L,elbow);
   wristTo.copy(elbow).addScaledVector(L,b);
-  D.set(side*.028,1.,-.083).normalize();
-  R.set(-.052,-.03*side,side);
+  if(opening===undefined){
+    D.set(side*.028,1.,-.083).normalize();
+    R.set(-.052,-.03*side,side);
+  }else{
+    // The natural, open hand already cups inward. Unroll each thumb
+    // and angle the fingertips out before bringing the palms together.
+    D.set(side*(.185-.626*opening),.484,-.875).normalize();
+    R.copy(lateral).applyAxisAngle(D,side*.309);
+    D.applyAxisAngle(up,.095).applyAxisAngle(forwardAxis,-.176);
+    R.applyAxisAngle(up,.095).applyAxisAngle(forwardAxis,-.176);
+  }
   basis(handAim,D,R).multiply(r.hand);
   prior.setFromRotationMatrix(hand);
   next.setFromRotationMatrix(handAim);

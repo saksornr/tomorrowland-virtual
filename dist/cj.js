@@ -156,6 +156,13 @@ export const crewLines={
     more1:'She took my picture from the front row. I couldn’t see straight for a minute.',
     join:'Absolutely. Stick with us. Here’s your wristband.',
     dance:'Alright, watch my shoulders. You ready?',
+    jam:'Watch my hands. Clap with me on two and four.',
+    backbeat:'There it is. Right on the snare.',
+    fourClaps:'Every beat? Okay, I’m with you!',
+    doubleClap:'Oh, you put a little extra one at the end!',
+    drumLead:'Alright, follow me. Here we go!',
+    drumFinish:'I’m keeping that one. We gotta try it with the whole band.',
+    rememberBeat:'I’m still tapping out that rhythm we played together.',
     friend:'There you are! Come hang with us.',
     style:'Thanks. If I wear sleeves, I’m sweating before the first song ends.',
     photo:'Hold up. Get my good side.'
@@ -177,6 +184,8 @@ export const crewLines={
     join:'Of course! Take this wristband. Now you’re in the group photo.',
     dance:'Okay, one song. Go easy on me, I’ve got a camera!',
     portrait:'Of course! Look right here. Give me a smile.',
+    caughtSmile:'Oh, that smile! Look at the lights behind you.',
+    caughtDance:'I love that one. You look so happy when you dance!',
     friend:'Hey! I saved you a spot.',
     style:'Thank you! This color looks so good at sunset.',
     photo:'Finally, I get to be in one!'

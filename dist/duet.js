@@ -1,3 +1,5 @@
+import {HandClaps,rhythms,separation} from './rhythm.js';
+
 // Unwrap the dance pulse across a track loop or a radio warmup. Both
 // partners use this one timeline, including the player's first-person rig.
 const steps=[
@@ -6,10 +8,20 @@ const steps=[
   {name:'Hands up',high:1,swing:.59,bounce:.58,clip:8}
 ];
 export const moves=steps.map(s=>s.name);
+// A lighter step keeps the elbows free and the downbeat visible. The
+// player still shifts their weight and sees the same paired footwork.
+const footwork=[
+  {high:.08,swing:.54,bounce:.24,clip:7},
+  {high:.14,swing:.22,bounce:.58,clip:4},
+  {high:.09,swing:.71,bounce:.41,clip:7}
+];
 const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
 
 export class Duet{
-  constructor(radio,person,now=performance.now()){
+  constructor(radio,person,now=performance.now(),jam=false){
+    this.claps=jam?new HandClaps():null;
+    this.steps=jam?footwork:steps;
+    this.labels=jam?rhythms:moves;
     this.radio=radio;
     this.bpm=radio.bpm||120;
     this.started=this.last=now;
@@ -17,15 +29,15 @@ export class Duet{
     this.first=this.beats;
     this.step=0;
     this.change=0;
-    this.previous=steps[0];
+    this.previous=this.steps[0];
     this.leader=false;
     this.moves=0;
-    this.sequence=person.variant%2?[0,2,1,2]:[0,1,2,1];
+    this.sequence=jam?[0,1,0,2]:person.variant%2?[0,2,1,2]:[0,1,2,1];
     this.phrase=0;
   }
   switch(move){
     if(move===this.step)return;
-    this.previous=steps[this.step];this.step=move;
+    this.previous=this.steps[this.step];this.step=move;
     this.change=this.beats;
     this.moves++;
   }
@@ -35,6 +47,7 @@ export class Duet{
     else this.switch(this.sequence[this.phrase%4]);
   }
   finish(now=performance.now()){
+    this.claps?.cancel();
     this.ending=now;
     return this;
   }
@@ -49,7 +62,16 @@ export class Duet{
     this.beats+=dt*this.bpm/60;
     if(radio.active){
       const difference=radio.position*this.bpm/60-this.beats;
-      this.beats+=(difference-Math.round(difference))*(1-Math.exp(-dt*3.14));
+      if(this.claps){
+        // Preserve the bar as well as the pulse, even if the radio had
+        // to warm up first. Start pattern changes at a bar boundary.
+        this.beats+=difference-4*Math.round(difference/4);
+        if(this.track!==radio.active){
+          this.track=radio.active;
+          this.first=Math.ceil(this.beats/4)*4;
+          this.change=this.beats-1.04;
+        }
+      }else this.beats+=(difference-Math.round(difference))*(1-Math.exp(-dt*3.14));
     }
     const phase=Math.floor(Math.max(0,this.beats-this.first)/8);
     if(phase!==this.phrase){
@@ -58,10 +80,19 @@ export class Duet{
     }
     const weight=(reduced?1:ease((now-this.started-153)/658))*(1-rest);
     const shift=reduced?1:ease((this.beats-this.change)/1.04);
-    const out={beats:reduced?2.19:this.beats,weight,clip:steps[this.step].clip,
+    const out={beats:reduced?2.19:this.beats,weight,clip:this.steps[this.step].clip,
       previous:this.previous.clip,shift};
     for(const key of ['high','bounce','swing']){
-      out[key]=this.previous[key]*(1-shift)+steps[this.step][key]*shift;
+      out[key]=this.previous[key]*(1-shift)+this.steps[this.step][key]*shift;
+    }
+    if(this.claps){
+      if(weight>.71&&this.ending==null)this.claps.schedule(radio,this.step);
+      const latency=radio.active?Math.min(.16,radio.context?.outputLatency||0):0;
+      const contact=this.beats-latency*this.bpm/60;
+      out.claps={
+        partner:reduced?.14:separation(contact,this.step,this.bpm),
+        player:reduced?.18:separation(contact-.018*this.bpm/60,this.step,this.bpm)
+      };
     }
     const move=reduced?0:weight;
     out.roll=.0132*out.swing*Math.sin(this.beats*Math.PI*.5)*move;

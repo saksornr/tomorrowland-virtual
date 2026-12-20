@@ -11,7 +11,7 @@ import {portrait,portraitShader} from './portraits.js';
 import {grip,attitude,aboard,pilotSeat} from './helm.js';
 import {legs,running,stature as scale} from './gait.js';
 import {participant} from './ensemble.js';
-import {fitTraveller,meetPalm} from './skeleton.js';
+import {fitTraveller,meetPalm,clapAlong} from './skeleton.js';
 import {playerExpression,sampleClip,danceClock} from './choreography.js';
 
 const skin=paint(0xba754a,0),hair=paint(0x1e1720,3);
@@ -567,7 +567,8 @@ function traveller(parent,U,pose,uniforms,people){
       actor.curl.setComponent(i,curl);
       actor.point.setComponent(i,signal);
     }
-    meetPalm(actor,person,body.touch,1);
+    if(body.pair?.claps)clapAlong(actor,person,body);
+    else meetPalm(actor,person,body.touch,1);
   };
 }
 
@@ -589,7 +590,7 @@ export function visitor(parent,U,lights,renderer,cast=()=>null){
   return (body,camera)=>{
     const session=camera.session;
     if(session){
-      body={...body,walking:body.walking,yaw:session.yaw,pitch:session.tilt,heading:session.yaw,pair:session.pair,touch:session.touch,cone:session.cone,
+      body={...body,walking:body.walking,yaw:session.yaw,pitch:session.tilt,heading:session.yaw,pair:session.pair,touch:session.touch,cone:session.cone,aspect:camera.aspect,
         dance:Math.max(session.dance,session.hands)};
       if(session.portrait)Object.assign(body,{first:false,frontView:1,portrait:session.portrait,
         yaw:session.photoHeading,heading:session.photoHeading,

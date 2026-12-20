@@ -1,3 +1,4 @@
+import {palm} from './rhythm.js';
 import {script,performers} from './cast.js';
 import {media} from './media.js';
 
@@ -54,23 +55,6 @@ function spatialMix(ctx){
       direct.pan.setTargetAtTime(pan*.82,t,.037);
       tone.gain.setTargetAtTime(.41-3.5*far,t,.057);
     }};
-}
-
-// Palm contact is shorter and drier than the crowd applause. Drive a
-// handful of damped resonances with a short burst of skin friction.
-function palm(ctx){
-  const buffer=ctx.createBuffer(1,Math.round(.137*ctx.sampleRate),ctx.sampleRate);
-  const data=buffer.getChannelData(0);
-  let last=0;
-  for(let i=0;i<data.length;i++){
-    const t=i/ctx.sampleRate,x=t*2*Math.PI;
-    const noise=Math.random()-.5;
-    last+=.63*(noise-last);
-    const ring=.177*Math.sin(897*x)+.11*Math.sin(1740*x)+.096*Math.sin(436*x);
-    const crack=Math.exp(-t*85)+.61*Math.exp(-Math.abs(t-.006)*511);
-    data[i]=.49*(1-Math.exp(-t*5300))*(1.51*last*crack+ring*Math.exp(-t*77));
-  }
-  return buffer;
 }
 
 // Some MP3 decoders leave encoder priming samples at the start.
