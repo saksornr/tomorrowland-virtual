@@ -2,7 +2,7 @@
 
 CJ is a fictional 30-year-old live sound engineer from Long Beach. The design adapts the short hair, athletic frame, white tank and jeans of a supplied game screenshot into an original adult character. He carries a watch from his dad and works with Dre, a drummer, and Toni, a photographer. Their [stories](../../dist/cj.js) connect at a sidewalk show and an early recording session.
 
-[Neckwear](../../dist/neckwear.js) fits Dre’s headphones and Toni’s camera to each person’s shirt. The padded cups and camera lens use turned profiles, with smaller details reserved for close range. The straps, body and lens move together on Toni’s chest.
+[Neckwear](../../dist/neckwear.js) fits Dre’s headphones and Toni’s camera to each person’s shirt. The padded cups and camera lens use turned profiles, with smaller details reserved for close range. During [Toni’s portrait session](../../dist/social.js) the wrists follow the case as the viewfinder rises to eye level. [The arm solver](../../dist/skeleton.js) preserves both bone lengths. The strap stays attached at the shoulders and bends as it goes slack. The [portrait lens](../../dist/encounter.js) and [traveller rig](../../dist/visitor.js) keep the player on the same patch of ground and leave room for raised hands when dancing.
 
 ## Body, clothing and movement
 

@@ -366,14 +366,14 @@ export async function mount(canvas,options){
     camera.lookAt(x-cos(tilt)*sin(yaw),y-sin(tilt),z-cos(tilt)*cos(yaw));
     if(pose.roll)camera.rotateZ(pose.roll);
     camera.updateMatrixWorld();
-    social.frame(camera,yaw,tilt);
+    social.frame(camera,yaw,tilt,journey);
     U.theater.value=U.mapView.value=U.fan.value=0;
     U.pov.value=1;U.haze.value=.084;
     U.viewDepth.value=7.8;
     U.pixels.value=canvas.height*.5*camera.projectionMatrix.elements[5];
     horizon.value=social.current?.tilt??tilt;
     park.visible=true;arena.visible=false;
-    person(journey,{...pose,aspect:w/h,session:social.current});props(journey);
+    person(journey,{...pose,aspect:w/h,session:social.current,capture:!!capture});props(journey);
     trail(journey,camera,quality,travelLod);
     const source=stages[journey.music];
     const angle=Math.atan2(journey.x-source.x,journey.z-source.z);
@@ -403,7 +403,7 @@ export async function mount(canvas,options){
       dancing:cheer,dance:hands,outfit:journey?.outfit??0,lead:journey?.lead,asMali:journey?.asMali,concert:true,
       near:{color:stage===0&&U.cue.value>.5?'#71ceff':stages[stage].hue}
     };
-    person(visitorState,{hero:false,aspect:w/h,session:social.current});
+    person(visitorState,{hero:false,aspect:w/h,session:social.current,capture:!!capture});
   }
   function projection(){
     const {x,y,z,dist,angle,tilt,fov,map,cut,shift,lift}=current;
@@ -643,6 +643,12 @@ export async function mount(canvas,options){
   const api={
     journey,
     social,
+    portrait(mode){
+      if(!social.current||social.current.leaving)return;
+      social.current.portrait=mode;
+      social.current.exposure=null;
+      request();
+    },
     invite(id){return attending()?social.invite(id,camera):null},
     talk(face,speech,seat){
       if(!face||!attending()&&!(exploring&&journey.walking&&journey.first))return null;

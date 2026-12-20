@@ -12,6 +12,7 @@ import {meetPalm,fitTraveller} from '../dist/skeleton.js';
 import {perform} from '../dist/choreography.js';
 import {visitorRig} from '../dist/visitor.js';
 import {stature} from '../dist/gait.js';
+import {Encounters} from '../dist/encounter.js';
 import {Journey} from '../dist/journey.js';
 import {terrain} from '../dist/terrain.js';
 import {startingSpot,eyes,attendeeFrame} from '../dist/attendee.js';
@@ -55,6 +56,7 @@ function playerChoices(){
           if(resident===mali){for(const k of ['make','crystal','flower'])hear(k)}
           else hear('band');
           if(resident===cj){hear('watch');hear('mix')}
+          if(resident===toni)hear('portrait');
         }
       }
     }
@@ -410,6 +412,33 @@ function gateCrew(j,s,render,camera){
       assert(chat.memory.shared&&lines.reminisce);
       assert.equal(chat.next,'band');
     }
+    if(resident===toni){
+      const play=playerLine(j.lead,person,'portrait');
+      assert.equal(chat.say(play.text).key,'portrait');
+      assert(lines.portrait);
+      for(const words of ['Can you take my photo?','A picture of me','Photograph me, please']){
+        assert.equal(chat.say(words).action,'portrait');
+      }
+      assert.equal(chat.say('A photo of you?').action,'photo');
+      const place=[j.x,j.y,j.z,j.yaw];
+      s.advance(true);
+      for(const pose of ['smile','groove']){
+        session.portrait=pose;
+        for(const ratio of [.4,.71,1.01,1.78,2.32]){
+          camera.aspect=ratio;
+          render(.25,true);
+          const eyes=new T.Vector3(j.x,j.y+.922*stature,j.z).project(camera);
+          const head=new T.Vector3(j.x,j.y+1.02*stature,j.z).project(camera);
+          assert(Math.abs(eyes.x)<.001&&eyes.y>.15&&eyes.y<.91);
+          assert(head.y<.98&&head.z<1);
+          assert(session.depth>.1&&Number.isFinite(session.pitchToLens));
+          assert.deepEqual([j.x,j.y,j.z,j.yaw],place);
+        }
+      }
+      session.portrait=null;
+      render(.49,true);
+      assert.equal(s.current.id,person.id);
+    }else assert.equal(interpret('Could you take my photo?',null,0,person),'photo');
     assert.equal(chat.say('Who’s in your crew?').key,resident===cj?'band':'partnerBand');
     assert.equal(chat.next,'story1');
     for(const key of ['story1','more1','detail1','musicTalk','bass','join']){
@@ -450,7 +479,7 @@ function pathTest(draw,U,field){
     camera.rotation.set(-tilt,yaw,0,'YXZ');
     camera.fov=fov;camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    s.frame(camera,yaw,tilt);
+    s.frame(camera,yaw,tilt,j);
     U.pixels.value=380*camera.projectionMatrix.elements[5];
     draw(camera,0,false,j);
     draw.animate(camera);
@@ -536,6 +565,22 @@ function pathTest(draw,U,field){
     const cast=byVoice.get(guest.voice);
     if(cast)assert(scene.getObjectByName('Nearby festival guests').children.some(
       child=>child.visible&&child.geometry===actors[cast.build].shapes[0]()));
+    if(cast===toni){
+      const sight=camera.clone();
+      for(const mode of ['smile','groove']){
+        visit.portrait=mode;
+        camera.position.copy(eye);
+        s.frame(camera,yaw,.04);
+        draw(camera,0,stage===0,spot);draw.animate(camera);
+        const subject=new T.Vector3(eye.x+.018*Math.sin(visit.yaw),eye.y,
+          eye.z+.018*Math.cos(visit.yaw)).project(camera);
+        assert(Math.abs(subject.x)<.001&&subject.y>.13&&subject.y<.91);
+        assert(Number.isFinite(visit.depth)&&visit.depth>.067);
+        assert.equal(s.current.id,guest.id);
+      }
+      visit.portrait=null;
+      camera.copy(sight);
+    }
     s.end(true);
     draw(camera,0,stage===0,spot);draw.animate(camera);
     assert(s.list.some(g=>g.id===guest.id),'Guest stays at '+venue.name);
@@ -602,6 +647,42 @@ function sharedSightline(actors,person){
   }
   console.log('Dance sightlines and releases passed for',count,'poses');
 }
+// Project the skinned hands through the photographer's actual lens.
+function checkPortraitFraming(actors){
+  const encounter=new Encounters(),visitor=new T.Vector3(-.95,0,10.62);
+  const session=encounter.current={...toni,y:0,weight:1,dance:0,portrait:'groove'};
+  const camera=new T.PerspectiveCamera(70,1,.008,191),up=new T.Vector3(0,1,0);
+  const joint=Array.from({length:19},()=>new T.Matrix4());
+  const pose=Array.from({length:16},()=>new T.Matrix4()),rig=visitorRig(pose);
+  for(const lead of [null,cj,mali]){
+    const person=actors[lead?.build??0],fit=fitTraveller(person);
+    for(const aspect of [.38,.405,.46,.54,.68,.84,1,1.78,2.34]){
+      camera.aspect=aspect;
+      camera.position.copy(visitor);camera.position.y+=.207;
+      encounter.frame(camera,0,.04,visitor);
+      const heading=session.photoHeading;
+      const body={mode:'walk',lead,heading,frontView:1,walking:true,dance:1,portrait:'groove',
+        first:false,yaw:heading,pitch:session.pitchToLens,stride:0,speed:0,air:0,lean:0};
+      const project=(p,index)=>p.applyMatrix4(joint[index]).multiplyScalar(stature)
+        .applyAxisAngle(up,heading).add(visitor).project(camera);
+      for(let i=0;i<192;i++){
+        const beat=i/24;
+        body.time=beat*.5;
+        rig(body,beat,1,Math.min(1,Math.max(0,1.37-aspect)),actors.curves);
+        fit(joint,pose,0,beat);
+        const head=project(new T.Vector3(0,.925,-.061),4);
+        for(const side of [-1,1])for(const part of ['hand','finger-3-3']){
+          const p=new T.Vector3(...person.joints[part]);p.x*=side;
+          project(p,side<0?8:15);
+          if(p.y<=0)continue;
+          assert(Math.hypot((p.x-head.x)*aspect,p.y-head.y)>.167,'Hand obscures the eyes');
+          assert(Math.abs(p.x)<.95&&p.y<1,'Raised hand leaves the shot');
+        }
+      }
+    }
+  }
+}
+
 function highFive(actors){
   let worst=0;
   const point=new T.Vector3(.023,.1835,-.051);
@@ -650,6 +731,7 @@ const actors=decodePeople(unpack('people.bin'));
 sharedSightline(actors,actors[0]);
 sharedSightline(actors,actors[mali.build]);
 sharedSightline(actors,actors[cj.build]);
+checkPortraitFraming(actors);
 highFive(actors);
 const draw=audience(scene,{at:()=>[0,0,0]},U,field,[],actors);
 draw.social.enabled=true;

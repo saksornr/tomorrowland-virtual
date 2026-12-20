@@ -11,6 +11,7 @@ const prompts={
   musicTalk:'What about the music?',style:'I love your outfit.',
   clap:'Let’s hear it!',five:'High five!',home:'Where’s home for you?',
   joke:'Tell me a joke.',photo:'Can I get a picture of you?',
+  portrait:'Could you take my picture?',
   new:'It’s my first time.',back:'I’ve been here before.',
   bye:'See you around!',sorry:'I’m sorry. That was out of line.',
   okay:'I’m good, thanks!',wild:'I love it!',comfort:'It’s a little overwhelming.',

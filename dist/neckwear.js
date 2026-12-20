@@ -79,13 +79,15 @@ function headphones(b,sample){
   }
 }
 
-function filmCamera(b,sample){
+function filmCamera(b,sample,person){
   const height=.691,span=.038;
   let back=0;
   for(const x of [-.033,-.018,0,.018,.033]){
     for(const y of [-.022,0,.022])back=Math.min(back,sample(x,height+y));
   }
   back-=.0036;
+  // Keep the hand targets in exactly the same frame as the case.
+  person.cameraBack=back;
   const body=(x,y,d)=>V(x-.062*y,height+y+.062*x+.105*d,back+.105*y-d);
   const lens=(x,y,d)=>body(x+.004,y-.003,d);
   // Webbing travels over both shoulders and tapers at the anchor rings.
@@ -116,7 +118,7 @@ function filmCamera(b,sample){
       p.x+=half*sin(a);
       p.y-=s*half*.25*cos(a);
       p.z+=s*half*cos(a);
-      return [p,.92+.08*sin(t*Math.PI),u,t*12.1];
+      return [p,.92+.08*sin(t*Math.PI),u,12.1*(j-wrap-1)/n];
     },true);
     b.oval(37,end.x,end.y,end.z,.0034,.0034,.0034,.953,10);
   }
@@ -161,7 +163,7 @@ export function necklace(b,person,style){
   const street=style===5,lanyard=street||style===2;
   const sample=front(person);
   if(style===6)return headphones(b,sample);
-  if(style===7)return filmCamera(b,sample);
+  if(style===7)return filmCamera(b,sample,person);
   const y=lanyard?.678:style===1?.731:.773;
   const n=b.fine?27:15;
   const fall=lanyard?.047:style===1?.042:.039;

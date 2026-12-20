@@ -63,6 +63,7 @@ const vertex=`
   uniform vec3 expression;
   uniform vec3 articulation;
   uniform vec3 trailing;
+  uniform vec4 cameraLift;
   uniform vec2 curl,point;
   uniform float filming,cut;
   uniform vec3 skull;
@@ -167,8 +168,14 @@ const vertex=`
       p.z-=abs(trailing.z)*.293*free;
     }
     if(bone.x==2.&&(chart.x>=52.||chart.x>=19.&&chart.x<=30.||chart.x>=35.&&chart.x<=37.)){
-      // The optical elements and camera case hang as one rigid piece.
-      float sway=1.-smoothstep(.606,.821,max(.724,p.y));
+      // Lens, flash and case move as one rigid piece. Leave both ends
+      // of the webbing attached and let its loose middle bow below.
+      if(cameraLift.w>0.){
+        float t=chart.x==52.?clamp(chart.w/12.1,0.,1.):1.;
+        float bow=4.*t*(1.-t)*cameraLift.w;
+        p+=cameraLift.xyz*t-vec3(sign(p.x)*-.017,.069,.017)*bow;
+      }
+      float sway=(1.-smoothstep(.606,.821,max(.724,position.y)))*(1.-cameraLift.w);
       p.x+=.294*trailing.x*sway*sway;
       p.z-=.41*length(trailing.xy)*sway;
     }
@@ -616,6 +623,7 @@ export function participant(U){
   const palm=define('palmFrame',new T.Matrix4());
   const features=define('features',new T.Vector4());
   const jewelry=define('jewelry',new T.Vector3());
+  const cameraLift=define('cameraLift',new T.Vector4(0,0,0,0));
   define('beard',0);
   const tee=define('tee',new T.Vector3(.129,.189,.216)),accent=define('accent',new T.Vector3(.917,.539,.206));
   // Only hair cards use alpha testing. Keep discard out of both opaque
@@ -726,5 +734,5 @@ export function participant(U){
     eye.fromArray(face.eye);mouth.fromArray(face.mouth);iris.fromArray(face.iris);
     cheek.fromArray(face.tone);tone.copy(cheek);
   }
-  return {mesh,trim,device,record,measure,joints,key,show,expression,articulation,gaze,select,shelter,spill,tone,hair,tee,accent,curl,point,trousers,dye,wearer,trailing};
+  return {mesh,trim,device,record,measure,joints,cameraLift,key,show,expression,articulation,gaze,select,shelter,spill,tone,hair,tee,accent,curl,point,trousers,dye,wearer,trailing};
 }

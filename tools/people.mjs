@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {T,PI,TAU,sides} from '../dist/model.js';
 import {decodePeople,participant} from '../dist/ensemble.js';
+import {react} from '../dist/acting.js';
 import {accessories} from '../dist/accessories.js';
 import {dre,toni} from '../dist/cj.js';
 import {faces} from '../dist/faces.js';
@@ -134,6 +135,46 @@ for(const guest of [dre,toni]){
     actor.select(person,guest.face,lod,guest.hair);
     assert(!actor.mesh.children.some(part=>part.geometry===prop));
   }
+}
+// The film back follows the finder. The wrists meet the sides of the
+// camera without changing the arm lengths. A reused rig releases it.
+{
+  const person=actors[toni.build];
+  actor.source={featured:toni};
+  actor.select(person,toni.face,0,toni.hair,false,toni.seed,toni.accessory);
+  actor.record(person,-1);
+  let last=0;
+  for(let n=0;n<141;n++){
+    const age=n/60,args={seed:toni.seed,street:true,time:age,walk:0,beats:age*2,
+      step:.417,join:0,look:.039,tilt:.073,notice:.9};
+    perform(actor,person,actors.curves,args,true);
+    react(actor,args,{weight:1,dance:0,hands:0,time:age,pivot:1,turn:0,
+      reply:{key:'portrait',age,duration:2.7,active:true}});
+    solve(actor,person,actor.posture);
+    const d=actor.cameraLift;
+    assert(d.w>=last&&d.w<=1&&d.w-last<.036);
+    last=d.w;
+    if(age>.58)for(const [m,sign] of sides.entries()){
+      const limb=person.bind.sides[m],j=actor.joints;
+      const shoulder=limb.shoulder.clone().applyMatrix4(j[5+7*m]);
+      const elbow=limb.elbow.clone().applyMatrix4(j[6+7*m]);
+      const wrist=limb.wrist.clone().applyMatrix4(j[8+7*m]);
+      close(shoulder.distanceTo(elbow),limb.arm);
+      close(elbow.distanceTo(wrist),limb.forearm);
+      const goal=sign<0?new T.Vector3(-.058,.668,person.cameraBack+.007-.005*d.w):
+        new T.Vector3(.052,.647,person.cameraBack+.013);
+      goal.add(d).applyMatrix4(j[2]);
+      close(wrist.distanceTo(goal),0);
+    }
+    if(age>1.4){
+      const finder=new T.Vector3(d.x,.691+d.y,person.cameraBack+d.z).applyMatrix4(actor.joints[2]);
+      const goal=new T.Vector3(.002,.913,-.089).applyMatrix4(actor.joints[4]);
+      close(finder.distanceTo(goal),0);
+    }
+  }
+  actor.source=null;
+  perform(actor,person,actors.curves,{seed:.143,time:4.1,beats:8,street:true});
+  assert.equal(actor.cameraLift.length(),0);
 }
 actor.record(actors[0],-1);
 

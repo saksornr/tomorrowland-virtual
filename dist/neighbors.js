@@ -280,6 +280,7 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
     const position=(i<<20)+k;
     const visitor=position===social?.visitor?.position?social.visitor.face:null;
     const partner=social?.current?.position===position;
+    if(partner&&social.current.portrait)return true; // behind her own lens
     const staff=data[k+20]===5;
     const threshold=staff?2.3:i===5?[1.12,1.47,1.87][q]:[.618,.841,1.054][q];
     const area=i===5?[2.36,3.51,4.17][q]:[1.174,1.82,2.324][q];

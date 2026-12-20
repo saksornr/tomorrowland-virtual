@@ -2,6 +2,7 @@
 // a conversation. The rig is pooled. Only the immutable zone and offset
 // can identify someone through a redraw, a quality change or a reunion.
 import {T,clamp,mix,sin,cos,PI} from './model.js';
+import {stature} from './gait.js';
 import {byVoice} from './leads.js';
 import {guestName} from './cast.js';
 
@@ -227,7 +228,7 @@ export class Encounters{
     }
     s.dance=s.pair?.weight||0;
   }
-  frame(camera,yaw,tilt){
+  frame(camera,yaw,tilt,walker){
     const s=this.current;
     if(!s)return;
     const {position:eye,aspect}=camera;
@@ -261,6 +262,30 @@ export class Encounters{
     if(s.pair?.roll)camera.rotateZ(s.pair.roll);
     camera.updateMatrixWorld();
     s.speech?.position?.(sin(s.yaw-axis),d);
+    if(s.portrait){
+      // The player stays on their actual patch of ground. At a show the
+      // body is just behind the eye point, on the islands use its root.
+      const px=walker?.x??eye.x+.018*sin(s.yaw),pz=walker?.z??eye.z+.018*cos(s.yaw);
+      const ground=walker?.y??eye.y-.2075;
+      // At the entrance she steps around the subject for a view of
+      // the stage. In the crowd she stays put in the available space.
+      const tall=clamp((1.01-aspect)*1.42);
+      const dancing=s.portrait==='groove';
+      const span=dancing?.392+.194*tall:.227+.129*tall;
+      const lens=walker?ground+stature*.812:y+h*.908;
+      const top=dancing?1.211:1.074+.016*tall;
+      const aim=ground+stature*(top-span);
+      const range=walker?(dancing?.342+.181*tall:.27+.055*tall):Math.max(.061,Math.hypot(px-x,pz-z));
+      s.photoHeading=walker?PI+Math.atan2(px-.39,pz+1.61):s.yaw;
+      s.pitchToLens=Math.atan2(ground+.919*stature-lens,range);
+      s.depth=Math.max(.053,range-.051*stature);
+      if(walker)camera.position.set(px-sin(s.photoHeading)*range,lens,pz-cos(s.photoHeading)*range);
+      else camera.position.set(x,lens,z);
+      camera.fov=2*Math.atan(span*stature/range)*180/PI;
+      camera.updateProjectionMatrix();
+      camera.lookAt(px,aim,pz);
+      camera.updateMatrixWorld();
+    }
   }
   focus(actor,camera){
     const s=this.current;

@@ -16,7 +16,7 @@ const intents=[
   ['home',/\b(where (are|r|do|did|you) .*?(from|live|grow up)|where you from|home town|hometown|home city|city|country|based|about (your )?home)\b/],
   ['location',/\b(where (am i|are we)|what is this place|what s this place)\b/],
   ['know',/\b(remember me|know me|met before|who am i|remember us|are we (still )?friends|remember (what|when|our|my)|what do you remember)\b/],
-  ['photo',/\b(pict?ure|pic|photo|selfie|smile for|say cheese|camera|take a shot)\b/],
+  ['photo',/\b(pict?ure|pic|photo|portrait|selfie|smile for|say cheese|camera|take a shot)\b/],
   ['joke',/\b(tell|hear|got|say|know|give)\b.*\b(jokes?|funny)\b|\bmake me laugh\b/],
   ['rest',/\b(don t|do not|stop|no|not|can t|cannot|hate) (want to |feel like |wanna |let s |like )?(dance|dancing)\b/],
   ['no',/\b(no thanks|no thank you|maybe later|not (today|right now)|don t (want to|wanna|play|like|invite)|do not (want|play|invite)|not interested|rather not|no way|no more|please don t)\b/],
@@ -65,6 +65,9 @@ export function interpret(text,last,misses=0,person){
   if(['boundary','sorry','bye','repeat','rest','no','comfort'].includes(matched)&&
     !(matched==='no'&&['ask','crew','when'].includes(last)))return matched;
   const resident=byVoice.get(person?.voice);
+  // Separate asking the photographer for a portrait from asking her
+  // to pose for the player's camera, even halfway through a story.
+  if(resident===toni&&/\b(my (picture|photo|pic|portrait)|(?:shot|photo|picture|portrait|pic) of (?:me|myself)|photograph me|take (?:me )?(?:a )?portrait|portrait mode|pose for you|^portrait$)\b/.test(line))return 'portrait';
   if(resident&&resident!==mali){
     if(last==='partner'){
       if(resident===dre&&/\b(first (song|single|track)|familiar|recognize|bass|that s us|our song|yeah|yes)\b/.test(line))return 'reminisce';
@@ -281,7 +284,7 @@ export class Conversation{
     }
     if(['story','more','detail','story1','more1','detail1','style','crystal','flower','make','shoes','watch','mix','band','reminisce','song','play','first','clap','five','moves','new','back','home','solo',
         'bass','melody','visiting','kindred','laterOn',
-        'together','arrived','awhile','okay','kind','photo','comfort','joke','mood','tip',
+        'together','arrived','awhile','okay','kind','photo','portrait','comfort','joke','mood','tip',
         'finish','rest','laugh'].includes(action))r.shared=true;
     this.missed=action==='noise'||action==='redirect'?this.missed+1:0;
     this.last=action;

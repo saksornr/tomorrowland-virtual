@@ -175,7 +175,8 @@ export const crewLines={
     story1:'I found a roll of film in an old coat pocket the other day.',
     more1:'The guys playing on the sidewalk before anyone knew their names.',
     join:'Of course! Take this wristband. Now you’re in the group photo.',
-    dance:'Okay, one song. Let me put the camera down.',
+    dance:'Okay, one song. Go easy on me, I’ve got a camera!',
+    portrait:'Of course! Look right here. Give me a smile.',
     friend:'Hey! I saved you a spot.',
     style:'Thank you! This color looks so good at sunset.',
     photo:'Finally, I get to be in one!'

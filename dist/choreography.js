@@ -219,6 +219,7 @@ export function perform(rig,person,curves,args,defer=false){
   const {time=0,beats=0,seed=0,street=false,staff=false,walk=0,stride=0,step=.418,
     energy=.4,rally=0,still=false,look=0,tilt=0,clip,pace=1,notice=0,chat=0,join=0}=args;
   const pose=rig.posture??=posture();
+  pose.cameraGrip=pose.raiseCamera=0;
   const show=staff?0:street?join:1;
   const a=frac(seed*5.683),b=frac(seed*3.694);
   const clock=args.partnerBeat??guestBeat(seed,beats,time,pace);

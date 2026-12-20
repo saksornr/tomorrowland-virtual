@@ -201,6 +201,16 @@ export function react(actor,args,s){
   pose.head.x-=.128*embroidery+.247*watch;
   pose.head.y+=.169*watch-.309*crew;
   pose.head.z+=.053*embroidery;
+  if(key==='portrait'&&actor.source?.featured?.id==='toni'){
+    const hold=w*(1-dance)*ease(age/.57);
+    const raise=args.still?0:hold*ease((age-.52)/.861);
+    pose.cameraGrip=hold;
+    pose.raiseCamera=raise;
+    pose.head.z+=.074*raise;
+    pose.head.x-=.097*bell((age-.489)*3.766)*hold;
+    actor.gaze.y-=.234*bell((age-.423)*3.035)*hold;
+    actor.expression.z+=.173*raise;
+  }
   pose.chest.y+=.121*side*embroidery;
   for(const [i,sign] of sides.entries()){
     const p=pose.sides[i];
@@ -228,6 +238,11 @@ export function react(actor,args,s){
       p.grip=mix(p.grip,.616,watch);
       p.twist=mix(p.twist,-.572,watch);
       p.point*=1-watch;
+    }
+    if(pose.cameraGrip){
+      p.grip=mix(p.grip,sign<0?.804:.533,pose.cameraGrip);
+      p.point*=1-pose.cameraGrip;
+      p.shrug+=.166*pose.raiseCamera;
     }
     actor.point.setComponent(i,p.point);
   }

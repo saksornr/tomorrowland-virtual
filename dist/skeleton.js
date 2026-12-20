@@ -122,7 +122,7 @@ function swingAxis(u,hint){
   const f=-u.x/Math.max(.0001,1-u.z);
   return rollAxis.set(1+u.x*f,u.y*f,u.x).addScaledVector(hint,.381);
 }
-function towardClap(direction,goal,amount){
+function towardGoal(direction,goal,amount){
   // Take a shallow arc through the front of the chest, even if an arm
   // was hanging all the way down at the start of this phrase.
   const arc=clamp(-direction.dot(goal)*1.53)*amount*(1-amount);
@@ -130,24 +130,66 @@ function towardClap(direction,goal,amount){
   direction.z-=1.53*arc;
   direction.normalize();
 }
+// The pole sets the direction of the elbow. Clamp both ends of the
+// reachable interval to keep a bend without stretching either bone.
+function wristGoal(limb,weight){
+  const reach=clamp(target.length(),Math.abs(limb.arm-limb.forearm)+.002,limb.arm+limb.forearm-.001);
+  target.normalize();
+  const along=(limb.arm**2-limb.forearm**2+reach**2)/(2*reach);
+  const size=Math.sqrt(Math.max(0,limb.arm**2-along**2));
+  pole.addScaledVector(target,-pole.dot(target)).normalize();
+  K.copy(target).multiplyScalar(along).addScaledVector(pole,size).normalize();
+  towardGoal(U,K,weight);
+  K.copy(target).multiplyScalar(reach-along).addScaledVector(pole,-size).normalize();
+  towardGoal(L,K,weight);
+}
 // Solve wrist targets relative to the chest so they meet even while
 // turning and jumping. Each elbow has an outward and downward pole.
 function clap(pose,s,limb,torso){
   const {high,open,clap}=pose;
   target.set(s*(.0138+.137*open),.792+.222*high-.032*open,-.231+.114*high+.034*open+pose.inset)
     .applyMatrix4(torso).sub(at);
-  const reach=Math.min(target.length(),limb.arm+limb.forearm-.001);
-  target.normalize();
-  const along=(limb.arm**2-limb.forearm**2+reach**2)/(2*reach);
-  const size=Math.sqrt(Math.max(0,limb.arm**2-along**2));
   pole.set(s*.861,-.983+.611*high,-.124).transformDirection(torso);
-  pole.addScaledVector(target,-pole.dot(target)).normalize();
-  K.copy(target).multiplyScalar(along).addScaledVector(pole,size).normalize();
-  towardClap(U,K,clap);
-  K.copy(target).multiplyScalar(reach-along).addScaledVector(pole,-size).normalize();
-  towardClap(L,K,clap);
+  wristGoal(limb,clap);
   palm.set(s*(.116-.478*open),.843+.15*high,-.554+.266*high).transformDirection(torso);
   across.copy(lateral).transformDirection(torso);
+}
+
+// Keep the film back just ahead of the nose at eye height, even on
+// a tilted head. Both arms solve to the same moving frame as the lens.
+const lift=new T.Vector3(),chestInverse=new T.Matrix4();
+function cameraTargets(rig,person,pose,joints){
+  const amount=pose.raiseCamera;
+  if(!amount){
+    rig.cameraLift.set(0,0,0,0);
+    return;
+  }
+  lift.set(.002,.913,-.089).applyMatrix4(joints[4])
+    .applyMatrix4(chestInverse.copy(joints[2]).invert());
+  lift.y-=.691;
+  lift.z-=person.cameraBack;
+  lift.multiplyScalar(amount);
+  // Clear the shirt and chin on the way up.
+  lift.z-=.034*4*amount*(1-amount);
+  rig.cameraLift.set(lift.x,lift.y,lift.z,amount);
+}
+function cameraArm(rig,person,pose,s,limb,torso){
+  const {x,y,z,w}=rig.cameraLift;
+  // One hand covers the shutter. The other supports the lens from below.
+  if(s<0){
+    target.set(x-.058,.668+y,person.cameraBack+z+.007-.005*w);
+    palm.set(.193,.492,-.851);
+    across.set(1,-.076,.19);
+  }else{
+    target.set(x+.052,.647+y,person.cameraBack+z+.013);
+    palm.set(-.67,.185,-.717);
+    across.set(.292,-.919,-.327);
+  }
+  target.applyMatrix4(torso).sub(at);
+  pole.set(.59*s,-1,-.16).transformDirection(torso);
+  wristGoal(limb,pose.cameraGrip);
+  palm.transformDirection(torso);
+  across.transformDirection(torso);
 }
 
 const swing=new T.Quaternion(),rotation=new T.Quaternion();
@@ -185,6 +227,7 @@ export function solve(rig,person,pose,history,time){
   rotate(joint[2],joint[1],rest.rib,.581*rx,.619*ry,.581*rz);
   rotate(joint[3],joint[2],rest.neck,.415*head.x,.4*head.y,.377*head.z);
   rotate(joint[4],joint[3],rest.skull,.585*head.x,.6*head.y,.623*head.z);
+  if(rig.cameraLift&&(pose.raiseCamera||rig.cameraLift.w))cameraTargets(rig,person,pose,joint);
   // Both wrists need the same target correction. If another guest is
   // directly in front, bring the whole clap a little closer to the body.
   pose.inset=0;
@@ -207,7 +250,8 @@ export function solve(rig,person,pose,history,time){
     at.copy(r.shoulder).applyMatrix4(joint[base]);
     U.copy(p.upper).normalize();L.copy(p.lower).normalize();
     if(pose.space.length)clearance(at,U,L,r,p,pose.space);
-    if(pose.clap)clap(pose,s,r,joint[2]);
+    if(pose.cameraGrip)cameraArm(rig,person,pose,s,r,joint[2]);
+    else if(pose.clap)clap(pose,s,r,joint[2]);
     if(history){
       // An arm making room for a neighbour has finite angular speed.
       // Limit directions before rebuilding the chain so the joints
@@ -234,9 +278,9 @@ export function solve(rig,person,pose,history,time){
     if(p.recording)R.copy(lateral);
     D.copy(p.palm);
     if(!p.recording)D.sub(p.lower).add(L);
-    if(pose.clap){
-      D.lerp(palm,pose.clap);
-      R.lerp(across,pose.clap);
+    if(pose.clap||pose.cameraGrip){
+      D.lerp(palm,pose.cameraGrip||pose.clap);
+      R.lerp(across,pose.cameraGrip||pose.clap);
     }
     D.normalize();
     aim(joint[base+3],r.wrist,at,r.hand,D,R);
