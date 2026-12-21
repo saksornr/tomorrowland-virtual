@@ -36,9 +36,13 @@ const cast=[
  [476,1043,62,1121,478,1176,56,0xc8968f,0x774427,0,4],
  [790,1042,73,1128,791,1186,59,0x7e5e5b,0x4b291c,0,5],
  [1105,1040,66,1117,1110,1175,59,0xcf9691,0x537883,0,7],
- // The two leads have independent high-resolution portraits.
+ // CJ and Mali have independent high-resolution portraits.
  [641,475,209,818,650,957,171,0xe4ab94,0x512e20,0,8],
- [639,499,179,757,652,892,158,0xae6744,0x512d19,.237,9]
+ [639,499,179,757,652,892,158,0xae6744,0x512d19,.237,9],
+ // Three adjacent 724px portraits, in sheet coordinates.
+ [370,294,110,463,377,549,91,0xebbeb6,0x402724,0,8],
+ [1082,295,109,460,1095,541,99,0xeabbb1,0x412723,0,8],
+ [1813,294,113,447,1816,531,94,0xd99b80,0x34221a,0,0]
 ];
 
 export const faces=cast.map(([x,y,r,n,a,b,w,cheek,iris,beard,build],index)=>({
@@ -146,10 +150,11 @@ export const faceShader=`
       float ridge=smoothstep(1.028,1.166,y)*(1.-smoothstep(1.318,1.56,y));
       at.y+=ridge*(7.+22.5*arch-72.*(y-1.214));
     }
-    vec2 cell=solo?at/1254.:at/313.5-tile;
+    vec2 cell=id>=34.?at/724.-vec2(id-34.,0.):solo?at/1254.:at/313.5-tile;
     inside*=smoothstep(.01,.114,min(cell.x,1.-cell.x));
     inside*=smoothstep(.0,.178,min(cell.y,1.-cell.y));
     vec2 sampleAt=solo?clamp(cell,.001,.999):(tile+clamp(cell,.018,.982))*.25;
+    if(id>=34.)sampleAt.x=(sampleAt.x+id-34.)/3.;
     sampleAt.y=1.-sampleAt.y;
     vec3 pigment=solo?texture2D(soloFace,sampleAt).rgb:id<16.?texture2D(faces,sampleAt).rgb:texture2D(faces2,sampleAt).rgb;
     vec3 tex=clamp(pigment/cheek,vec3(.073),vec3(1.58));

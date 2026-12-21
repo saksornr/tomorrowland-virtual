@@ -499,6 +499,48 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+streetSh
       specColor=vec3(.617,.314,.116);
       rough=.316;
     }else if(kind>=38.&&kind<=47.)silver(kind,rest,world,uv,V,N,pigment,micro,rough,specColor,sparkle);
+    // On the two festival looks the same fitted panels carry pleated
+    // satin or floral embroidery. Keep the separate gems reflective.
+    if((mouthMap.w==34.||mouthMap.w==35.)&&(kind==38.||kind==39.||kind==44.||kind==46.)){
+      bool gold=mouthMap.w==35.;
+      bool top=kind==38.;
+      float wave=sin(42.*rest.y+rest.z*39.);
+      float seam=1.-smoothstep(.001,.005,uv.x);
+      float fold=.5+.5*cos(600.*abs(rest.x)+wave*2.+rest.y*84.);
+      vec3 silk=gold?(top?vec3(1.,.752,.186):vec3(.95,.604,.148)):
+                     (top?vec3(.99,.926,.863):vec3(.756,.691,.604));
+      pigment=silk*(.82+.108*fold+.126*coarse+.045*wave);
+      pigment=mix(pigment,gold?vec3(1.,.904,.599):vec3(.99,.928,.864),.8*seam);
+      micro=.00012*fold+.00004*pore+.00012*seam;
+      sparkle*=.09+.74*seam;
+      rough=.54-.155*fold;
+      specColor=vec3(.056+.071*seam);
+      sheen=.154;
+    }else if(kind==54.){
+      // Holographic film on alternating fan folds, with a foil edge.
+      float phase=6.283*(uv.x+.27*uv.y+1.26*abs(dot(N,V)));
+      pigment=.721+.266*cos(phase+vec3(0.,2.094,4.189));
+      pigment=mix(pigment,vec3(.967,.902,.786),smoothstep(.96,.969,uv.y));
+      rough=.234;
+      specColor=.28*pigment;
+    }else if(kind==55.||kind==56.||kind==57.){
+      pigment=kind==55.?vec3(.858,.671,.909):vec3(1.,.768,.169);
+      pigment*=.87+.17*uv.y+.09*pore;
+      sheen=.21;
+      micro=.00004*pore;
+      rough=.493;
+    }else if(kind==58.){
+      pigment=vec3(.957,.959,.963)*(.923+.134*pore);
+      rough=.714;
+    }else if(mouthMap.w==36.&&kind==8.&&rest.z<0.){
+      float x=abs(rest.x);
+      float stitch=1.-smoothstep(.0004,.002,abs(x-.008));
+      vec2 q=vec2(x,mod(rest.y+.021,.042)-.021);
+      float button=1.-smoothstep(.0023,.0038,length(q));
+      pigment*=1.-.272*stitch-.24*button;
+      micro+=button*.00046+stitch*.00024;
+      rough-=button*.32;
+    }
     N=emboss(world,N,micro);
     rough=filterRoughness(N,rough);
     float depth=-(viewMatrix*vec4(world,1.)).z;
@@ -734,7 +776,10 @@ export function participant(U){
       hair.set(.102,.074,.071);
       jewels=0;
     }
-    uniforms.soloFace.value=(person.cut===9?U.cj:U.mali)?.value??null;
+    if(index===34){features.set(.053,-.086,.012,-.214);style=12}
+    if(index===35){features.set(.011,-.061,-.032,-.316);style=13}
+    if(index===36){features.set(.086,.048,-.046,-.139);style=14}
+    uniforms.soloFace.value=(index>=34?U.visitors:person.cut===9?U.cj:U.mali)?.value??null;
     uniforms.beard.value=face.beard;
     jewelry.set(jewels===4?0:1,person.female&&Math.sin(9.11*seed)>.31?.959:0,
       jewels===3?Math.sign(Math.sin(5.77*seed)):0);
@@ -743,13 +788,13 @@ export function participant(U){
     skull.fromArray(person.joints.head);
     palm.copy(handFrame(person));
     trim.geometry=groom(person,style,lod,shades);
-    wear.geometry=accessories(person,lod,jewels);
+    wear.geometry=accessories(person,lod,index>=34?index:jewels);
     // A standing guest spans about 110 to 160 shadow texels on Lite
     // and High. Use the same dressed figure with fewer interior faces
     // in that pass. Preserve the hair cards, handset and player's hands.
     const simplify=lod===0&&!wearer.value;
     mesh.userData.shadowShape=simplify?person.shapes[1]():null;
-    wear.userData.shadowShape=simplify?accessories(person,1,jewels):null;
+    wear.userData.shadowShape=simplify?accessories(person,1,index>=34?index:jewels):null;
     eye.fromArray(face.eye);mouth.fromArray(face.mouth);iris.fromArray(face.iris);
     cheek.fromArray(face.tone);tone.copy(cheek);
   }

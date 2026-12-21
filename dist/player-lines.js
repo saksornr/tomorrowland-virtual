@@ -100,7 +100,7 @@ function record(lead){
   return Object.fromEntries(Object.entries(lines).map(([k,v])=>['you.'+k,v]));
 }
 const voices=new Map([[cj,record(cj)],[mali,record(mali)]]);
-export const questions=lead=>voices.get(lead);
+export const questions=lead=>voices.get(byVoice.get(lead?.voice));
 
 export function playerLine(lead,guest,action,last){
   const lines=questions(lead);

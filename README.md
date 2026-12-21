@@ -113,9 +113,19 @@ Choose **Backbeat**, **Every beat** or **Double clap** with **1–3**. The doubl
 
 [Find Toni](https://tomorrowland.saksorn.com/#roam/sunset/eyes/toni), start a conversation and choose **Take my photo**. You can also find it under **More**, or ask her “Could you take my picture?” She brings the viewfinder up to her eye and frames your current character. At the gate she steps around you to get the stage in the background. At a show she stays in the crowd.
 
-Choose **Smile** or **Dance**. **Save photo** or **P** saves the current pose as a PNG without interface elements. **Back** or **Esc** returns to the conversation. Toni reacts to your last pose. **Leave** ends the conversation. The camera works with your festival outfit, CJ or Mali. It uses only the rendered scene and never accesses a device camera.
+Choose **Smile** or **Dance**. **Save photo** or **P** saves the current pose as a PNG without interface elements. **Back** or **Esc** returns to the conversation. Toni reacts to your last pose. **Leave** ends the conversation. The camera works with your festival outfit and all five characters. It uses only the rendered scene and never accesses a device camera.
 
-The passport offers **Play as CJ**, **Play as Mali** and **Switch back**. Switching back restores the festival outfit you wore before choosing a character. Meeting the character you currently play also restores that outfit, so there is only one copy of them in the crowd.
+### Choose a character
+
+Open **Passport** with **M** in Free Roam to play as CJ, Mali or one of three more festivalgoers. Your choice is saved on this device.
+
+| Character | Outfit |
+| --- | --- |
+| [Nara](https://tomorrowland.saksorn.com/#roam/sunset/play-nara) | Pearl halter, forehead crystals and a folding fan that catches the stage lights |
+| [Pim](https://tomorrowland.saksorn.com/#roam/sunset/play-pim) | Gold sleeves, floral embroidery and a lilac hairpiece |
+| [Kit](https://tomorrowland.saksorn.com/#roam/sunset/play-kit) | White buttoned shirt, dark trousers, watch and black frames |
+
+Choose **Switch back** to restore the festival outfit you wore before choosing a character. Meeting the character you currently play also restores that outfit, so there is only one copy of them in the crowd.
 
 ## Meet or play as Mali
 
@@ -135,7 +145,7 @@ At any stage, choose **Attendee POV** with **5**. Press **Q**, choose **Turn aro
 - Choose **Dance together** or press **G** during a conversation. Follow the guest’s eight-beat phrases, take the lead and try **Sway**, **Bounce** and **Hands up**. Finish the dance with **G** or the on-screen control. Music and dialogue have separate controls. While talking, **V** toggles voices and **P** takes a photo.
 - After sharing a story, a dance or another moment, choose **Be friends**. Open the friends list with **J** or the friends icon. **Meet again** takes you back to the guest, even if they were walking when you met. In Attendee POV at a different stage, **Invite here** brings a friend to your dance floor. They stay for that stage visit, or until you invite someone else.
 - Friends can wave when they spot you and remember things like a move you led or whether it was your first festival. The browser saves guest IDs, a small in-game portrait when available, your meeting spot and these choices. Removing a friend clears that guest’s history. Saves stay in the current browser and site.
-- When you play as CJ or Mali, choosing a reply lets you hear both sides of the conversation. The speaker name changes as they take turns. Typed and dictated questions go straight to the guest. Choose another response at any time to interrupt. Data Saver skips the extra player voice.
+- The five characters share two recorded player voices. When you talk to the guest whose voice you share, only the guest speaks. The speaker name changes as they take turns. Typed and dictated questions go straight to the guest. Choose another response at any time to interrupt. Data Saver skips the extra player voice.
 - Dialogue is authored in English. The game recognizes a set of topics and plays locally rendered synthetic voices. Captions and typed replies work without a microphone. Optional dictation uses [browser speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) where supported. The browser may send audio to its speech service after you choose **One reply** or **Keep talking**. The game does not store audio or transcripts. The local game and voices work offline. Streaming music requires a connection.
 - **Keep talking** listens again after the guest finishes. Try “Tell me your story”, “Tell me more” and “Can we be friends?”. Say “Could you repeat that?” to hear a line again. Select **Stop mic**, say “Stop listening” or press **Esc** to stop. A dance, leaving the conversation, switching tabs or a long silence also stops the microphone.
 

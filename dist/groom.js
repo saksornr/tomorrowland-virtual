@@ -1,3 +1,4 @@
+import {spectacles,flower} from './details.js';
 import {T,PI,TAU,clamp,cos,sin,mix,sides,random} from './model.js';
 import {Trim,scalp} from './wear.js';
 const vec=(...args)=>new T.Vector3(...args);
@@ -48,7 +49,7 @@ function base(b,on,r,style){
 // Swept locks frame the forehead from a parting. The shorter strands
 // lift away from the hairline and the longer ones fall past a temple.
 function parting(b,on,r,style){
-  const short=style===6;
+  const short=style===6||style===14;
   const silken=style===10;
   const offset=short?-.317:.134;
   const n=b.fine?77:28;
@@ -67,7 +68,7 @@ function parting(b,on,r,style){
       const a=mix(base,side*fall,f);
       const rise=sin(PI*t);
       const p=on(a,start*(1.-f)+.019*rise,.001+rise*arch+.0064*f);
-      p.y-=f*f*end*.71+rise*(fringe?.017:.0037);
+      p.y-=f*f*end*(style===14?.26:.71)+rise*(fringe?.017:.0037);
       p.x+=side*(.006*f+.005*rise*lift);
       p.z-=.0124*f+.002*rise;
       if(silken){
@@ -223,15 +224,15 @@ function fall(b,on,r,short){
 // A loose side part with a heavier lock brought forward on the right.
 // The long, overlapping guides pass over the collarbone and the fitted
 // bodice. Weighted tips spread out as they clear the shoulder blades.
-function silk(b,on,r){
+function silk(b,on,r,part=.27){
   const count=b.fine?344:116;
   for(let i=0;i<count;i++){
     const k=i/count;
-    const side=k<.27?1:-1;
+    const side=k<part?1:-1;
     const front=k<.299;
-    const u=front?(side===1?k/.27:(k-.27)/.029):(k-.299)/.701;
+    const u=front?(side===1?k/part:(k-part)/(.299-part)):(k-.299)/.701;
     const a=front?side*(1.07+.56*u):mix(1.38,TAU-1.175,u);
-    const tip=front?(side===1?.593:.716):.57;
+    const tip=front?(side===1?.593:part<.2?.653:.716):.57;
     const fine=r()<.147;
     const width=r(.0055,.0091)*(b.fine?1:1.68)*(fine?.238:1.);
     const start=r(.71,.977),offset=r(.0051,.0119);
@@ -438,7 +439,7 @@ export function groom(person,style,lod,shades){
     cache.set(id,hair);
     return hair;
   }
-  base(b,on,rand,style);
+  base(b,on,rand,style===14?2:style>=12?10:style);
   switch(style){
     case 0:case 2:tousle(b,on,rand,style);break;
     case 1:case 7:curls(b,on,rand,style);break;
@@ -446,10 +447,17 @@ export function groom(person,style,lod,shades){
     case 4:case 6:fall(b,on,rand,style===6);parting(b,on,rand,style);break;
     case 5:case 8:gather(b,on,rand,style===5);break;
     case 9:fade(b,on,rand);break;
+    case 12:case 13:silk(b,on,rand,style===12?.15:.282);parting(b,on,rand,10);break;
+    case 14:tousle(b,on,rand,0);parting(b,on,rand,14);break;
     case 10:silk(b,on,rand);parting(b,on,rand,style);break;
   }
   flyaways(b,on,rand,style);
-  if(style===10)circlet(b,person);
+  if(style===14)spectacles(b,person);
+  else if(style===13){
+    jewelry(b,on,person,false);
+    flower(b,-.047,.951,-.057,.013,56);
+    flower(b,-.054,.937,-.053,.009,55);
+  }else if(style===10||style===12)circlet(b,person);
   else jewelry(b,on,person,shades);
   const geometry=b.finish();
   cache.set(id,geometry);

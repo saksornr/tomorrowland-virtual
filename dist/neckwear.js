@@ -4,13 +4,13 @@ const V=(...v)=>new T.Vector3(...v);
 
 // Fit against the actual garment, including its trim, the exposed neck and
 // the folded collar on the camp shirt. Only sample once per cut and style.
-function front(person){
+export function front(person){
   if(person.front)return person.front;
   const geo=person.shapes[0](),{position:p,chart}=geo.attributes;
   const index=geo.index.array,triangles=[];
   for(let k=0;k<index.length;k+=3){
     const a=index[k],b=index[k+1],c=index[k+2],kind=chart.getX(a);
-    if(kind!==0&&kind!==8&&kind!==9&&kind!==31&&kind!==32&&kind!==34)continue;
+    if(kind!==0&&kind!==8&&kind!==9&&kind!==31&&kind!==32&&kind!==34&&kind!==38)continue;
     const x=p.getX(a),y=p.getY(a),z=p.getZ(a);
     if(y<.553||z>.034||Math.abs(x)>.123)continue;
     const u=p.getX(b)-x,v=p.getY(b)-y,r=p.getX(c)-x,s=p.getY(c)-y,d=u*s-v*r;

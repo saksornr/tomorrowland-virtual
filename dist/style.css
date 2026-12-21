@@ -540,6 +540,7 @@ body[data-travel=light] #eyes{display:none}
 .character small{color:#d0cedf;font-size:12px;line-height:1.33}
 .character button{min-width:0;border-radius:28px;font-size:13px;font-weight:680;gap:6px;padding:8px;min-height:42px}
 .character button.play{background:#f5eeee0d;border:1px solid #dadbfa45;color:#f6efef}
+.character button.play:only-of-type{grid-column:1/-1}
 .character button.play:hover{background:#f6eeee21}
 .character.band{background:radial-gradient(120% 158% at 0 0,#4894c035,transparent),linear-gradient(127deg,#212d41cc,#16172fcc)}
 .character.band button[id^="meet"]:not(.primary){min-height:36px;color:#e6e4f3;font-size:12px;background:#06071942}

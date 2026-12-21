@@ -1,3 +1,4 @@
+import {foldingFan} from './details.js';
 // The traveller shares the crowd's face, limbs and fabric. The custom
 // travel rig also drives the bag, pass, headphones and a lightweight
 // silhouette for shadows and for play before the portrait data arrives.
@@ -396,7 +397,7 @@ export function visitorRig(matrices){
     // A close orbit can put the camera in front of the visitor. Meet
     // the lens there and let the shoulders settle before the next step.
     const front=(body.frontView||0)*(1-gait)*(1-jump);
-    const pose=body.lead===mali?front*(1-dance)*(.81+.19*(motion?cos(body.time*.93):1)):0;
+    const pose=body.lead?.build===8?front*(1-dance)*(.81+.19*(motion?cos(body.time*.93):1)):0;
     const angle=body.yaw-body.heading;
     const look=Math.atan2(sin(angle),cos(angle));
     const glance=mix(clamp(look,-.724,.724)*.61,-sin(look)*.883,front);
@@ -503,18 +504,21 @@ function traveller(parent,U,pose,uniforms,people){
   parent.add(rig);
   rig.scale.setScalar(scale);
   const views=new Map();
-  let person;
+  let person,previousLead;
   const outfit=lead=>{
     const next=people[lead?.build??0];
-    if(person!==next){
+    if(person!==next||lead!==previousLead){
+      previousLead=lead;
       person=next;
-      actor.select(person,lead?.face??1,0,lead?.hair??3,false,lead?.seed??0,lead===mali?1:0);
+      actor.select(person,lead?.face??1,0,lead?.hair??3,false,lead?.seed??0,person.cut===8?1:0);
       actor.dye.set(-1,-1,4.61,0);
+      if(lead?.id==='kit')actor.trousers.set(.128,.142,.179);
+      else actor.trousers.set(.17,.208,.284);
       actor.hair.fromArray(lead?.roots??[.172,.117,.081]);
       actor.tone.fromArray(lead?.tone??[.729,.469,.336]);
       if(!views.has(person)){
         const third=rig.geometry;
-        views.set(person,{third,first:belowEyes(third,lead===mali),fit:fitTraveller(person)});
+        views.set(person,{third,first:belowEyes(third,person.cut===8),fit:fitTraveller(person)});
       }
     }
     return views.get(person);
@@ -527,6 +531,8 @@ function traveller(parent,U,pose,uniforms,people){
     rig.quaternion.copy(mesh.quaternion);
     rig.geometry=embodied?first:third;
     actor.trim.visible=!embodied;
+    actor.device.visible=body.lead?.id==='nara'&&!body.touch&&!body.pair?.claps&&!embodied;
+    if(actor.device.visible)actor.device.geometry=foldingFan(person);
     actor.tee.copy(uniforms.jersey.value);
     actor.accent.copy(uniforms.sling.value);
     if(body.lead===mali)actor.accent.set(.692,.533,.801);
@@ -538,8 +544,8 @@ function traveller(parent,U,pose,uniforms,people){
     actor.spill.copy(uniforms.localLight.value);
     actor.key.set(-.18,.51,-.84).normalize();
     const dance=body.dance,still=!U.motion.value,time=still?0:body.time;
-    actor.dye.x=[-1,0,7,12,10][body.outfit];
-    if(body.lead===mali&&!still){
+    actor.dye.x=body.lead?-1:[-1,0,7,12,10][body.outfit];
+    if(person.cut===8&&!still){
       const walk=clamp(body.speed/.233);
       actor.trailing.set(.014*walk*sin(body.stride-.617)+.021*dance*sin(phase*PI-.34),
         .007*dance*cos(phase*TAU-.41)+.004*walk*sin(2*body.stride-.67),
@@ -567,6 +573,7 @@ function traveller(parent,U,pose,uniforms,people){
       actor.curl.setComponent(i,curl);
       actor.point.setComponent(i,signal);
     }
+    if(actor.device.visible)actor.curl.y=.68;
     if(body.pair?.claps)clapAlong(actor,person,body);
     else meetPalm(actor,person,body.touch,1);
   };

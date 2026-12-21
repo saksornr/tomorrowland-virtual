@@ -87,21 +87,22 @@ export class Journey {
   travel(spot){
     let start=spot;
     const guest=atGate(spot.type);
+    const role=spot.play&&leads.find(p=>p.id===spot.type);
+    if(role){
+      if(!this.reset(guest??entrance))return false;
+      this.character(role);
+      if(!this.first)this.frameOutfit();
+      return true;
+    }
     if(guest){
-      const play=!!spot.play&&leads.includes(guest);
       // Aim at the whole figure, then move in for a conversation.
       const range=guest.id==='cj'?.279:.26;
       const nearby={x:guest.x-range*sin(guest.yaw),z:guest.z-range*cos(guest.yaw)};
-      if(!this.reset(play?guest:nearby))return false;
-      if(play)this.character(guest);
-      else if(guest===this.lead)this.character(null);
-      if(play&&!this.first){
-        this.frameOutfit();
-      }else if(!play){
-        this.yaw=this.heading=facing(this,guest);
-        this.pitch=.246;
-        this.zoom=1.204;
-      }
+      if(!this.reset(nearby))return false;
+      if(guest===this.lead)this.character(null);
+      this.yaw=this.heading=facing(this,guest);
+      this.pitch=.246;
+      this.zoom=1.204;
       return true;
     }
     if(spot.type==='fountain')start={x:0,z:6.209,yaw:0};

@@ -8,6 +8,8 @@ import {decodePeople,participant} from '../dist/ensemble.js';
 import {react} from '../dist/acting.js';
 import {accessories} from '../dist/accessories.js';
 import {dre,toni} from '../dist/cj.js';
+import {leads} from '../dist/leads.js';
+import {foldingFan} from '../dist/details.js';
 import {faces} from '../dist/faces.js';
 import {perform,sampleClip,danceClock} from '../dist/choreography.js';
 import {transport} from '../dist/radio.js';
@@ -30,10 +32,10 @@ const unpack=key=>Uint8Array.from(gunzipSync(read(key))).buffer;
 const close=(a,b,tolerance=1.e-5)=>assert(Math.abs(a-b)<tolerance,`${a} differs from ${b}`);
 const data=unpack('people.bin'),actors=decodePeople(data);
 assert.equal(actors.length,10);
-for(const name of ['mali','cj'])assert(read(name+'-portrait.webp').length>20000);
+for(const {id} of leads)assert(read(id+'-portrait.webp').length>20000);
 assert.throws(()=>decodePeople(data.slice(0,-8)),/Incomplete/);
-for(const key of ['faces','faces2','mali','cj','prints','prints-woven','monitors'])assert(read(key+'.webp').length>65536);
-assert.equal(new Set(faces.map(f=>f.eye.join(','))).size,34);
+for(const key of ['faces','faces2','mali','cj','visitors','prints','prints-woven','monitors'])assert(read(key+'.webp').length>65536);
+assert.equal(new Set(faces.map(f=>f.eye.join(','))).size,37);
 assert.equal(new Set(faces.map(f=>f.build)).size,10);
 checkSteps(terrain(unpack('island.walk')),actors);
 
@@ -95,6 +97,9 @@ for(const person of actors){
     assert.equal(g,person.shapes[Number(g===regular)]());
   }
 }
+const fan=foldingFan(actors[8]);
+geometry(fan);
+assert(fan.attributes.bone.array.every(b=>b===15));
 for(const f of faces){
   const person=actors[f.build];
   actor.select(person,f.index,f.index%2,[0,1,2,3,4,5,6,7,8,9][f.index%10],false,f.index*.133,f.index%6);

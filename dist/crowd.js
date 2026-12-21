@@ -924,6 +924,7 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
   const shade=promenade.geometry.attributes.penumbra;
   const gateSlots=new Map();
   for(const lead of leads){
+    if(lead.tag==null)continue;
     const index=zones[5].findIndex(row=>row[20]===lead.tag);
     if(index>=0)gateSlots.set(lead,{index,opacity:shade.getZ(7*index)});
   }

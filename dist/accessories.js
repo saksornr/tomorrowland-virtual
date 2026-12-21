@@ -1,3 +1,4 @@
+import {garden,oxford} from './details.js';
 import {T,PI,TAU,sides,sin,cos,clamp} from './model.js';
 import {Trim} from './wear.js';
 import {necklace} from './neckwear.js';
@@ -176,8 +177,10 @@ export function accessories(person,lod,style=0){
     };
     const silver=person.cut===8;
     trainer(b,j,m,s,silver,person.cut===9);
-    ticket(b,j,m,silver||style>=6?1:style);
+    ticket(b,j,m,style===36?0:style===34?3:silver||style>=6?1:style);
   }
-  if(person.cut<8)necklace(b,person,style);
+  if(style===35)garden(b,person);
+  if(style===36)oxford(b,person);
+  else if(person.cut<8)necklace(b,person,style);
   return cache[slot]=b.finish();
 }

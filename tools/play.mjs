@@ -10,6 +10,7 @@ import {stages} from '../dist/data.js';
 import {rake} from '../dist/geography.js';
 import {startingSpot,eyes,walk,lowerGaze} from '../dist/attendee.js';
 import {terrain} from '../dist/terrain.js';
+import {leads,playing,atGate} from '../dist/leads.js';
 import {Journey,islandOf} from '../dist/journey.js';
 import {walkSpeed,runSpeed,stepLength,stature,footTarget,legs,footfall} from '../dist/gait.js';
 import {ports,stairs,stops} from '../dist/routes.js';
@@ -282,6 +283,26 @@ for(const a of stairs){
     close(y+feet[1].lift*stature,a.y-(i-.02)*a.h/a.n,.00001);
   }
 }
+// Enter from a shared link, dance, change cameras and restore each
+// selection with the same outfit and stamps, including shared rigs.
+const wardrobe=new Journey(field,undefined,{outfit:2,seen:[stops[0].id]});
+for(const role of leads){
+  assert.equal(playing('play-'+role.id),role);
+  if(role.look)assert.equal(atGate(role.id),undefined);
+  assert(wardrobe.travel({type:role.id,play:true}));
+  assert.equal(wardrobe.lead,role);
+  assert(wardrobe.viewpoint(1.6).hero);
+  wardrobe.perspective();
+  wardrobe.groove();step(wardrobe,.34);
+  assert(wardrobe.first&&wardrobe.dancing);
+  const saved=new Journey(field,undefined,wardrobe.data);
+  assert.equal(saved.lead,role);
+  assert.equal(saved.outfit,2);
+  assert(saved.seen.has(stops[0].id));
+  wardrobe.perspective();
+}
+wardrobe.character(null);
+assert.equal(new Journey(field,undefined,wardrobe.data).lead,null);
 const events=[];
 const player=new Journey(field,event=>events.push(event));
 const initial={x:player.x,z:player.z};

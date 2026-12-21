@@ -197,7 +197,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     if(!face){toast('Look at someone nearby to talk');return}
     const justCalled=view.social.call?.id===face.id;
     startModal();
-    if(face.voice===view.journey?.lead?.voice){
+    if(view.journey?.lead&&byVoice.get(face.voice)===view.journey.lead){
       view.journey.character(null);
       toast('Switched back to your festival outfit');
     }
@@ -554,7 +554,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
         actions.className='friend-actions';
         row.insertBefore(actions,meet);actions.append(meet,invite);
       }
-      if(world().journey?.lead?.voice===face.voice)meet.textContent='Switch & meet';
+      if(byVoice.has(face.voice)&&world().journey?.lead===byVoice.get(face.voice))meet.textContent='Switch & meet';
       meet.setAttribute('aria-label','Meet '+face.name+' again at '+place);
       meet.onclick=()=>{
         close(true);

@@ -238,17 +238,17 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
       dismiss();start(guest.id,true);viewChange(guest.id);
     };
     for(const lead of leads){
-      const active=body.lead===lead;
+      const active=body.lead===lead,resident=atGate(lead.id);
       const character=document.createElement('section');
       character.className=lead===cj?'character band':'character';
       character.dataset.lead=lead.id;
       character.setAttribute('aria-label',lead.name);
       character.innerHTML='<img width="66" height="66" alt=""><div><b>'+lead.name+'</b><small>'+
-        (active?'Playing as '+lead.name:'Festival gate · '+lead.job)+'</small></div>'+
-        '<button id="meet'+lead.name+'" class="primary">'+icon('chat',17)+'Meet '+lead.name+'</button>'+
+        (active?'Playing as '+lead.name:lead.look??'Festival gate · '+lead.job)+'</small></div>'+
+        (!resident?'':'<button id="meet'+lead.name+'" class="primary">'+icon('chat',17)+'Meet '+lead.name+'</button>')+
         '<button class="play" id="play'+lead.name+'">'+icon('person',17)+(active?'Switch back':'Play as '+lead.name)+'</button>';
       character.querySelector('img').src=media(lead.id+'-portrait.webp');
-      character.querySelector('.primary').onclick=()=>meet(lead);
+      if(resident)character.querySelector('.primary').onclick=()=>meet(lead);
       character.querySelector('.play').onclick=()=>{
         body.character(active?null:lead);
         if(!active&&body.walking)body.frameOutfit();
