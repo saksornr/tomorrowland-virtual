@@ -112,7 +112,7 @@ function banks(){
     }
     assert.equal(length,b.byteLength,name);
   }
-  assert.equal(names.size,132);
+  assert.equal(names.size,135);
   const raw=Uint8Array.from(read('voices/sidecast.bin')).buffer,side=readBank(raw);
   let length=4+new DataView(raw).getUint32(0,true);
   for(const [index] of performers.entries()){
@@ -470,7 +470,32 @@ function gateCrew(j,s,render,camera){
     s.end(true);
     result.push(person);
   }
-  assert.equal(new Set(result.map(p=>p.id)).size,3);
+  for(const role of leads.filter(p=>p.look)){
+    assert(j.travel({type:role.id}));
+    for(const aspect of [.46,1,1.78,2.25]){
+      camera.aspect=aspect;
+      render(0,true);
+      assert.equal(s.chosen?.name,role.name,role.name+' at '+aspect+' got '+s.chosen?.name);
+    }
+    const guest=s.chosen,book=new Friends(memory);
+    const session=s.begin(guest,{stage:-1,x:j.x,z:j.z,yaw:j.yaw,island:0});
+    const chat=new Conversation(session,book);
+    const lines=script(role.voice);
+    assert(lines[chat.greeting].includes(role.name));
+    for(const action of ['story','more','detail','band','story1','more1','detail1','join','dance','finish']){
+      assert(lines[chat.reply(action).key],role.name+' '+action);
+    }
+    assert(chat.friend);
+    const reunion=new Conversation(session,new Friends(memory),true);
+    assert(reunion.friend&&reunion.memory.dances===1);
+    book.remove(guest.id);
+    s.end(true);
+    j.character(role);render(0,true);
+    assert(!s.list.some(p=>p.voice===role.voice));
+    j.character(null);
+    result.push(guest);
+  }
+  assert.equal(new Set(result.map(p=>p.id)).size,6);
   assert(j.travel({type:'cj',play:true}));
   assert(j.lead===cj&&restore(j.data).lead===cj);
   j.first=true;

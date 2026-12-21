@@ -16,7 +16,9 @@ export const toni={
   tone:[.604,.372,.263],roots:[.153,.103,.076],shirt:0xdb7046,accent:0xf8de93
 };
 
+import {gateStories,gateLines} from './gate.js';
 export const crewStories={
+  ...gateStories,
   cj:[
     ['What did you record?', 'Did it work?',
       'The whole room clapped on that beat. My brother still thinks it was his idea.',
@@ -139,6 +141,7 @@ export const cjLines={
 // A new visitor hears an introduction. The crew recognise their bandmate
 // when he walks up, even if the player hasn't met them in another outfit.
 export const crewLines={
+  ...gateLines,
   dre:{
     hello0:'Hey, I’m Dre. Pretty wild out here, right?',
     name0:'Dre. I’m the drummer.',

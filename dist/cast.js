@@ -2,7 +2,7 @@ import {questions} from './player-lines.js';
 import {mali,maliLines,maliStories} from './mali.js';
 
 import {cj,dre,toni,cjLines,crewLines,crewStories} from './cj.js';
-import {byVoice} from './leads.js';
+import {byVoice,residents} from './leads.js';
 
 // The same lines drive the captions and the recording session in
 // tools/voices. Each guest keeps a name, story, taste and history.
@@ -23,7 +23,7 @@ const names=[
   'Jade Nia Kira Stella Amara Hazel Ada Lia',
   'Lily Freya Lara Chloe Gemma Poppy Dani Kate',
   'Riley Nora Grace Eden April Alicia Samira Lex',
-  mali.name,cj.name,dre.name,toni.name
+  ...residents.map(p=>p.name)
 ].map(group=>group.split(' '));
 
 const introductions=[
@@ -648,7 +648,7 @@ export function script(voice){
     // name, personal stories and recognition lines for the band.
     const out=standard(voice);
     const details=crewStories[resident.id];
-    return {...out,...crewLines[resident.id],detail0:details[0][2],detail1:details[1][2]};
+    return {...out,...questions(resident),...crewLines[resident.id],detail0:details[0][2],detail1:details[1][2]};
   }
   return standard(voice);
 }

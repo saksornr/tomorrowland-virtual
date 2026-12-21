@@ -145,6 +145,7 @@ export function react(actor,args,s){
   const t=args.still?0:s.time,age=r?.age??10;
   const key=r?.key??'';
   const open=r?.jaw||0,accent=r?.accent||0;
+  const role=actor.source?.featured?.id;
   const first=key.startsWith('hello')||key.startsWith('remember')||['meet','partner','friend','welcome','again','encore','part','later'].includes(key);
   const laugh=['laugh','joke','finish','moves','style','play','join','five','encore','photo','caughtSmile','caughtDance','drumFinish','doubleClap','fourClaps','reminisce','kind','kindred','quick','high','different'].includes(key);
   const jewellery=actor.source?.featured?.id==='mali'&&(key==='crystal'||key==='style'||key==='make');
@@ -222,6 +223,18 @@ export function react(actor,args,s){
     actor.gaze.y-=.234*bell((age-.423)*3.035)*hold;
     actor.expression.z+=.173*raise;
   }
+  // Pim turns to show the silk flower. Kit tips an ear towards the
+  // water when he describes the echo. Release the pose before a duet.
+  const show=w*attention*Number(!s.touch);
+  if(role==='pim'&&['hello0','detail1','style'].includes(key)){
+    pose.head.z+=.126*show;
+    pose.head.y+=.171*show;
+  }
+  if(role==='kit'&&['hello0','more0','tip'].includes(key)){
+    pose.head.y-=.248*show;
+    pose.head.z-=.088*show;
+    actor.gaze.x-=.159*show;
+  }
   pose.chest.y+=.121*side*embroidery;
   for(const [i,sign] of sides.entries()){
     const p=pose.sides[i];
@@ -240,6 +253,13 @@ export function react(actor,args,s){
     const tell=spoken*(sign===side?.61:.196)*(.78+.22*rock);
     const gestureWeight=w*(1-dance)*Math.max(raise,tell);
     gesture(p,sign,gestureWeight,raise,age*(raise?9.6:3.24)+seed,.946);
+    if(role==='nara'&&sign===1&&['hello0','style','story0','more0','detail0','comfort'].includes(key)){
+      const flick=args.still?0:sin(10*t);
+      p.upper.lerp(vector.set(.52,-.82,-.23).normalize(),show).normalize();
+      p.lower.lerp(vector.set(.38,.7,-.6).normalize(),show).normalize();
+      p.palm.lerp(vector.set(.45+.24*flick,.88,-.15).normalize(),show).normalize();
+      p.twist=mix(p.twist,.26+.33*flick,show);
+    }
     if(watch&&i===0){
       // His watch case is fixed to the forearm. Bring it into the
       // lower part of the shot and roll the wrist towards the lens.

@@ -83,7 +83,12 @@ export function interpret(text,last,misses=0,person){
     }
     if(['story','more'].includes(last)&&thread(person)[3].test(line))
       return last==='story'?'more':'detail';
-    if(/\b(first gig|sidewalk|night bus|block party|roll of film|how (did you|you) (all |guys )?meet)\b/.test(line))return 'story1';
+    if(resident.look){
+      if(/\b(job|work|where are you from|where do you live)\b/.test(line))return 'home';
+      if(resident.second.test(line))return 'story1';
+      if(resident.topic.test(line))return 'story';
+      if(/\b(your friends|who are you (here )?with|your crew)\b/.test(line))return 'band';
+    }else if(/\b(first gig|sidewalk|night bus|block party|roll of film|how (did you|you) (all |guys )?meet)\b/.test(line))return 'story1';
     if(resident===cj){
       if(/\b(curtis|cj|c j)\b/.test(line)&&/\b(name|who|mean|call|are you|stand for)\b/.test(line))return 'name';
       if(/\b(age|how old|birthday)\b/.test(line))return 'age';
@@ -220,7 +225,7 @@ export class Conversation{
       reunion?'meet':record.friend?(record.dances?'encore':'friend'):
       returning?(record.shared?'welcome':'again'):bandmate?'partner':'hello'+person.variant;
     this.lastKey=this.greeting;
-    this.last=returning||bandmate?this.greeting:['mood','mood','wild',null,'crew','mood','wild','when']
+    this.last=returning||bandmate||byVoice.get(person.voice)?.look?this.greeting:['mood','mood','wild',null,'crew','mood','wild','when']
       [(person.voice+person.variant*3)%8];
     this.book.save(record);
   }

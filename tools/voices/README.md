@@ -1,10 +1,10 @@
 # Festival dialogue
 
-The player needs only the static site. All 2,448 clips are rendered.
+The player needs only the static site. All 3,176 clips are rendered.
 Each of the 16 crowd voices has a bank of 97 lines, including eight
-introductions and two three-part stories. Mali, CJ, Dre and Toni each
-have their own bank. The 2,148 dialogue clips include 231 player lines
-for CJ and Mali. A separate bank holds 300 short lines from
+introductions and two three-part stories. Mali, CJ, Dre, Toni, Nara, Pim and Kit each
+have their own bank. The 2,831 dialogue clips include 662 player lines
+for five leads. A separate bank holds 345 short lines from
 [sidecast.js](../../dist/sidecast.js), used for pairs of guests talking
 nearby and friends calling out across the crowd. It loads on demand when
 Island sounds, guest voices and Motion are on in first person.
@@ -12,7 +12,7 @@ Some names have explicit
 pronunciations in `bake.py` so their vowels and stress remain consistent.
 The original English scripts, guest names and performance variants are in
 [cast.js](../../dist/cast.js), [cj.js](../../dist/cj.js),
-[mali.js](../../dist/mali.js) and [player-lines.js](../../dist/player-lines.js). Questions and replies take the same paths in
+[mali.js](../../dist/mali.js), [gate.js](../../dist/gate.js) and [player-lines.js](../../dist/player-lines.js). Questions and replies take the same paths in
 [conversation.js](../../dist/conversation.js) whether the player picks a
 button, types or uses optional browser dictation.
 
@@ -31,15 +31,15 @@ python -m pip install -r tools/voices/requirements.txt huggingface_hub
 hf download onnx-community/Kokoro-82M-v1.0-ONNX \
   --revision 1939ad2a8e416c0acfeecc08a694d14ef25f2231 \
   --local-dir "$work/kokoro" onnx/model.onnx \
-  voices/{am_michael,am_puck,am_fenrir,am_eric,am_echo,bm_george,bm_lewis,bm_fable}.bin \
-  voices/{af_heart,af_sarah,af_bella,af_nova,af_kore,bf_emma,bf_isabella,bf_lily}.bin
+  voices/{am_michael,am_puck,am_fenrir,am_eric,am_echo,bm_george,bm_lewis,bm_fable,bm_daniel}.bin \
+  voices/{af_heart,af_aoede,af_nicole,af_sarah,af_bella,af_nova,af_kore,bf_emma,bf_isabella,bf_lily}.bin
 python tools/voices/bake.py "$work/kokoro"
 node tools/social.mjs
 node --test tools/voices/turns.mjs
 ```
 
 To render just two banks, append `--cast maya leo` to the Python command.
-Use `--cast cj dre toni` for the crew, `--cast cj mali` for both playable
+Use `--cast cj dre toni` for the crew, `--cast cj mali nara pim kit` for all playable
 guests including their questions, and `--cast sidecast` for the location recordings.
 The cache hashes the line, performance and mixing version. Increment the
 version in the cache key when changing the recording or mixing code.

@@ -1,6 +1,7 @@
 import {cj} from './cj.js';
 import {mali} from './mali.js';
-import {byVoice} from './leads.js';
+import {gateStories} from './gate.js';
+import {leads,byVoice} from './leads.js';
 
 // Only explicit dialogue choices can play the protagonist's lines. These
 // are the performed versions of the short button labels. Typed or dictated
@@ -97,15 +98,28 @@ function record(lead){
     lines.morecj='What did you record?';
     lines.detailcj='Did it work?';
   }
+  if(lead.look){
+    for(const key of ['make','crystal','flower','story1mali','more1mali','detail1mali'])lines[key]=asCJ[key];
+    lines.moremali='What went wrong?';
+    lines.detailmali='How did you fix it?';
+    lines.dance={nara:'Ready to dance?',pim:'Would you dance with me?',kit:'Shall we dance?'}[lead.id];
+  }
+  for(const [id,[one,two]] of Object.entries(gateStories)){
+    if(lead.id===id)continue;
+    lines['more'+id]=one[0];lines['detail'+id]=one[1];
+    lines['story1'+id]=leads.find(p=>p.id===id).origin;
+    lines['more1'+id]=two[0];lines['detail1'+id]=two[1];
+  }
+  lines.company='Who are you here with?';
   return Object.fromEntries(Object.entries(lines).map(([k,v])=>['you.'+k,v]));
 }
-const voices=new Map([[cj,record(cj)],[mali,record(mali)]]);
+const voices=new Map(leads.map(p=>[p,record(p)]));
 export const questions=lead=>voices.get(byVoice.get(lead?.voice));
 
 export function playerLine(lead,guest,action,last){
   const lines=questions(lead);
   if(!lines||guest.voice===lead.voice)return null;
-  let id=action;
+  let id=action==='band'&&byVoice.get(guest.voice)?.look?'company':action;
   if(action==='more'||action==='detail'){
     id+=byVoice.get(guest.voice)?.id??guest.voice+16*guest.story;
   }else if(['story1','more1','detail1','reminisce'].includes(action)){

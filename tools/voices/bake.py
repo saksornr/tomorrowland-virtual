@@ -46,13 +46,16 @@ ROLES = [
     ("am_fenrir", "am_echo", .32, 1.055, .976),
     ("am_puck", "am_michael", .33, 1.09, .981),
     ("af_kore", "af_bella", .36, 1.073, 1.006),
+    ("af_aoede", "af_heart", .31, 1.105, 1.022),
+    ("af_nicole", "af_sarah", .43, 1.015, 1.012),
+    ("bm_daniel", "bm_george", .29, 1.064, .982),
 ]
 
 # Keep the same vowel and stress in every introduction and repeated
 # name, regardless of the punctuation that comes immediately after it.
 NAMES = {
     "CJ": "sˌiː dʒˈeɪ", "Dre": "dɹˈeɪ",
-    "Mali": "mɑːlˈiː",
+    "Mali": "mɑːlˈiː", "Nara": "nˈɑːɹə", "Pim": "pˈɪm", "Kit": "kˈɪt",
     "Javier": "hˌɑːviˈɛɹ", "Eli": "ˈiːlaɪ", "Luis": "lʊˈiːs",
     "Remy": "ɹˈɛmi", "Caleb": "kˈeɪləb", "Reece": "ɹˈiːs",
     "Kian": "kˈiːən", "Amir": "əmˈɪɹ", "Bea": "bˈiː",

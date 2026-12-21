@@ -291,7 +291,9 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
       if(action==='photo'&&resident?.id==='toni')action='portrait';
       if(action==='joke'&&resident?.id==='dre')action='jam';
       const [title,symbol]=action==='play'?['Play '+stages[guest.favorite].track,'play']:
-        second&&action==='story1'?[origin[resident.id],'chat']:
+        resident?.prompt&&action==='story'?[resident.prompt,'chat']:
+        resident?.look&&action==='band'?['Who’s here with you?','friends']:
+        second&&action==='story1'?[resident.origin??origin[resident.id],'chat']:
         second&&action==='more1'?[second[0],'chat']:
         second&&action==='detail1'?[second[1],'chat']:
         action==='more'&&chat.last==='story'?[thread(guest)[0],'chat']:

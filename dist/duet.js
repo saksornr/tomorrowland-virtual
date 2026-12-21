@@ -1,3 +1,4 @@
+import {byVoice} from './leads.js';
 import {HandClaps,rhythms,separation} from './rhythm.js';
 
 // Unwrap the dance pulse across a track loop or a radio warmup. Both
@@ -28,12 +29,12 @@ export class Duet{
     this.started=this.last=now;
     this.beats=radio.active?radio.position*this.bpm/60%8:0;
     this.first=this.beats;
-    this.step=0;
+    this.sequence=jam?[0,1,0,2]:byVoice.get(person.voice)?.steps??(person.variant%2?[0,2,1,2]:[0,1,2,1]);
+    this.step=this.sequence[0];
     this.change=0;
-    this.previous=this.steps[0];
+    this.previous=this.steps[this.step];
     this.leader=false;
     this.moves=0;
-    this.sequence=jam?[0,1,0,2]:person.variant%2?[0,2,1,2]:[0,1,2,1];
     this.phrase=0;
   }
   switch(move){

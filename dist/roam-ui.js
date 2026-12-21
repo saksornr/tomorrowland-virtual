@@ -244,7 +244,7 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
       character.dataset.lead=lead.id;
       character.setAttribute('aria-label',lead.name);
       character.innerHTML='<img width="66" height="66" alt=""><div><b>'+lead.name+'</b><small>'+
-        (active?'Playing as '+lead.name:lead.look??'Festival gate · '+lead.job)+'</small></div>'+
+        (active?'Playing as '+lead.name:'Festival gate · '+lead.job)+'</small></div>'+
         (!resident?'':'<button id="meet'+lead.name+'" class="primary">'+icon('chat',17)+'Meet '+lead.name+'</button>')+
         '<button class="play" id="play'+lead.name+'">'+icon('person',17)+(active?'Switch back':'Play as '+lead.name)+'</button>';
       character.querySelector('img').src=media(lead.id+'-portrait.webp');

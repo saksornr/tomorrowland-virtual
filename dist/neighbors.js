@@ -4,6 +4,7 @@ import {T,clamp,mix,cos,sin,rgb} from './model.js';
 import {stages} from './data.js';
 import {faces} from './faces.js';
 import {byTag,byVoice} from './leads.js';
+import {foldingFan} from './details.js';
 import {mali} from './mali.js';
 import {participant} from './ensemble.js';
 import {perform,danceClock,guestBeat,clapGesture} from './choreography.js';
@@ -315,7 +316,7 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
       const pick=frac(seed*17.792);
       const jewels=staff?5:pick<.164?0:pick<.436?1:pick<.61?2:pick<.743?3:4;
       const shades=!!identity[at+2];
-      const filming=!other.partner&&i!==5&&filmingAt(U,data,k);
+      const filming=!other.partner&&!other.featured&&i!==5&&filmingAt(U,data,k);
       let actor;
       if(near){
         actor=close[n]??=participant(U);
@@ -355,6 +356,10 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
       const camp=person.cut===3,plain=person.cut===2||camp;
       const woven=pattern>(camp?.17:plain?.944:.856);
       actor.dye.set(staff||plain||pattern<.26?-1:stamp,staff||!woven?-1:stamp,seed,staff?3:side);
+      if(other.featured?.id==='kit'){
+        actor.trousers.set(.128,.142,.179);
+        actor.dye.set(-1,-1,4.61,0);
+      }
       if(other.featured?.id==='dre')actor.dye.set(11,-1,seed,0);
       if(other.featured?.id==='toni')actor.dye.set(-1,13,seed,0);
       if(i===5){
@@ -405,6 +410,12 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
       if(session)react(actor,args,session);
       else if(wave>0&&wave<2.54)recognize(actor,args,wave);
       if(line)speakAside(actor,line);
+      if(source.featured?.id==='nara'&&!session?.touch&&!session?.duet?.claps){
+        actor.device.geometry=foldingFan(actor.person);
+        actor.device.visible=true;
+        p.sides[1].grip=.68;
+        p.sides[1].point=0;
+      }
       const c=actor.c=session?cos(mesh.rotation.y):data[k+4];
       const s=actor.s=session?sin(mesh.rotation.y):data[k+5];
       if(zone!==5||data[k+18]<.347&&!args.staff)yieldStep(actor,args,c,s);

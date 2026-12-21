@@ -288,7 +288,7 @@ for(const a of stairs){
 const wardrobe=new Journey(field,undefined,{outfit:2,seen:[stops[0].id]});
 for(const role of leads){
   assert.equal(playing('play-'+role.id),role);
-  if(role.look)assert.equal(atGate(role.id),undefined);
+  assert.equal(atGate(role.id),role);
   assert(wardrobe.travel({type:role.id,play:true}));
   assert.equal(wardrobe.lead,role);
   assert(wardrobe.viewpoint(1.6).hero);

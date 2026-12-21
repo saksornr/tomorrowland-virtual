@@ -115,6 +115,14 @@ Choose **Backbeat**, **Every beat** or **Double clap** with **1–3**. The doubl
 
 Choose **Smile** or **Dance**. **Save photo** or **P** saves the current pose as a PNG without interface elements. **Back** or **Esc** returns to the conversation. Toni reacts to your last pose. **Leave** ends the conversation. The camera works with your festival outfit and all five characters. It uses only the rendered scene and never accesses a device camera.
 
+### Meet three friends at the festival gate
+
+Open **Passport** and choose **Meet**. Press **T** or tap the talk button, then ask about a personal story. Choose **Be friends** after sharing a moment. Press **G** to dance together and **J** to find them again.
+
+- [Meet Nara](https://tomorrowland.saksorn.com/#roam/sunset/eyes/nara). Ask the dance teacher why she always carries a rainbow fan. She starts with hands up.
+- [Meet Pim](https://tomorrowland.saksorn.com/#roam/sunset/eyes/pim). Ask the silk florist about her first flower. Follow her gentle sway.
+- [Meet Kit](https://tomorrowland.saksorn.com/#roam/sunset/eyes/kit). Listen for the echo with a cinema technician who knows exactly two dance moves.
+
 ### Choose a character
 
 Open **Passport** with **M** in Free Roam to play as CJ, Mali or one of three more festivalgoers. Your choice is saved on this device.
@@ -145,7 +153,7 @@ At any stage, choose **Attendee POV** with **5**. Press **Q**, choose **Turn aro
 - Choose **Dance together** or press **G** during a conversation. Follow the guest’s eight-beat phrases, take the lead and try **Sway**, **Bounce** and **Hands up**. Finish the dance with **G** or the on-screen control. Music and dialogue have separate controls. While talking, **V** toggles voices and **P** takes a photo.
 - After sharing a story, a dance or another moment, choose **Be friends**. Open the friends list with **J** or the friends icon. **Meet again** takes you back to the guest, even if they were walking when you met. In Attendee POV at a different stage, **Invite here** brings a friend to your dance floor. They stay for that stage visit, or until you invite someone else.
 - Friends can wave when they spot you and remember things like a move you led or whether it was your first festival. The browser saves guest IDs, a small in-game portrait when available, your meeting spot and these choices. Removing a friend clears that guest’s history. Saves stay in the current browser and site.
-- The five characters share two recorded player voices. When you talk to the guest whose voice you share, only the guest speaks. The speaker name changes as they take turns. Typed and dictated questions go straight to the guest. Choose another response at any time to interrupt. Data Saver skips the extra player voice.
+- Each playable character has a distinct synthetic voice for both sides of the conversation. The speaker name changes as they take turns. Typed and dictated questions go straight to the guest. Choose another response at any time to interrupt. Data Saver skips the extra player voice.
 - Dialogue is authored in English. The game recognizes a set of topics and plays locally rendered synthetic voices. Captions and typed replies work without a microphone. Optional dictation uses [browser speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) where supported. The browser may send audio to its speech service after you choose **One reply** or **Keep talking**. The game does not store audio or transcripts. The local game and voices work offline. Streaming music requires a connection.
 - **Keep talking** listens again after the guest finishes. Try “Tell me your story”, “Tell me more” and “Can we be friends?”. Say “Could you repeat that?” to hear a line again. Select **Stop mic**, say “Stop listening” or press **Esc** to stop. A dance, leaving the conversation, switching tabs or a long silence also stops the microphone.
 
@@ -225,6 +233,6 @@ For developers making changes, regenerate the relevant assets in this order.
 
 The island uses original scene meshes, generated texture artwork and original Web Audio music. Its clothed characters use the [MakeHuman core assets](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.md) under CC0. Walking and dancing are adapted from the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) using the [2020 position fit](https://github.com/google-deepmind/dm_control/blob/main/dm_control/locomotion/mocap/cmu_mocap_data.py). The [character credits](dist/vendor/Characters.LICENSE.txt) travel with the offline edition.
 
-The 20 character voices use original combinations of [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) English voices and the [ONNX Community conversion](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX). See the [voice credits](dist/vendor/Voices.LICENSE.txt). Only the generated recordings and timing data ship with the game.
+The 23 character voices use original combinations of [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) English voices and the [ONNX Community conversion](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX). See the [voice credits](dist/vendor/Voices.LICENSE.txt). Only the generated recordings and timing data ship with the game.
 
 The full press photographs are external references. The local vendor directory includes Three.js r170 under the MIT license and Cinzel and DM Sans under the SIL Open Font License, with license texts beside the files.
