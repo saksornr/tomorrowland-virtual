@@ -933,6 +933,14 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
   const social=new Encounters(regions,stride,makeSpace,terrain);
   const castGroup=cast=>neighbors(scene,uniforms,cast,regions,stride,response,makeSpace.turns,social);
   let guests=people?castGroup(people):null;
+  // Free Roam can take a guest out of the crowd, animate them as a puppet
+  // and return them later. Hide their contact shade in the meantime.
+  const away=new Map(),floors=[floor,rest,rest,rest,rest,promenade,slope];
+  function shadeOf(i,k){
+    let first=0;
+    for(let j=0;j<i;j++)if(floors[j]===floors[i])first+=regions[j].length/stride;
+    return [floors[i].geometry.attributes.penumbra,7*(first+k/stride)];
+  }
   const greetings=new Map();
   const counterStart=regions[5].length-counters.length*stride;
   let atCounters=false;
@@ -982,7 +990,7 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
       if(i!==0&&((i===6)!==concert))continue;
       actor:for(let k=0;k<data.length;k+=stride){
         const x=data[k],y=data[k+1],z=data[k+2],h=data[k+3];
-        if(i===5&&k===hidden)continue;
+        if(i===5&&k===hidden||away.size&&away.has((i<<20)+k))continue;
         const center=y+.606*h;
         if(sound&&pov&&Math.abs(x-eye.x)<.734&&Math.abs(center-eye.y)<.398&&
           (x-eye.x)**2+(z-eye.z)**2<.734**2)sound.hear(i,k);
@@ -1017,6 +1025,43 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
     for(const group of batches)group.flush();
   };
   draw.social=social;
+  // Everyone within a radius on the same level. Pass an array to reuse it.
+  draw.around=(x,z,radius,y=null,out=[])=>{
+    out.length=0;
+    for(let i=0;i<6;i++){
+      const data=regions[i];
+      for(let k=0;k<data.length;k+=stride){
+        const dx=data[k]-x,dz=data[k+2]-z;
+        if(dx*dx+dz*dz>radius*radius||y!=null&&Math.abs(data[k+1]-y)>.09)continue;
+        const id=(i<<20)+k;
+        if(away.has(id)||i===5&&player5(k))continue;
+        out.push({id,x:data[k],y:data[k+1],z:data[k+2],height:data[k+3],
+          heading:Math.atan2(data[k+5],data[k+4]),staff:data[k+20]===5,distance:Math.hypot(dx,dz)});
+      }
+    }
+    return out;
+  };
+  const player5=k=>absent&&absent.index*stride===k;
+  // Take one guest. Returns the look for Puppets.spawn plus their position,
+  // or null for staff, a named character or somebody already away.
+  draw.borrow=id=>{
+    const i=id>>20,k=id&0xfffff,data=regions[i];
+    if(!data||away.has(id)||data[k+20]===5||data[k+20]>=8||social.current?.position===id)return null;
+    const [shade5,index]=shadeOf(i,k);
+    away.set(id,shade5.getZ(index));
+    shade5.setZ(index,0);shade5.needsUpdate=true;
+    const at=k/stride*3,looks=social.roles?.[i].looks;
+    const list=(o,n)=>Array.from(data.subarray(k+o,k+o+n));
+    return {id,x:data[k],y:data[k+1],z:data[k+2],heading:Math.atan2(data[k+5],data[k+4]),
+      face:looks?.[at]??1,hair:looks?.[at+1]??3,shades:!!looks?.[at+2],seed:data[k+19],height:data[k+3],
+      shirt:list(8,3),tone:list(11,3),roots:list(14,3),accent:list(21,3)};
+  };
+  draw.giveBack=id=>{
+    if(!away.has(id))return;
+    const [shade5,index]=shadeOf(id>>20,id&0xfffff);
+    shade5.setZ(index,away.get(id));shade5.needsUpdate=true;
+    away.delete(id);
+  };
   draw.join=cast=>{guests??=castGroup(cast)};
   draw.animate=(camera,sounds)=>guests?.animate(camera,sounds,terrain);
   draw.population=concert=>regions.reduce((total,a,i)=>total+((i===0||(i===6)===concert)?a.length/stride:0),0);

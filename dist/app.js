@@ -14,6 +14,7 @@ import {sets} from './timetable.js';
 import {concert,featured,setArtwork,setSlug,recordingLink} from './concert.js';
 import {gestures,markerLayout,mapTap,firstPersonControls} from './controls.js';
 import {gamepad} from './gamepad.js';
+import {actions} from './actions.js';
 import {displayTime,minuteOf,nearestLight,readTime,timeLink} from './daylight.js';
 
 const $=id=>document.getElementById(id);
@@ -754,6 +755,11 @@ function trap(e,area){
     e.preventDefault();list[e.shiftKey?list.length-1:0].focus();
   }
 }
+// Free Roam actions: tools, vehicles and the phone. Conversations, menus
+// and the other views keep their own keys.
+const playing3d=()=>roaming&&!still&&!!view?.world&&!social.active()&&panel.hidden&&pop.hidden;
+const roamKeys=actions({canvas,world:()=>view?.world,command:(name,down)=>view?.command(name,down),active:playing3d,hud:()=>roamHud,toast});
+doc.addEventListener('keyup',e=>roamKeys.up(e));
 doc.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return;
   if(social.key(e))return;
@@ -770,6 +776,7 @@ doc.addEventListener('keydown',e=>{
   if(!pop.hidden)return trap(e,pop);
   if(!panel.hidden)return trap(e,panel);
   if(e.target.matches('input,select,a'))return;
+  if(playing3d()&&roamKeys.down(e)){e.preventDefault();return}
   if(key==='y'&&!e.repeat){tab('lineup',shows.current);return}
   if(key==='b'&&!e.repeat&&shows.current){shows.tap();return}
   if(key==='p'&&!e.repeat&&!still){photograph();return}
@@ -847,6 +854,7 @@ function padPress(key){
   }else if(key===8)clean(!body.classList.contains('clean'));
   else if(key===11)photograph();
   else if(roaming){
+    if(roamKeys.pad(key))return;
     const id={0:'leap',2:'interact',3:'eyes',5:'dance',9:'passport',12:'islandSounds'}[key];
     if(key===4)view.reset();
     else if(id)$(id).click();
@@ -935,9 +943,12 @@ async function load(){
   initial.event=activity;
   initial.status=body=>roamHud?.status(body);
   initial.nearby=social.update;
+  initial.storage=storage;initial.toast=toast;
   const world=await mount(canvas,initial);
   if(still)return;
   view=world;
+  // Automated checks drive the same API as the controls.
+  if(params.has('debug'))globalThis.tmr=world;
   $('roam').hidden=!world.journey;
   if(world.journey){
     roamHud=roamUI({renderer:()=>view,dismiss,tab,toast,viewChange,runDesk,storage});

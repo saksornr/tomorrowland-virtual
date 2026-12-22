@@ -356,7 +356,7 @@ export function visitorRig(matrices){
     matrices[idx].multiplyMatrices(matrices[parent],delta);
   }
   return (body,phase,motion,portrait,curves)=>{
-    const rest=body.mode==='beach',seat=body.mode==='boat'||body.mode==='wheel'||rest;
+    const rest=body.mode==='beach',seat=body.mode==='boat'||body.mode==='wheel'||body.mode==='ride'||rest;
     const dance=seat?0:body.dance;
     const jump=clamp(body.air*32);
     const stride=body.stride,run=running(body.speed);
@@ -480,6 +480,10 @@ export function visitorRig(matrices){
       pivot(a+4,a+3,s*.055,.278,0,foot?.knee??-1.504);
       pivot(a+5,a+4,s*.055,.052,0,foot?.ankle??0,-s*idle*.144);
     }
+    // Riding, fighting and aiming replace any of these joints. pivot()
+    // works from parent to child, in the bind space of the travel rig.
+    body.ride?.pose?.(matrices,pivot,body,phase);
+    body.act?.(matrices,pivot,body,phase);
   };
 }
 
@@ -607,8 +611,8 @@ export function visitor(parent,U,lights,renderer,cast=()=>null){
       wearer=traveller(parent,U,pose,uniforms,cast());
       mesh.geometry=pack;
     }
-    const rest=body.mode==='beach',seat=body.mode==='boat'||body.mode==='wheel'||rest;
-    const embodied=body.first&&(body.walking||body.mode==='boat'||rest);
+    const rest=body.mode==='beach',seat=body.mode==='boat'||body.mode==='wheel'||body.mode==='ride'||rest;
+    const embodied=body.first&&(body.walking||body.mode==='boat'||body.mode==='ride'||rest);
     mesh.visible=camera.hero||embodied||!!session?.portrait||(seat&&!body.first);
     uniforms.behindEyes.value=Number(embodied);
     let phase=body.pair?.beats??(U.motion.value?danceClock(U).beats:body.time*1.91);
@@ -628,6 +632,12 @@ export function visitor(parent,U,lights,renderer,cast=()=>null){
     if(body.mode==='boat'){
       mesh.position.copy(aboard(body,0,pilotSeat,0));
       mesh.rotation.copy(attitude(body));
+    }else if(body.mode==='ride'&&body.ride?.seat){
+      // The vehicle writes the pelvis frame of its driver.
+      body.ride.seat(body,mesh);
+    }else if(body.orientation){
+      mesh.position.set(body.x,body.y+(body.lift||0)+body.air,body.z);
+      mesh.quaternion.copy(body.orientation);
     }else{
       mesh.position.set(body.x,body.y+(rest?-.112:seat?-.093:body.air),body.z);
       mesh.rotation.set(0,body.mode==='wheel'||embodied&&body.walking?body.yaw:body.heading,0);

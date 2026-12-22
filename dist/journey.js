@@ -35,10 +35,15 @@ export class Journey {
     this.zoom=1;
     this.first=false;
     this.marks=[];
+    // Set by the free roam sandbox. Tests and the stage views run without it.
+    this.world=null;
+    this.ride=null;
+    this.push={x:0,z:0};
     this.reset();
   }
   get complete(){return this.seen.size===stops.length}
   get walking(){return this.mode==='walk'}
+  get riding(){return this.mode==='ride'}
   get seated(){return this.mode==='wheel'||this.mode==='beach'||this.mode==='light'}
   get frontView(){
     if(!this.walking||this.first||this.zoom<=1)return 0;
@@ -68,6 +73,8 @@ export class Journey {
   reset(start=entrance,island=0){
     const position=this.field.nearest(start.x,start.z,1.21);
     if(!position)return false;
+    if(this.ride){const ride=this.ride;this.ride=null;ride.vacate?.(this)}
+    this.push.x=this.push.z=0;
     this.x=position.x;this.z=position.z;this.y=this.field.floor(this.x,this.z);
     this.heading=this.yaw=start.yaw||0;
     this.island=island;
@@ -142,6 +149,7 @@ export class Journey {
     this.rotate(0,0);this.zoom=1;
   }
   jump(){
+    if(this.world?.player.down)return false;
     if(this.walking&&!this.air&&this.up===0){
       this.dancing=false;this.up=.407;
       return true;
@@ -154,6 +162,7 @@ export class Journey {
     if(this.dancing)this.events({type:'dance',stage:this.music});
   }
   refresh(){
+    this.world?.offers(this);
     this.near=null;
     let best=Infinity,musicDistance=Infinity;
     for(const s of stops){
@@ -175,6 +184,8 @@ export class Journey {
   }
   get prompt(){
     if(this.trial)return 'End run';
+    const special=this.world?.prompt(this);
+    if(special!=null)return special;
     if(this.mode==='wheel')return 'Leave the wheel';
     if(this.mode==='light')return 'Return to the tower';
     if(this.mode==='beach')return 'Get up';
@@ -184,6 +195,7 @@ export class Journey {
   }
   use(){
     if(this.trial){this.trial=null;this.refresh();return true}
+    if(this.world?.use(this)){this.refresh();return true}
     if(this.seated){
       this.reset(this.returnTo,this.island);
       return true;
@@ -267,21 +279,29 @@ export class Journey {
       advanceTrial(this,dt);
       return;
     }
+    // A vehicle owns the visitor's position, speed and heading.
+    if(this.mode==='ride'){this.ride?.step(this,dt);return}
     if(!this.walking)return;
-    const f=this.forward,r=this.right,s=sin(this.yaw),c=cos(this.yaw);
+    const helpless=!!this.world?.player.down;
+    const f=helpless?0:this.forward,r=helpless?0:this.right,s=sin(this.yaw),c=cos(this.yaw);
     const foot=footfall(this.stride,this.speed),airborne=this.air>0;
     const flight=flightAt(this.x,this.z);
     const direction=flight&&this.yaw+Math.atan2(-r,f);
-    const pace=stairPace(flight,direction,this.running)/Math.max(1,Math.hypot(f,r));
+    const aim=this.world?.lens.aim||0;
+    const pace=stairPace(flight,direction,this.running&&aim<.5)*(1-.38*aim)*(this.world?.pace??1)/Math.max(1,Math.hypot(f,r));
     const gain=this.air?3.1:f||r?12.4:17.1;
     this.vx=decay(this.vx,(c*r-s*f)*pace,gain,dt);
     this.vz=decay(this.vz,(-s*r-c*f)*pace,gain,dt);
     if(Math.hypot(this.vx,this.vz)<.002)this.vx=this.vz=0;
-    const distance=this.field.advance(this,this.vx*dt,this.vz*dt);
+    // A shove, a crash or recoil fades out separately from the stick.
+    const shove=Math.exp(-5.2*dt);
+    const distance=this.field.advance(this,(this.vx+this.push.x)*dt,(this.vz+this.push.z)*dt);
+    this.push.x*=shove;this.push.z*=shove;
     this.speed=decay(this.speed,distance/dt,17,dt);
     if(this.speed<.0007)this.speed=0;
     if(distance>.00001){
-      const dir=Math.atan2(-this.vx,-this.vz);
+      // Aiming squares the shoulders to the camera instead of the path.
+      const dir=aim>.5||helpless?(helpless?this.heading:this.yaw):Math.atan2(-this.vx,-this.vz);
       const d=angle(dir-this.heading);
       this.lean=decay(this.lean,clamp(d,-1,1)*this.speed*.316,7.9,dt);
       this.heading=angle(this.heading+clamp(d,-13.1*dt,13.1*dt));
@@ -291,6 +311,7 @@ export class Journey {
     }else{
       this.y=decay(this.y,this.field.floor(this.x,this.z),33,dt);
       this.lean*=Math.exp(-9*dt);
+      if(aim>.5)this.heading=angle(this.heading+clamp(angle(this.yaw-this.heading),-13.1*dt,13.1*dt));
     }
     if(this.air||this.up){
       this.up-=1.226*dt;
@@ -326,7 +347,8 @@ export class Journey {
     // A slow frame cannot skip a fence or throw the player across a pier.
     const dt=Math.min(.34,elapsed),n=Math.ceil(dt*87);
     for(let j=0;j<n;j++)this.step(dt/n);
-    if(this.walking||this.mode==='boat')this.refresh();
+    if(this.walking||this.mode==='boat'||this.mode==='ride')this.refresh();
+    this.ride?.settle?.(this,elapsed,seaTime);
     if(this.mode==='wheel'){
       const a=this.wheel+this.car*TAU/24;
       this.x=wheel.x+cos(wheel.angle)*wheel.r*cos(a)+sin(wheel.angle)*wheel.axle;
@@ -341,9 +363,24 @@ export class Journey {
   }
   get moving(){
     return !!(this.speed||this.up||this.turn||this.look||this.forward||this.right||this.mode==='wheel'||
-      this.show||this.beacon||this.dancing||this.dance>.001||this.trial?.time||this.wash.length||this.mode==='boat'&&Math.abs(this.steer)>.001);
+      this.show||this.beacon||this.dancing||this.dance>.001||this.trial?.time||this.wash.length||this.mode==='boat'&&Math.abs(this.steer)>.001||
+      this.mode==='ride'||this.push.x||this.push.z||this.world?.busy);
   }
   viewpoint(aspect){
+    const pose=this.mode==='ride'&&this.ride?.viewpoint?.(this,aspect)||this.standpoint(aspect);
+    const lens=this.world?.lens;
+    if(lens){
+      pose.fov=clamp(pose.fov+lens.fov-(this.mode==='ride'?0:11*lens.aim),36,104);
+      pose.tilt-=lens.kick*.05;
+      if(lens.shake>.001&&!this.reduced){
+        const t=this.time*47,a=lens.shake*lens.shake;
+        pose.x+=.011*a*sin(t);pose.y+=.012*a*sin(t*1.31+1.7);
+        pose.roll=(pose.roll||0)+.041*a*sin(t*.83+.6);
+      }
+    }
+    return pose;
+  }
+  standpoint(aspect){
     if(this.mode==='light'){
       // Rise past the lantern into an orbit with the island in the distance.
       // Skip the move for motion-sensitive guests and retain manual look.
@@ -400,10 +437,11 @@ export class Journey {
     }
     let length=0,side=0;
     if(!eye){
-      const arm=(wheelRide?2.03:boat?.836:.452+.044*run)*(1+.422*portrait)/this.zoom;
+      const aim=this.world?.lens.aim||0;
+      const arm=(wheelRide?2.03:boat?.836:mix(.452,.252,aim)+.044*run)*(1+.422*portrait)/this.zoom;
       length=boat||wheelRide?arm:this.field.boom(this.x,centerY,this.z,yaw,pitch,arm);
       // Offset over the shoulder and centre the view in tight spaces.
-      side=boat||wheelRide?0:.068*clamp((length-.158)/.22)*(1-front)*(1-.62*portrait);
+      side=boat||wheelRide?0:mix(.068,.081,aim)*clamp((length-.158)/.22)*(1-front)*(1-.62*portrait);
     }else if(!boat&&!wheelRide)side=bob*cos(this.stride);
     const along=cos(pitch)*length+(eye&&this.walking?-.018:0);
     const rail=wheelRide&&eye?.11:0;

@@ -7,6 +7,7 @@ import {icon} from './icons.js';
 import {directions} from './directions.js';
 import {gates,clock} from './coastal.js';
 import {journal} from './journal.js';
+import {sandboxHud} from './hud.js';
 
 const $=id=>document.getElementById(id);
 const distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
@@ -92,6 +93,13 @@ function diagram(c,map,body,pin,radar,path){
     circle(c,s.x,s.z,r,s===pin?'#ffc04c':s.color||(s.type==='boat'?'#7edff7':ink));
     if(body.seen.has(s.id))circle(c,s.x,s.z,r*.559,'#204642');
   }
+  // Vehicles, jobs, security and refill points share both maps.
+  for(const b of trial?[]:body.world?.blips()||[]){
+    if(b.area)circle(c,b.x,b.z,b.area,b.color+'38');
+    const r=(b.size??(radar?7:8))/u;
+    circle(c,b.x,b.z,r+2.6/u,'#071825');
+    circle(c,b.x,b.z,r,b.color);
+  }
   c.translate(body.x,body.z);c.rotate(-body.yaw);
   const scale=radar?1.37:.861;
   c.scale(scale,scale);
@@ -129,6 +137,7 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
   let previousX,previousZ,previousYaw,previousGate,previousCount;
   const tour=()=>renderer()?.journey;
   const guide=directions(tour().field);
+  const hud=sandboxHud({world:()=>renderer()?.world,renderer,tab,toast,storage,dismiss,setWaypoint(p){waypoint=p;last=0}});
   function showTips(text){
     clearTimeout(hideTips);
     tips.textContent=text;
@@ -143,8 +152,10 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
     renderer().explore(destination,first);
     if(from==='coastal-run')tour().race();
     if(destination||from==='coastal-run')waypoint=null;
+    hud.start();
   }
   function end(){
+    hud.end();
     document.exitPointerLock?.();
     clearTimeout(hideTips);tips.textContent='';
     prompt.hidden=true;
@@ -152,6 +163,7 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
   function status(j){
     if(!map)return;
     const s=j.near;
+    hud.status(j);
     if(j.mode!==mode){
       mode=j.mode;document.body.dataset.travel=mode;last=0;
       tips.textContent='';
@@ -323,5 +335,5 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
     else return false;
     return true;
   }
-  return {start,end,status,destinations,memories,remember:album.remember,command};
+  return {hud,start,end,status,destinations,memories,remember:album.remember,command};
 }

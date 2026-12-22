@@ -32,6 +32,8 @@ import {fountainWater} from './fountain.js';
 import {sunShadows} from './sunlight.js';
 import {castShadows} from './castlight.js';
 import {transport} from './radio.js';
+import {Sandbox} from './sandbox.js';
+import {systems} from './systems.js';
 import {advanceSky,readTime,resetSky} from './daylight.js';
 
 const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve));
@@ -242,6 +244,8 @@ export async function mount(canvas,options){
   park.add(playground);scene.add(playerModel);
   const props=journey?activities(playground,U,materials[0],boats):null;
   const trail=journey?underfoot(playground,U,paths,lights):null;
+  const world=journey?new Sandbox({journey,field:paths,parent:playground,scene,U,lights,material:materials[0],
+    guests,people:()=>people,sounds:options.sounds,storage:options.storage,toast:options.toast,renderer,boats}):null;
   let exploring=false,person,frozen=false,simTime=0,people;
   // A missing or slow portrait atlas leaves the instanced audience and
   // all controls usable. Upgrade in place once the character assets are ready.
@@ -265,7 +269,9 @@ export async function mount(canvas,options){
       journey.stop();
       social.approach(journey);
     }
+    world.reduced=reduced;
     journey.update(dt,reduced,clock);
+    world.update(dt,clock);
     options.sounds?.update(journey);
   }
   function leaveCrowd(){
@@ -284,6 +290,8 @@ export async function mount(canvas,options){
     else journey.first=first;
     if(start!=null)journey.travel(start);
     exploring=true;frozen=false;simTime=0;
+    if(!world.systems.length)for(const system of systems)world.add(system);
+    world.enter();
     stage=-1;shot=0;side=false;
     fit(true);
     return true;
@@ -374,6 +382,7 @@ export async function mount(canvas,options){
     horizon.value=social.current?.tilt??tilt;
     park.visible=true;arena.visible=false;
     person(journey,{...pose,aspect:w/h,session:social.current,capture:!!capture});props(journey);
+    world.frame(camera,quality);
     trail(journey,camera,quality,travelLod);
     const source=stages[journey.music];
     const angle=Math.atan2(journey.x-source.x,journey.z-source.z);
@@ -641,7 +650,14 @@ export async function mount(canvas,options){
     options.sounds?.rally?.();
   }
   const api={
-    journey,
+    journey,world,camera,uniforms:U,
+    command(name,down){
+      if(!exploring||frozen&&down)return false;
+      simulate();
+      const used=world.command(name,down);
+      request();
+      return used;
+    },
     social,
     portrait(mode){
       if(!social.current||social.current.leaving)return;
@@ -699,7 +715,7 @@ export async function mount(canvas,options){
       cheer=v;request();
     },
     explore(start,first=false){return enter(start,first)},
-    pause(v){frozen=v;if(v)journey?.stop();prev=simTime=0;request()},
+    pause(v){frozen=v;if(v){journey?.stop();world?.release()}prev=simTime=0;request()},
     input(...args){
       if(!exploring||frozen)return;
       simulate();
@@ -835,7 +851,7 @@ export async function mount(canvas,options){
       leaveCrowd();
       const wasAttending=attending()||exploring||desk();
       resetCues();
-      if(exploring){journey.stop();exploring=false;frozen=false}
+      if(exploring){journey.stop();world.leave();exploring=false;frozen=false}
       stage=i;shot=preset;side=panel;
       guests.cheer(null);
       cheer=false;hands=0;
