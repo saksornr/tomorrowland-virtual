@@ -1,6 +1,8 @@
 // Check the same skinned shoe vertices that a player sees. Cover the
 // approaches and both landings as well as the middle of each flight.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
 import {T,PI,cos,sin} from '../dist/model.js';
 import {Journey} from '../dist/journey.js';
 import {stairs} from '../dist/routes.js';
@@ -8,11 +10,12 @@ import {tread,stature} from '../dist/gait.js';
 import {visitorRig} from '../dist/visitor.js';
 import {fitTraveller} from '../dist/skeleton.js';
 import {leads} from '../dist/leads.js';
-import {participant} from '../dist/ensemble.js';
+import {decodePeople,participant} from '../dist/ensemble.js';
+import {terrain} from '../dist/terrain.js';
 
-export function checkSteps(field,people){
-  checkFootwear(field,people,0,1,3);
-  for(const lead of leads)checkFootwear(field,people,lead.build,lead.face,lead.hair);
+const wearers=[{build:0,face:1,hair:3},...leads];
+export function checkSteps(field,people,shard=0,shards=1){
+  wearers.forEach((p,i)=>{if(i%shards===shard)checkFootwear(field,people,p.build,p.face,p.hair)});
 }
 
 function checkFootwear(field,people,build,face,hair){
@@ -68,4 +71,11 @@ function checkFootwear(field,people,build,face,hair){
     for(const up of [true,false])for(const sprint of [true,false])cross(flight,angle,up,sprint);
   }
   console.log('Stair approaches and skinned soles passed.',{build,cases,placements,maxDepthMM:Math.ceil(worst*8000)});
+}
+
+// Every wearer is independent. tools/test.mjs runs them as shards.
+if(process.env.SHARD){
+  const [shard,shards]=process.env.SHARD.split('/').map(Number);
+  const unpack=key=>Uint8Array.from(gunzipSync(readFileSync(new URL('../dist/assets/'+key,import.meta.url)))).buffer;
+  checkSteps(terrain(unpack('island.walk')),decodePeople(unpack('people.bin')),shard,shards);
 }

@@ -37,7 +37,8 @@ assert.throws(()=>decodePeople(data.slice(0,-8)),/Incomplete/);
 for(const key of ['faces','faces2','mali','cj','visitors','prints','prints-woven','monitors'])assert(read(key+'.webp').length>65536);
 assert.equal(new Set(faces.map(f=>f.eye.join(','))).size,37);
 assert.equal(new Set(faces.map(f=>f.build)).size,10);
-checkSteps(terrain(unpack('island.walk')),actors);
+// The parallel runner covers this in separate processes.
+if(!process.env.CORE_ONLY)checkSteps(terrain(unpack('island.walk')),actors);
 
 function geometry(g){
   const {position,bone,chart,strength}=g.attributes;
