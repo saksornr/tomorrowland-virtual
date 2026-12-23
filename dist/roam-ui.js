@@ -1,5 +1,5 @@
 import {coast,groveHill,ridge,contour,islets} from './geography.js';
-import {stops,paths,plazaPath,ports} from './routes.js';
+import {stops,paths,plazaPath,ports,shoreIslands} from './routes.js';
 import {atGate,leads,playing} from './leads.js';
 import {cj,dre,toni} from './cj.js';
 import {media} from './media.js';
@@ -58,7 +58,55 @@ function chart(){
   }
   return map;
 }
-function diagram(c,map,body,pin,radar,path){
+// Everything that moves or can be used has its own shape, so the map does
+// not depend on color alone.
+export const layers=[
+  {id:'jobs',name:'Jobs',icon:'jobs',color:'#ffc04c'},
+  {id:'games',name:'Games',icon:'games',color:'#c9a6ff'},
+  {id:'vehicles',name:'Vehicles',icon:'car',color:'#7edff7'},
+  {id:'soakers',name:'Water',icon:'drop',color:'#6fb7ff'},
+  {id:'heat',name:'Security',icon:'guard',color:'#ff8078'},
+  {id:'places',name:'Places',icon:'pin',color:'#ffe1a2'}
+];
+const layerOf=new Map(layers.map(l=>[l.id,l]));
+const outlines={
+  jobs:[[0,-1.3],[1.3,0],[0,1.3],[-1.3,0]],
+  heat:[[0,-1.25],[1.2,.95],[-1.2,.95]],
+  vehicles:[[-1.05,-.8],[1.05,-.8],[1.05,.8],[-1.05,.8]],
+  games:Array.from({length:10},(_,i)=>{
+    const a=i*Math.PI/5,q=i%2?.6:1.38;
+    return [q*Math.sin(a),-q*Math.cos(a)];
+  })
+};
+// Draw one marker upright at a point in canvas pixels.
+export function marker(c,kind,x,y,size,color){
+  c.save();c.translate(x,y);
+  c.beginPath();
+  if(outlines[kind])outlines[kind].forEach(([a,b],i)=>i?c.lineTo(a*size,b*size):c.moveTo(a*size,b*size));
+  else if(kind==='soakers'){
+    c.moveTo(0,-1.45*size);
+    c.bezierCurveTo(1.25*size,-.1*size,1.15*size,1.2*size,0,1.2*size);
+    c.bezierCurveTo(-1.15*size,1.2*size,-1.25*size,-.1*size,0,-1.45*size);
+  }else c.arc(0,0,size,0,turn);
+  c.closePath();
+  c.lineWidth=Math.max(3,size*.62);c.strokeStyle='#071825';c.stroke();
+  c.fillStyle=color;c.fill();
+  c.restore();
+}
+// Ask each system for its points and remember which layer they belong to.
+export function blipsOf(world,hidden=new Set()){
+  const list=[];
+  for(const s of world?.systems||[])for(const b of s.blips?.()||[]){
+    if(!Number.isFinite(b?.x)||!Number.isFinite(b?.z))continue;
+    const kind=layerOf.has(b.layer)?b.layer:s.id;
+    if(!hidden.has(kind))list.push({...b,kind,color:b.color??layerOf.get(kind)?.color??'#e8ecff'});
+  }
+  const search=world?.byId.heat?.searchArea;
+  if(search&&world.byId.heat.stars>0&&!list.some(b=>b.area&&b.kind==='heat'))
+    list.push({x:search.x,z:search.z,area:search.r??search.radius??2,kind:'heat',color:'#ff8078',ghost:true});
+  return list;
+}
+function diagram(c,map,body,pin,radar,path,hidden,time=0){
   const W=c.canvas.width,H=c.canvas.height;
   const trial=body.trial;
   const u=radar?(trial?14.4:body.mode==='boat'?9.4:20.1):
@@ -86,26 +134,59 @@ function diagram(c,map,body,pin,radar,path){
     stroke(c,[[body.x,body.z],[pin.x,pin.z]],'#ffe9af',.11);
     c.setLineDash([]);
   }
-  for(const s of stops){
+  const points=trial?[]:blipsOf(body.world,hidden);
+  for(const b of points)if(b.area){
+    circle(c,b.x,b.z,b.area,b.color+'30');
+    c.setLineDash([9/u,7/u]);c.lineDashOffset=-time*.012/u;
+    c.lineWidth=2.4/u;c.strokeStyle=b.color;
+    c.beginPath();c.arc(b.x,b.z,b.area,0,turn);c.stroke();
+    c.setLineDash([]);
+  }
+  for(const s of hidden?.has('places')?[pin].filter(p=>stops.includes(p)):stops){
     if(trial&&radar)continue;
     const r=(s===pin?12:radar?7.8:8.9)/u;
     circle(c,s.x,s.z,r+.096,'#071825');
     circle(c,s.x,s.z,r,s===pin?'#ffc04c':s.color||(s.type==='boat'?'#7edff7':ink));
     if(body.seen.has(s.id))circle(c,s.x,s.z,r*.559,'#204642');
   }
-  // Vehicles, jobs, security and refill points share both maps.
-  for(const b of trial?[]:body.world?.blips()||[]){
-    if(b.area)circle(c,b.x,b.z,b.area,b.color+'38');
-    const r=(b.size??(radar?7:8))/u;
-    circle(c,b.x,b.z,r+2.6/u,'#071825');
-    circle(c,b.x,b.z,r,b.color);
-  }
   c.translate(body.x,body.z);c.rotate(-body.yaw);
   const scale=radar?1.37:.861;
   c.scale(scale,scale);
   stroke(c,[[0,-.754],[.487,.615],[0,.359],[-.487,.615]],'#041626',.109,'#fffdf5');
   c.restore();
-  if(!radar)return u;
+  // Markers stay upright while the radar turns. Those that matter most
+  // wait at its edge until they come into range.
+  const cosine=radar?Math.cos(body.yaw):1,sine=radar?Math.sin(body.yaw):0,rim=W/2-19;
+  const place=(p,out={})=>{
+    const X=(p.x-x)*u,Y=(p.z-z)*u;
+    out.x=W/2+X*cosine-Y*sine;out.y=H/2+X*sine+Y*cosine;
+    return out;
+  };
+  let waiting=0;
+  points.sort((a,b)=>(a.size??0)-(b.size??0)||distance(b,body)-distance(a,body));
+  // Closest last, so it is drawn on top.
+  const jobsLeft=points.reduce((n,b)=>n+(b.kind==='jobs'),0);
+  for(const b of points){
+    if(b.ghost||b.area&&b.size===0)continue;
+    const p=place(b);
+    let size=(b.size??8)*(radar?1.12:1.04);
+    if(b.kind==='jobs')waiting++;
+    if(radar){
+      const dx=p.x-W/2,dy=p.y-H/2,d=Math.hypot(dx,dy);
+      if(d>rim){
+        if(!(b.edge||b.kind==='heat'||b.kind==='jobs'&&jobsLeft-waiting<3))continue;
+        p.x=W/2+dx/d*rim;p.y=H/2+dy/d*rim;size*=.74;
+      }
+    }
+    marker(c,b.kind,p.x,p.y,size,b.color);
+  }
+  if(!radar){
+    if(pin&&!stops.includes(pin)){
+      const p=place(pin);
+      circle(c,p.x,p.y,11,'#071825');circle(c,p.x,p.y,8,'#ffc04c');circle(c,p.x,p.y,3.4,'#fff7cd');
+    }
+    return u;
+  }
   if(pin){
     // Point to the next leg where the navigable line leaves the radar.
     let target=pin;
@@ -133,17 +214,28 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
   const areas=$('district'),route=$('route'),passport=$('passportCount');
   const tips=$('freeTips');
   const trial=$('trial'),arrow=trial.querySelector('i'),split=$('split'),gate=$('gate');
-  let map,last=0,seen=false,hideTips,mode,waypoint=null;
+  let map,last=0,seen=false,hideTips,mode,waypoint=null,objective=null;
+  const hidden=new Set((storage?.get('mapLayers')||[]).filter?.(id=>layerOf.has(id)));
   let previousX,previousZ,previousYaw,previousGate,previousCount;
   const tour=()=>renderer()?.journey;
   const guide=directions(tour().field);
-  const hud=sandboxHud({world:()=>renderer()?.world,renderer,tab,toast,storage,dismiss,setWaypoint(p){waypoint=p;last=0}});
+  const hud=sandboxHud({world:()=>renderer()?.world,renderer,tab,toast,storage,dismiss,tip:showTips,
+    setWaypoint(p){waypoint=p&&placeOf(p);last=0},
+    setObjective(p){objective=p&&placeOf(p);last=0}});
+  // Any place can be a goal. The route planner needs a name for the place
+  // and which of the three islands it is on.
+  function placeOf(p){
+    if(stops.includes(p))return p;
+    const out=shoreIslands.find(i=>distance(i,p)<i.r+.5);
+    return {id:'at'+Math.round(p.x*4)+','+Math.round(p.z*4),name:p.name||'Marked place',
+      type:'mark',x:p.x,z:p.z,range:1.3,port:out?.dock??0};
+  }
   function showTips(text){
     clearTimeout(hideTips);
     tips.textContent=text;
     hideTips=setTimeout(()=>{tips.textContent=''},7600);
   }
-  function start(from,first){
+  function start(from,first,links){
     map??=chart();
     last=0;mode=null;
     const lead=playing(from),gate=lead??atGate(from);
@@ -152,7 +244,7 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
     renderer().explore(destination,first);
     if(from==='coastal-run')tour().race();
     if(destination||from==='coastal-run')waypoint=null;
-    hud.start();
+    hud.start(links);
   }
   function end(){
     hud.end();
@@ -171,7 +263,7 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
         seen=true;
         showTips(document.body.classList.contains('gamepad')?'Left stick to move · Right stick to look · Menu for destinations':
           coarse()?'Use the stick to move · Drag to look · Tap the compass to travel':
-          'WASD to walk · Shift to sprint · Drag to look · M for destinations');
+          'WASD to walk · Shift to sprint · Drag or click to look · M for destinations');
       }
       if(mode==='boat'&&!j.trial)showTips(document.body.classList.contains('gamepad')?
         'Steer with the left stick · RT for throttle · X to dock':coarse()?'Steer with the stick · Approach a pier to dock':
@@ -179,8 +271,8 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
       if(mode==='wheel')showTips(document.body.classList.contains('gamepad')?'Y for the outside view':
         coarse()?'Drag to look around':'Drag to look around · C for the outside view');
     }
-    if(waypoint&&s===waypoint&&j.mode!=='boat'){
-      toast('Arrived at '+s.name);waypoint=null;last=0;
+    if(waypoint&&(s===waypoint&&j.mode!=='boat'||waypoint.type==='mark'&&distance(j,waypoint)<.42)){
+      toast('Arrived at '+waypoint.name);waypoint=null;last=0;
     }
     const title=j.trial?'Coastal Run':j.mode==='boat'?'Open Water':j.mode==='wheel'?'Sky Wheel':j.mode==='beach'?'Hammock Beach':j.mode==='light'?'The Lighthouse':
       s?.name||(j.island===3?'Beacon Key':j.island===4?'Palm Retreat':
@@ -197,9 +289,11 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
         'Press RT to start':coarse()?'Push stick to start':'Press W to start');
       set(gate,'Gate '+(j.trial.index+1)+' / '+gates.length+' · '+Math.round(distance(j,g)*8)+' m');
     }
-    const path=guide(j,j.trial?null:waypoint);
-    const leg=path&&path.gate!==waypoint?path.gate.name+' · ':'';
-    const hint=waypoint&&!j.trial?waypoint.name+' · '+leg+Math.round(8*(path?.length??distance(j,waypoint)))+' m':
+    // A job leads the way until it is over. A pin waits for its turn.
+    const goal=objective??waypoint;
+    const path=guide(j,j.trial?null:goal);
+    const leg=path&&path.gate!==goal?path.gate.name+' · ':'';
+    const hint=goal&&!j.trial?goal.name+' · '+leg+Math.round(8*(path?.length??distance(j,goal)))+' m':
       j.mode==='boat'?Math.round(28.8*Math.abs(j.speed))+' km/h':j.first?'First person':'Free Roam';
     set(route,hint);
     if(j.prompt)set(name,j.prompt);
@@ -210,8 +304,9 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
     }
     const now=performance.now();
     const moved=j.x!==previousX||j.z!==previousZ||j.yaw!==previousYaw;
-    if(!last||moved&&(!j.moving||now-last>40)||previousGate!==j.trial?.index||previousCount!==count){
-      diagram(radar,map,j,waypoint,true,path);
+    // Guards and vehicles move while the player stands still.
+    if(!last||moved&&(!j.moving||now-last>40)||now-last>(j.world?.byId.heat?.stars?90:400)||previousGate!==j.trial?.index||previousCount!==count){
+      diagram(radar,map,j,goal,true,path,hidden,j.world?.reduced?0:now);
       last=now;previousX=j.x;previousZ=j.z;previousYaw=j.yaw;
       previousGate=j.trial?.index;previousCount=count;
     }
@@ -222,7 +317,10 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
     view.action(key);
     if(key==='camera'||key==='use')viewChange();
   }
-  $('leap').onclick=()=>activate('jump');
+  // Jump as the thumb lands. A click without a pointer comes from the
+  // keyboard, a gamepad or a screen reader.
+  $('leap').onpointerdown=()=>activate('jump');
+  $('leap').onclick=e=>{if(!e.detail)activate('jump')};
   $('dance').onclick=()=>activate('dance');
   $('interact').onclick=()=>activate('use');
   $('eyes').onclick=()=>activate('camera');
@@ -242,9 +340,11 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
     const node=document.createElement('div');
     node.className='scroller passport';
     node.innerHTML='<canvas aria-label="Island map" width="800" height="620"></canvas>'+
+      '<div class="legend" role="group" aria-label="Show on the map">'+layers.map(l=>
+        '<button type="button" data-layer="'+l.id+'" style="--c:'+l.color+'" aria-pressed="'+!hidden.has(l.id)+'">'+icon(l.icon,15)+l.name+'</button>').join('')+'</div>'+
       '<div class="passportText"><b>'+body.seen.size+' of '+stops.length+' stamps</b><p>'+
       (body.complete?'Headliner outfit unlocked. Visit a market to change.':'Use each activity to fill your passport and unlock the Headliner outfit.')+'</p>'+
-      '<p>Pin a stop to follow the gold route on foot or by boat. Travel takes you there now.</p></div>';
+      '<p>Tap the map or pin a stop to follow the gold route on foot, by road or by boat. Travel takes you there now.</p></div>';
     const meet=guest=>{
       waypoint=null;last=0;tips.textContent='';
       dismiss();start(guest.id,true);viewChange(guest.id);
@@ -297,9 +397,20 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
     open.innerHTML=icon('camera',22)+'<span><b>Island album</b><small>'+album.label()+'</small></span><strong>Open '+icon('right',15)+'</strong>';
     open.onclick=()=>tab('album');
     node.append(open);
-    const redraw=()=>diagram(node.firstChild.getContext('2d'),map,body,waypoint,false,guide(body,waypoint));
+    const redraw=()=>{
+      const goal=objective??waypoint;
+      return diagram(node.firstChild.getContext('2d'),map,body,goal,false,guide(body,goal),hidden);
+    };
+    for(const b of node.querySelectorAll('[data-layer]'))b.onclick=()=>{
+      const id=b.dataset.layer,off=!hidden.has(id);
+      if(off)hidden.add(id);else hidden.delete(id);
+      b.setAttribute('aria-pressed',String(!off));
+      storage?.set('mapLayers',[...hidden]);
+      last=0;redraw();
+    };
     const pin=s=>{
-      waypoint=s===waypoint?null:s;
+      const goal=placeOf(s);
+      waypoint=waypoint&&goal.id===waypoint.id?null:goal;
       last=0;
       dismiss();toast(waypoint?'Pinned '+s.name+(body.trial?' for after the run':''):'Pin removed');
     };
@@ -309,7 +420,12 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
       const target={x:((e.clientX-rect.left)/rect.width-.5)*800/scale,
         z:((e.clientY-rect.top)/rect.height-.5)*620/scale};
       let nearest=null,d=1.419;
-      for(const s of stops)if(distance(s,target)<d){nearest=s;d=distance(s,target)}
+      if(!hidden.has('places'))for(const s of stops)if(distance(s,target)<d){nearest=s;d=distance(s,target)}
+      for(const b of body.trial?[]:blipsOf(body.world,hidden))if(!b.ghost&&b.kind!=='heat'&&distance(b,target)<d){
+        nearest={x:b.x,z:b.z,name:b.label??layerOf.get(b.kind)?.name??'Marked place'};d=distance(b,target);
+      }
+      // Anywhere else on dry land becomes a plain pin.
+      if(!nearest&&body.field.nearest(target.x,target.z,.6))nearest={...target,name:'Marked place'};
       if(nearest)pin(nearest);
     };
     for(const s of stops){

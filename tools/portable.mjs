@@ -64,12 +64,12 @@ function openEdition(modules,entry){
     console.error(e);
   });
 }
-const style=source('style.css').replace(/vendor\/[\w-]+\.woff2/g,name=>data(name,'font/woff2'));
+const style=file=>'<style>'+source(file).replace(/vendor\/[\w-]+\.woff2/g,name=>data(name,'font/woff2'))+'</style>';
 const icon=data('mark.svg','image/svg+xml');
 const html=source('index.html')
   .replace(/<link rel="(?:module)?preload".*?>\s*/g,'')
   .replace(/<script type="module" src="preview.js"><\/script>\s*/,'')
-  .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+style+'</style>')
+  .replace(/<link rel="stylesheet" href="([\w-]+\.css)">/g,(_,file)=>style(file))
   .replaceAll('mark.svg',icon)
   .replace(' src="assets/record.webp"','');
 const media=readdirSync(root+'assets',{recursive:true}).filter(f=>/\.(?:webp|rays|walk|bin)$/.test(f)).sort();
@@ -86,6 +86,6 @@ const scripts=[
   '<script>('+openEdition.toString()+')('+JSON.stringify(bundle).replaceAll('<','\\u003c')+','+main+');</script>'
 ];
 const packed=html.replace('<script type="module" src="app.js"></script>',()=>scripts.join('\n'));
-if(packed===html||/\b(?:src|href)="(?:vendor|assets)\//.test(packed))throw Error('External dependency');
+if(packed===html||/\b(?:src|href)="(?:vendor|assets)\/|<link rel="stylesheet"/.test(packed))throw Error('External dependency');
 writeFileSync(output,packed);
 console.log(output,statSync(output).size,'bytes,',bundle.length,'modules,',media.length,'assets');
