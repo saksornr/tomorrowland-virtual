@@ -17,7 +17,7 @@ export function countdown(seconds){
 }
 export const isPlayer=(world,p)=>p!=null&&(p===world.player||p===world.journey||p==='player');
 export const toolIcon=(tool={})=>/hands|fist|none/.test(tool.id+' '+tool.kind)?'fist':
-  /balloon/.test(tool.id+' '+tool.kind)?'balloon':/cannon|hose/.test(tool.id)?'hose':'soaker';
+  /balloon/.test(tool.id+' '+tool.kind)?'balloon':/bubble/.test(tool.id+' '+tool.kind)?'bubbles':/cannon|hose/.test(tool.id)?'hose':'soaker';
 
 // Read every system into one plain, reused object.
 export function readHud(world,out={}){
@@ -29,7 +29,7 @@ export function readHud(world,out={}){
   out.down=finite(p?.down)>0;
   const heat=byId.heat;
   out.stars=clamp(round(finite(heat?.stars)),0,5);
-  out.searching=out.stars>0&&(heat.seen===false||/search|lost|hid/.test(heat.state||''));
+  out.searching=out.stars>0&&(typeof heat.state==='string'?/search|lost|hid/.test(heat.state):heat.seen===false);
   const t=byId.soakers?.current;
   const wet=!!t&&(t.capacity>0||toolIcon(t)!=='fist'&&Number.isFinite(t.level));
   out.tool=t?.id??'hands';out.toolName=t?.name??'';out.toolIcon=t?toolIcon(t):'fist';

@@ -191,10 +191,10 @@
 #toolStrip.on{opacity:1;visibility:visible;translate:0 0;transition-delay:0s}
 #roamHud #toolStrip:not(.on) button{pointer-events:none}
 #toolStrip button{
-  position:relative;flex-direction:column;gap:4px;width:78px;min-width:0;height:64px;border-radius:15px;overflow:hidden;
-  background:#0e1126cc;border:1px solid #fff3;color:#f4f2fb;font-size:12px;font-weight:620;
+  position:relative;flex-direction:column;gap:4px;width:84px;min-width:0;height:74px;border-radius:15px;overflow:hidden;
+  background:#0e1126cc;border:1px solid #fff3;color:#f4f2fb;font-size:12px;font-weight:620;line-height:1.12;white-space:normal;
 }
-#toolStrip span{max-width:100%;padding:0 5px;overflow:hidden;text-overflow:ellipsis}
+#toolStrip span{padding:0 6px}
 #toolStrip [aria-pressed=true]{background:var(--amber);color:#201a26;border-color:#ffe9b8}
 #toolStrip kbd{position:absolute;left:6px;top:5px;font:700 11px/1 DM,sans-serif;opacity:.86}
 #toolStrip b{position:absolute;left:0;right:0;bottom:0;height:4px;transform-origin:0 0;scale:var(--level,0) 1;background:#5cb7ff}
@@ -220,6 +220,7 @@
   width:min(620px,92%);opacity:0;visibility:hidden;transition:opacity .35s,visibility 0s .35s;
   padding:20px 26px 22px;background:radial-gradient(closest-side,#080a1cc9 32%,#080a1c80 66%,transparent);
 }
+#roamHud:has(~#card.on) :is(#freeTips,#callout){opacity:0}
 #card.on{opacity:1;visibility:visible;transition-delay:0s;animation:card .5s cubic-bezier(.2,.9,.25,1)}
 #card[data-mood=mint]{--c:#8ff0c4}
 #card[data-mood=coral]{--c:#ffa39b}
@@ -241,7 +242,7 @@
 @keyframes sink{from{letter-spacing:.16em;opacity:.2}}
 
 /* Free Roam keeps the friends button in the header row. */
-[data-view=roam] #friends{top:calc(var(--top) + 4px);right:calc(var(--gutter) + var(--head,365px))}
+[data-view=roam] #friends{top:calc(var(--top) + 4px);right:calc(var(--gutter) + 3*var(--btn) + 30px)}
 #phoneButton{color:var(--gold)}
 
 /* Thumb controls. */
@@ -254,7 +255,8 @@
     background:#0c1023b0;border-color:#fff7;color:#fff8e9;transition:background-color .12s,scale .12s,opacity .2s;
   }
   #thumbs button:is(.held,[aria-pressed=true]){background:var(--amber);color:#21192a}
-  #thumbs svg{width:46%;height:46%}
+  #thumbs i{width:46%;height:46%}
+  #thumbs svg{width:100%;height:100%}
   #hit{--d:76px;--x:0px;--y:58px;border-width:2px}
   #leap{--d:56px;--x:82px;--y:28px}
   #steady,#brace{--d:50px;--x:80px;--y:94px}
@@ -267,7 +269,7 @@
   #roamHud:not(.wet) #steady,#roamHud.wet #brace,#roamHud:not(.wet) #pump,#roamHud.full #pump,
   #roamHud:not(.riding) :is(#brake,#beep),#roamHud.riding :is(#hit,#leap,#steady,#brace,#swap,#pump),
   body:not([data-travel=walk]) #roamHud:not(.riding) #thumbs button:not(#moreTools),
-  #roamHud.floored #thumbs,#roamHud.more #thumbs button:not(#moreTools){display:none}
+  #roamHud:has(#options:not([hidden])) #thumbs,#roamHud.floored #thumbs,#roamHud.more #thumbs button:not(#moreTools){display:none}
   #swap:after{
     content:"";position:absolute;inset:-4px;border-radius:50%;pointer-events:none;
     background:conic-gradient(#6cc0ff calc(var(--level,0)*1%),#ffffff2b 0);
@@ -302,16 +304,20 @@
   #speedo{bottom:calc(var(--bottom) + 104px);width:104px}
   #speedo b{font-size:29px}
   #objective span{font-size:14px}
-  #toolStrip button{width:min(60px,14.6cqw);height:58px;font-size:11px}
-  #toolStrip kbd{display:none}
+  #toolStrip{gap:5px}
+  #toolStrip button{width:min(52px,calc((100cqw - 2*var(--gutter) - 32px)/7));height:50px}
+  #toolStrip :is(kbd,span){display:none}
   #callout strong{font-size:23px}
-  #card{top:31%;padding-inline:14px}
+  #card{top:calc(var(--top) + 292px);padding:8px 14px 12px}
 }
 @container game (max-width:760px) and (min-height:571px){
   @media(pointer:coarse){
     #interact{bottom:calc(var(--bottom) + 214px);left:auto;right:var(--gutter);translate:0 0}
     [data-view=roam] #toast{bottom:calc(var(--bottom) + 268px)}
-    #low{bottom:calc(var(--bottom) + 316px)}
+    #low{bottom:calc(var(--bottom) + 268px)}
+    [data-view=roam] #playfield:has(#spoken.on,#toolStrip.on) #toast{bottom:calc(var(--bottom) + 424px)}
+    #roamHud:has(#options:not([hidden])) #low{bottom:calc(var(--bottom) + 174px)}
+    [data-view=roam] #playfield:has(#options:not([hidden])) #toast{bottom:calc(var(--bottom) + 24px)}
     #roamHud #speedo{bottom:calc(var(--bottom) + 66px);left:calc(var(--gutter) + 112px)}
   }
 }
@@ -331,20 +337,22 @@
   #stars i svg{width:19px;height:19px}
   #stars{width:110px}
   #low{bottom:calc(var(--bottom) + 94px);gap:7px;width:min(520px,calc(100% - 380px))}
-  #toolStrip button{width:62px;height:52px;font-size:11px;gap:2px;border-radius:12px}
-  #toolStrip svg{width:19px;height:19px}
+  #toolStrip button{width:54px;height:46px;border-radius:12px}
+  #toolStrip :is(kbd,span){display:none}
   #spoken{padding:6px 14px 7px}
   #spoken p{font-size:14px;line-height:1.35}
   #options button{min-height:40px;font-size:13.5px}
-  #card{top:22%;padding:10px 20px 12px}
+  #card{top:calc(var(--top) + 129px);padding:4px 20px 12px}
+  #feed:has(#callout.on) #freeTips{display:none}
   #card strong{font-size:27px}
   #card :is(span,p){font-size:14px}
   #speedo{width:98px;bottom:calc(var(--bottom) + 100px)}
   #speedo b{font-size:27px}
   #speedo span{bottom:-3px}
-  [data-view=roam] #friends{top:calc(var(--top) + 6px);right:calc(var(--gutter) + var(--head,330px))}
+  [data-view=roam] #friends{top:calc(var(--top) + 6px);right:calc(var(--gutter) + 129px)}
   @media(pointer:coarse){
     #low{bottom:calc(var(--bottom) + 58px)}
+    #roamHud:has(#options:not([hidden])) #low{bottom:var(--bottom)}
     #hit,#brake{--d:70px;--y:42px}
     #leap{--d:50px;--x:77px;--y:14px}
     #steady,#brace{--d:46px;--x:76px;--y:74px}

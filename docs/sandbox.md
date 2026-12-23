@@ -92,7 +92,7 @@ Bind space faces -z, and 1 unit is the person's height. A positive `rx` on an ar
 | `block` | Q | LB | Block, or dodge while moving |
 | `next`, `prev` | Mouse wheel while captured, Z for next | D-pad left and right (Free Roam, not talking) | Change tool |
 | `slot1` to `slot6` | 1 to 6 | | Pick a tool |
-| `reload` | R | | Pump, or refill at a water point |
+| `reload` | R | D-pad down | Pump, or refill at a water point |
 | `horn` | H while driving | L3 | Horn |
 | `handbrake` | Space while riding | A | Handbrake, trick |
 | `jobs` | K | View | Phone with jobs, games and vehicles |

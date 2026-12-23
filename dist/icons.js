@@ -42,6 +42,7 @@ const shapes={
   search:'<circle cx="10.25" cy="10.25" r="7.2"/><path d="m16 16 5 5"/>',
   check:'<path d="m4 13 5.5 5L20 6"/>',
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+  bubbles:'<circle cx="9" cy="14.5" r="6"/><circle cx="17.5" cy="6.5" r="3.5"/><circle cx="19.5" cy="15.5" r="1.8"/><path d="M6 13.5a3.3 3.3 0 0 1 2.3-2.3"/>',
   drop:'<path d="M12 2.6c4 5 6.6 8 6.6 11.7a6.6 6.6 0 0 1-13.2 0C5.4 10.6 8 7.6 12 2.6Z"/><path d="M8.9 14.6a3.2 3.2 0 0 0 2.6 3"/>',
   guard:'<path d="M12 3.2 22 20.4H2Z"/><path stroke-width="2.6" d="M12 10v4m0 3.2h.01"/>',
   pin:'<path d="M20 10c0 5.7-8 12-8 12S4 15.7 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/>',

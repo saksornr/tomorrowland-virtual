@@ -234,7 +234,7 @@ export function environmentMix(ctx){
 }
 
 export function soundscape(){
-  let ctx,mix,speakers,company,timer,on=false,active=false,radio=false,volume=1,duck=1;
+  let ctx,mix,studio,speakers,company,timer,on=false,active=false,radio=false,volume=1,duck=1;
   function sync(){
     clearTimeout(timer);
     if(!ctx)return;
@@ -255,6 +255,7 @@ export function soundscape(){
     if(!ctx){
       ctx=new AudioContext({latencyHint:'interactive'});
       mix=environmentMix(ctx);
+      studio={ctx,output:mix.output};
       speakers=venueSound(ctx,mix.output);
     }
     sync();
@@ -279,6 +280,10 @@ export function soundscape(){
     get company(){
       if(this.listening)return company??=overhear(ctx,mix.output);
     },
+    // Other Free Roam sounds connect to this output. The switch, the volume,
+    // the ducking under dialogue and page visibility then apply to them.
+    // Null whenever nothing should play.
+    get studio(){return this.listening&&ctx.state==='running'?studio:null},
     hush(id){company?.stop(id)},
     get listening(){return !!(on&&active&&mix&&volume>0&&!document.hidden)},
     contact(type,side,distance,surface,behind){

@@ -527,6 +527,29 @@ function traceStatus(state){
   const note=panel.querySelector('[data-pref="tracing"] small');
   if(note)note.textContent=rayNotes[state];
 }
+function roamGuide(touch){
+  const rows=touch?[
+    ['Move','Use the stick, and push it to the edge to run. Drag to look. Tap Map to leave.'],
+    ['Around you','The gold button uses what is next to you. The three dots open the camera, dance and photo buttons.'],
+    ['Fists','Tap the fist to punch. Hold the shield to block, or move and tap it to dodge.'],
+    ['Water','Hold the attack button to spray or throw, and slide to steer. Tap the crosshair to aim and the arrow for the next tool. The drop pumps.'],
+    ['Refill','Hold the drop button at a blue drop on the map.'],
+    ['Vehicles','Push the stick to drive. The lever is the handbrake.']
+  ]:[
+    ['Move','R enters Free Roam. W A S D to walk, Shift to sprint, Space to jump. Click to capture the mouse, or drag to look. Esc frees the mouse, and again leaves.'],
+    ['Around you','E to interact, C for first person, G to dance, P for a photo and M for the map.'],
+    ['Fists','F or the left button punches. Q blocks, or dodges while you move.'],
+    ['Water','Hold F or the left button to spray or throw, and X or the right button to aim. Change tool with Z, the wheel or 1–6. R pumps.'],
+    ['Refill','Hold R at a blue drop on the map.'],
+    ['Vehicles','E to get in or out. W and S to drive, A and D to steer, Space for the handbrake and H for the horn.']
+  ];
+  rows.push(['Security','Trouble brings up to five stars. Break their line of sight and keep out of the search area until the stars go out. Getting caught costs a fine.'],
+    ['Phone',(touch?'Tap the phone':'K opens the phone')+' for jobs, games, vehicles, the shop and your stats.'],
+    ['Map shapes','Gold diamonds are jobs, violet stars are games, cyan squares are vehicles, blue drops are water and red triangles are security.'],
+    ['Gamepad','Left stick moves and right stick looks. A jumps, X interacts, Y switches view, B goes back. RT attacks, LT aims, LB blocks. Press the left stick to sprint. D-pad left and right change tool, down pumps and up is Island sounds. RB dances.'],
+    ['Gamepad driving','RT accelerates, LT brakes and reverses, A is the handbrake and the left stick button the horn. View opens the phone and Menu the passport.']);
+  return '<div class="guide sect"><h3>'+icon('boot',19)+'Free Roam</h3><dl>'+rows.map(([a,b])=>'<div><dt>'+a+'</dt><dd>'+b+'</dd></div>').join('')+'</dl></div>';
+}
 function settings(){
   const choices=['Auto','Lite','High','Ultra'];
   const variant=['auto','0','1','2'];
@@ -542,6 +565,7 @@ function settings(){
       ${still?'':toggle('labels','Stage labels','Show stage names on the island map.')}
       ${still?'':toggle('sync','Music sync','Follow the beat and lighting cues on MainStage.')}
       ${still?'':toggle('ambient','Island sounds','Hear footsteps, guests, the sea and nearby stages. With Motion on, friends can call out to you. Island Radio replaces the stage music. The radio slider controls both.')}
+      ${still?'':toggle('rumble','Rumble','Feel hits, water and crashes on a controller or a phone that supports it.')}
       <div class="guide sect">
         <h3>${icon('compass',19)}Island guide</h3>
         <dl>
@@ -550,22 +574,21 @@ function settings(){
           <div><dt>Switch view</dt><dd>${touch?'Camera menu':'1–5 while at a stage'}</dd></div>
           ${still?'':'<div><dt>Light desk</dt><dd>Choose the desk in the passport or '+(touch?'the MainStage camera menu. Tap a cue.':'press 6 at MainStage. Use 1–4 to fire cues and L to loop.')+' Loop records 16 beats with the radio. Tap Loop again to clear.</dd></div>'}
           ${still?'':'<div><dt>Attendee POV</dt><dd>'+(touch?'Drag to look. Use the stick or slide two fingers to walk. Choose Turn around in the camera menu to face the crowd. Tap the dancer to cheer and the camera to take a photo.':'Press 5. Drag or double-click to look. Walk with W A S D, turn around with Q, raise hands with G, take a photo with P and reset with Home.')+'</dd></div>'}
-          ${still?'':'<div><dt>Free Roam</dt><dd>'+(touch?'Move with the stick. Push to the edge to run. Tap the compass for travel.':'R enters or leaves. Drag to look, or double-click for mouse look. WASD to walk, Shift to sprint, Space to jump.')+'</dd></div><div><dt>On the island</dt><dd>'+(touch?'Use the gold action button at destinations. Switch camera with the eye button.':'E to interact, C for first person, G to dance, P for a photo and M for destinations.')+'</dd></div>'}
           ${still?'':'<div><dt>Meet guests</dt><dd>In POV or first-person Free Roam, '+(touch?'tap a nearby guest':'click a guest or press T')+'. Ask about music or island life. Voices are synthesized. Typed replies use local dialogue options.</dd></div>'}
           ${still?'':'<div><dt>Characters</dt><dd>Open the passport to play as CJ, Mali, Nara, Pim or Kit. Meet any of them at the gate to talk, dance or become friends. Ask CJ about his band, Dre about his drumstick, or Mali about her crystal outfit.</dd></div>'}
           ${still?'':'<div><dt>Friends</dt><dd>Share a story or a dance, then choose Be friends. '+(touch?'Tap the friends icon':'Press J')+' to meet again or invite someone to a different stage. Friends stay on this device.</dd></div>'}
-          ${still?'':'<div><dt>Dance together</dt><dd>Follow their lead or choose a move.'+(touch?'':' Use number keys to reply. G starts or ends the dance, V toggles voices, Esc goes back.')+' On a controller, press right to talk or left for friends, then use the D-pad, A and B.</dd></div>'}
-          <div><dt>Hide controls</dt><dd>${touch?'Eye button':'H'}</dd></div>
+          ${still?'':'<div><dt>Dance together</dt><dd>Follow their lead or choose a move.'+(touch?'':' Use number keys to reply. G starts or ends the dance, V toggles voices, Esc goes back.')+' On a controller, press right to talk, then use the D-pad, A and B. Friends are on left in Attendee POV and in the phone in Free Roam.</dd></div>'}
+          <div><dt>Hide controls</dt><dd>${touch?'Eye button':'H on foot'}</dd></div>
           <div><dt>DJ sets</dt><dd>Choose Lineup${touch?'':' or press Y'}. Select Artists for the A–Z list. Choose a name for recordings or use the play button for your favorite. Select a time to visit a stage or use the link icon to add your own recording. Press B or tap the beat to adjust the lights. Island Radio plays offline.</dd></div>
           <div><dt>Set controls</dt><dd>The player stays visible while you explore. Tap the beat${touch?'':' or press B'} with the music to adjust the lighting and dance tempo. Starting tempos are estimates.</dd></div>
           <div><dt>Play or pause</dt><dd>${touch?'Radio button':'Radio button or Space outside Free Roam'}</dd></div>
           ${still||touch?'':'<div><dt>Island sounds</dt><dd>V in Free Roam or Attendee POV</dd></div>'}
           ${still?'':'<div><dt>Coastal Run</dt><dd>Start in the passport. Steer between the gold buoys. '+(touch?'Push the stick to the edge for full throttle.':'W or S for throttle, A or D to turn. Hold Shift for full speed.')+'</dd></div>'}
           ${still?'':'<div><dt>Island album</dt><dd>Open the passport and choose Island album. '+(touch?'Tap the camera button':'Press P')+' during each of the six activities to unlock a souvenir print.</dd></div>'}
-          ${still?'':'<div><dt>Gamepad</dt><dd>Use the left stick to move and the right to look. A jumps, X interacts, Y switches view and B goes back. Use RT to sprint or accelerate, LT to reverse, RB to dance and Menu for the passport.</dd></div>'}
           <div><dt>Save a set</dt><dd>Heart in Lineup</dd></div>
         </dl>
       </div>
+      ${still?'':roamGuide(touch)}
       <div class="about sect">
         <span class="eyebrow">TMR Lands</span>
         <p>An independent festival island inspired by the Consciencia MainStage at Tomorrowland Thailand 2026. The stage was modeled from photos. The timetable uses Thailand’s 2026 lineup and local times. The island has five original venues for the seven festival programs. Island Radio is an original score. Player links, favorites and plans stay on this device.</p>
