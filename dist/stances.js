@@ -3,7 +3,7 @@
 // front. mirror() turns that into a southpaw.
 import {T,TAU,PI,clamp,mix,sin,cos} from './model.js';
 import {stature} from './gait.js';
-import {Pose,pose,blend,mirror,channel as C,channels,bones} from './brawl-rig.js';
+import {Pose,pose,blend,mirror,turn,channel as C,channels,bones} from './brawl-rig.js';
 
 const smooth=u=>u*u*(3-2*u);
 const eases={
@@ -173,6 +173,9 @@ export const clips={
   quickBack:clip([[.02,supine,'line'],[.24,sitUp,'io'],[.48,squat,'io'],[.8,null,'io']],{ground:true}),
   quickFront:clip([[.02,prone,'line'],[.2,push,'io'],[.5,kneel,'io'],[.82,null,'io']],{ground:true})
 };
+// The same reaction from the other side.
+const flip=c=>({...c,keys:c.keys.map(([t,p,e])=>[t,p&&mirror(p),e])});
+clips.headTurnRight=flip(clips.headTurn);
 export const lying={back:supine,front:prone};
 export const library={stand,guard,block,...Object.fromEntries(Object.entries(moves).flatMap(([n,m])=>m.keys.map((k,i)=>[n+i,k[1]]))),
   ...Object.fromEntries(Object.entries(clips).flatMap(([n,m])=>m.keys.map((k,i)=>[n+i,k[1]])))};
@@ -212,9 +215,7 @@ export class Stance{
     this.placed=false;
     this.vx=this.vz=0;
     this.pose=new Pose();this.mixed=new Pose();this.snapshot=new Pose();
-    this.seen=-1;
-    this.shift=new T.Vector3();
-    this.act=(matrices,pivot,person,phase)=>this.apply(matrices,person);
+    this.armed=false;
   }
   get scale(){return this.body.look?.height??stature}
   get yaw(){return this.body.first?this.body.yaw:this.body.heading}
@@ -288,7 +289,9 @@ export class Stance{
       const h=Math.min(left,.02);
       for(const n in this.jolt)spring(this.jolt[n],260,19,h);
     }
+    if(this.mix<1)this.mix=Math.min(1,this.mix+dt/.42);
     if(this.anchor)this.settle(dt);
+    body.fist=this.weight*(this.armed?0:clamp(1.25*this.out[C.grip]-.25));
     this.sample();
     if(this.southpaw)this.core.set(mirror(this.core,this.flipped));
     this.walk(dt);
@@ -374,42 +377,86 @@ export class Stance{
     const {body,anchor}=this;
     const f=1-Math.exp(-7*dt);
     body.x+=(anchor.x-body.x)*f;body.z+=(anchor.z-body.z)*f;
-    if(body.field)body.y=mix(body.y,body.field.floor(anchor.x,anchor.z),f);
+    body.y=mix(body.y,anchor.y,f);
     if(Math.hypot(anchor.x-body.x,anchor.z-body.z)<.0004&&!this.track?.ground)this.anchor=null;
   }
-  // The pose alone, as matrices. Used when nobody has been drawn yet.
-  shape(matrices,first=false){
-    this.pose.solve(this.out,this.lower>.02||!this.seen?this.feet:null,first);
-    this.pose.write(matrices);
-    return matrices;
-  }
   apply(matrices,person=this.body){
-    const {ragdoll}=this;
+    const {ragdoll,mixed}=this,first=!!person.first;
+    const yaw=first?person.yaw:person.heading,h=this.scale;
+    const y=person.y+(person.air||0)+(person.lift||0);
     if(ragdoll){
-      ragdoll.pose(this.mixed,person.x,person.y+(person.air||0)+(person.lift||0),person.z,
-        person.first?person.yaw:person.heading,this.scale);
-      this.mixed.write(matrices);
+      ragdoll.pose(mixed,person.x,y,person.z,yaw,h);
+      mixed.write(matrices);
       return;
     }
-    if(this.weight<=.001&&!this.still())return;
-    this.pose.solve(this.out,this.feet,!!person.first);
+    if(this.armed&&this.mix>=1&&!this.track?.ground){
+      // Both hands are busy with a toy. Only the head and the back react.
+      if(!this.shaken)return;
+      const j=this.jolt;
+      mixed.read(matrices);
+      turn(jerk,.5*j.cp.x,.5*j.cw.x,.5*j.cr.x);mixed.local[1].multiply(jerk);
+      turn(jerk,.7*j.np.x,.7*j.nw.x,.7*j.nr.x);mixed.local[2].multiply(jerk);
+      mixed.write(matrices);
+      return;
+    }
+    if(this.weight<=.001)return;
+    this.pose.solve(this.out,this.feet,first);
+    // Coming out of a fall, start from the shape in which it ended.
+    if(this.mix<1)this.pose.copy(between.copy(this.snapshot).toward(this.pose,smooth(this.mix)));
     if(this.anchor){
-      const h=this.scale,yaw=person.first?person.yaw:person.heading;
       const dx=(this.anchor.x-person.x)/h,dz=(this.anchor.z-person.z)/h;
       const x=cos(yaw)*dx-sin(yaw)*dz,z=sin(yaw)*dx+cos(yaw)*dz;
-      this.pose.hip.x+=x;this.pose.hip.z+=z;
+      this.pose.hip.x+=x;this.pose.hip.z+=z;this.pose.hip.y+=(this.anchor.y-y)/h;
     }
-    this.mixed.read(matrices);
+    mixed.read(matrices);
     const w=smooth(this.weight);
-    // Coming out of a fall, start from the shape in which it ended.
-    if(this.mix<1){
-      this.pose.copy(blendPose(this.snapshot,this.pose,smooth(this.mix)));
-      this.mixed.copy(this.pose);
-    }else this.mixed.toward(this.pose,w,w*this.lower);
-    this.mixed.write(matrices);
+    mixed.toward(this.pose,w,w*this.lower);
+    mixed.write(matrices);
   }
-  still(){for(const n in this.jolt)if(Math.abs(this.jolt[n].x)>.002)return true;return false}
-  matrices(){return this.shape(scratch)}
+  get shaken(){for(const n in this.jolt)if(Math.abs(this.jolt[n].x)>.002)return true;return false}
+  // Where the head is in the world, for the stars around it.
+  head(out){
+    const {body}=this,yaw=this.yaw,h=this.scale;
+    crown.set(0,.17,0).applyQuaternion(this.mixed.world[2]).add(this.mixed.at[2]).multiplyScalar(h);
+    out.x=body.x+cos(yaw)*crown.x+sin(yaw)*crown.z;
+    out.y=body.y+(body.air||0)+crown.y;
+    out.z=body.z-sin(yaw)*crown.x+cos(yaw)*crown.z;
+    return out;
+  }
+  // The person as matrices right now, whether or not they are on screen.
+  matrices(){
+    this.pose.solve(this.out,this.placed?this.feet:null);
+    this.pose.write(scratch);
+    return scratch;
+  }
+  // Fall. The ragdoll starts from the present pose.
+  fall(ragdoll,velocity,blow,seed){
+    const {body}=this;
+    ragdoll.start(this.matrices(),{x:body.x,y:body.y+(body.air||0),z:body.z,yaw:this.yaw,scale:this.scale},velocity,blow,seed);
+    this.ragdoll=ragdoll;this.track=null;this.anchor=null;this.mix=1;
+    this.weight=this.lower=1;this.placed=false;
+  }
+  // Leave the ragdoll and continue with a clip on the ground. Returns the
+  // heading that lines the clip up with the body.
+  land(track,options){
+    const {ragdoll,body}=this,rest=ragdoll.rest(),h=this.scale,hips=ragdoll.hips(crown);
+    const key=lying[rest.back?'back':'front'],along=key[C.hz]*h;
+    let x=hips.x-sin(rest.heading)*along,z=hips.z-cos(rest.heading)*along;
+    const {field}=body;
+    if(!field.valid(x,z)||Math.abs(field.floor(x,z)-field.floor(hips.x,hips.z))>.05){
+      const safe=field.nearest(hips.x,hips.z,.6);
+      if(safe){x=safe.x;z=safe.z}
+    }
+    this.anchor={x,y:field.floor(x,z),z};
+    ragdoll.pose(this.snapshot,x,this.anchor.y,z,rest.heading,h);
+    this.mix=0;
+    this.ragdoll=null;
+    this.core.set(key);
+    body.heading=rest.heading;
+    if(body.yaw!=null&&body.look)body.yaw=rest.heading;
+    this.play(typeof track==='function'?track(rest.back):track,options);
+    this.placed=false;
+    return rest;
+  }
 }
-const between=new Pose();
-function blendPose(a,b,f){return between.copy(a).toward(b,f)}
+const between=new Pose(),jerk=new T.Quaternion(),crown=new T.Vector3();

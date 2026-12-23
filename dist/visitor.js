@@ -484,6 +484,8 @@ export function visitorRig(matrices){
     // works from parent to child, in the bind space of the travel rig.
     body.ride?.pose?.(matrices,pivot,body,phase);
     body.act?.(matrices,pivot,body,phase);
+    // Fights and falls (stances.js) have the last word over other poses.
+    body.stance?.apply(matrices,body);
   };
 }
 
@@ -573,7 +575,7 @@ function traveller(parent,U,pose,uniforms,people){
       const signal=body.pair?dance*body.pair.high*clamp((-s*sin(phase*PI*.5)-.359)*1.73):
         dance*clamp((sin(phase*PI*.25+s*1.681)-.701)*4.);
       const hand=body.pair?.392*(1-body.pair.high)+.082*pulse:-.061+.074*pulse;
-      const curl=body.mode==='boat'?.755:mix(rest,hand+signal*.821,dance);
+      const curl=body.mode==='boat'?.755:mix(mix(rest,hand+signal*.821,dance),body.fist??0,body.fist??0);
       actor.curl.setComponent(i,curl);
       actor.point.setComponent(i,signal);
     }
