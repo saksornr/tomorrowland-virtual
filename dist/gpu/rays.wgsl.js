@@ -527,7 +527,7 @@ fn visibleNormal(u:vec2f,v:vec3f,alpha:f32)->vec3f{
 }
 fn distribution(nh:f32,alpha:f32)->f32{let a=alpha*alpha;let f=nh*nh*(a-1.)+1.;return a/(PI*f*f);}
 fn masking(nv:f32,alpha:f32)->f32{let a=alpha*alpha;return 2.*nv/(nv+sqrt(a+(1.-a)*nv*nv));}
-const SPARK=.12;
+const SPARK=.03;
 // The lobe of a pixel for a given direction, times the cosine.
 fn response(n:vec3f,v:vec3f,l:vec3f,alpha:f32)->f32{
   let nl=dot(n,l);let nv=max(dot(n,v),.001);
@@ -951,17 +951,19 @@ export const temporalWGSL=common+lobe+/* wgsl */`
 @group(1) @binding(4) var history:texture_2d<f32>;
 @group(1) @binding(5) var traits:texture_2d<u32>;
 @group(1) @binding(6) var colorOut:texture_storage_2d<rgba16float,write>;
-@group(1) @binding(7) var traitsOut:texture_storage_2d<rg32uint,write>;
+@group(1) @binding(7) var traitsOut:texture_storage_2d<rgba32uint,write>;
 `+pixel+/* wgsl */`
-fn describe(q:Pixel,age:f32)->vec4u{
+// Depth; normal, roughness and age; and a second, short memory of the light.
+fn describe(q:Pixel,age:f32,quick:vec3f)->vec4u{
   let e=vec2u(encodeNormal(q.n)*1023.+.5);
-  return vec4u(bitcast<u32>(q.z),e.x|(e.y<<10u)|(u32(q.rough*31.+.5)<<20u)|(u32(min(age,127.))<<25u),0u,0u);
+  return vec4u(bitcast<u32>(q.z),e.x|(e.y<<10u)|(u32(q.rough*31.+.5)<<20u)|(u32(min(age,127.))<<25u),pack2x16float(quick.rg),pack2x16float(vec2f(quick.b,1.)));
 }
 fn toY(c:vec3f)->vec3f{return vec3f(dot(c,vec3f(.25,.5,.25)),.5*(c.r-c.b),dot(c,vec3f(-.25,.5,-.25)));}
 fn toRGB(c:vec3f)->vec3f{let s=c.x-c.z;return vec3f(s+c.y,c.x+c.z,s-c.y);}
 // Squeeze highlights before statistics. The inverse is below.
 fn squeeze(c:vec3f)->vec3f{return c/(1.+max(c.r,max(c.g,c.b)));}
 fn expand(c:vec3f)->vec3f{return c/max(1.-max(c.r,max(c.g,c.b)),.02);}
+const QUICK=.22;
 struct Old{color:vec4f,age:f32,weight:f32}
 // Bilinear history from texels that still belong to the same surface.
 fn recall(uv:vec2f,z:f32,q:Pixel,loose:f32)->Old{
@@ -999,23 +1001,36 @@ fn screenOf(p:vec3f)->vec3f{
     return;
   }
   let q=pixelAt(px);
-  // Local statistics, over a wider patch where the lobe is wide.
+  let uv=(vec2f(px)+.5)*frame.size.zw;
+  let moved=uv-textureLoad(velocity,px,0).xy;
+  // Local statistics, over a wider patch where the lobe is wide. A single
+  // frame is too noisy to judge the history by, so each neighbour adds what
+  // it saw in the last few frames.
   let stride=select(1,2,q.rough>.3);
+  let shift=vec2i(floor(moved*R.size.xy));
   var m1=vec3f(0.);
   var m2=vec3f(0.);
   var n=0.;
+  var quick=now.rgb;
   for(var y=-1;y<=1;y++){for(var x=-1;x<=1;x++){
     let c=textureLoad(current,clamp(me+vec2i(x,y)*stride,vec2i(0),size-1),0);
     if(c.a<0.){continue;}
-    let s=toY(squeeze(c.rgb));
+    var light=c.rgb;
+    let before=shift+vec2i(x,y)*stride;
+    if(frame.time.w>.5&&all(before>=vec2i(0))&&all(before<size)){
+      let g=textureLoad(traits,before,0);
+      if(g.y!=0u&&abs(bitcast<f32>(g.x)-q.z)<.02+.06*q.z){
+        light=mix(vec3f(unpack2x16float(g.z),unpack2x16float(g.w).x),light,QUICK);
+      }
+    }
+    if(x==0&&y==0){quick=light;}
+    let s=toY(squeeze(light));
     m1+=s;m2+=s*s;n+=1.;
   }}
   m1/=n;
   let sigma=sqrt(max(m2/n-m1*m1,vec3f(0.)));
-  let uv=(vec2f(px)+.5)*frame.size.zw;
   var old=Old(vec4f(0.),0.,0.);
   if(frame.time.w>.5){
-    let moved=uv-textureLoad(velocity,px,0).xy;
     let still=screenOf(q.p);
     let surface=recall(moved,still.z,q,1.);
     old=surface;
@@ -1053,7 +1068,7 @@ fn screenOf(p:vec3f)->vec3f{
     reach=mix(old.color.a,now.a,max(1./age,.15));
   }
   textureStore(colorOut,id.xy,vec4f(c,reach));
-  textureStore(traitsOut,id.xy,describe(q,age));
+  textureStore(traitsOut,id.xy,describe(q,age,quick));
 }
 `;
 

@@ -91,7 +91,7 @@ fn wave(p:vec2f,k:vec2f,amp:f32,offset:f32,print:f32)->vec3f{
   if(v.p.y<0.&&probe.kind.x<.5){discard;}
   var m=matterOf(s);
   var n=s.n;
-  if(s.kind==30u){m.rough=clamp((s.p.x+2.)*.25,0.,1.)*.75;m.base=vec3f(.12);m.metal=0.;}
+  if(s.kind==30u){m.rough=clamp((s.p.x+2.)*.25,0.,1.)*.75;}
   if(s.kind==31u){m.rough=.05;m.metal=1.;}
   // After rain, paving and grounds hold puddles.
   if(probe.kind.y>0.&&n.y>.9&&!isLeaf(s.kind)){
@@ -102,7 +102,7 @@ fn wave(p:vec2f,k:vec2f,amp:f32,offset:f32,print:f32)->vec3f{
   if(m.wet>.1){n=normalize(n+vec3f(grain.x,0.,grain.y)*.03*(1.-smoothstep(.0,.1,.3-m.rough))*(1.-smoothstep(.002,.01,length(v.p-frame.eye.xyz)*frame.size.w)));}
   let f0=mix(vec3f(.04),m.base*m.base,m.metal);
   let c=linear(shade(s,m,-look,s.access.y));
-  o.color=vec4f(select(c,m.base*m.base*.25,s.kind>=30u),1.);
+  o.color=vec4f(c,1.);
   let paint=s.kind==13u||s.kind==8u;
   o.normal=vec4f(encodeNormal(n),m.rough,select(1./3.,1.,isLeaf(s.kind)));
   o.specular=vec4f(f0,select(1.,0.,paint||isLeaf(s.kind)));
@@ -141,7 +141,9 @@ struct Setup{count:u32,first:u32}
   let offset=vec2f(hash(vec2f(id.xy)),hash(vec2f(id.yx)+91.3));
   for(var k=0u;k<setup.count;k++){
     let u=fract(offset+f32(setup.first+k)*vec2f(.75487766,.56984029));
-    var l=reflect(-v,visibleNormal(vec2f(u.x,u.y*mix(.985,.9,q.rough)),v,alpha));
+    let h=visibleNormal(vec2f(u.x,u.y*mix(.985,.9,q.rough)),v,alpha);
+    var l=reflect(-v,h);
+    let chance=distribution(h.z,alpha)*masking(v.z,alpha)/(4.*v.z);
     l.z=max(abs(l.z),.004);
     var d=normalize(B*l);
     if(kind==2u&&q.n.y>.7){d=normalize(vec3f(d.x,max(abs(d.y),.003),d.z));}
@@ -151,9 +153,8 @@ struct Setup{count:u32,first:u32}
       let p=o+d*hit.t;let far=hit.t;let s=surfaceOf(hit,p,d);
       var sun=s.access.y;
       c=linear(haze(shade(s,matterOf(s),-d,sun),far,p.y,q.p.y));
-      if(s.kind>=30u){let b=matterOf(s).base;c=vec3f(.12*.12*.25);}
     }
-    sums[i]+=vec4f(min(c,vec3f(16.)),1.);
+    sums[i]+=vec4f(min(c,vec3f(16.)),1.)*min(response(q.n,q.v,d,max(alpha,.0045))/max(chance,.02),8.);
   }
 }
 `;

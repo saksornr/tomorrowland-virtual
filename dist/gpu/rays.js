@@ -206,7 +206,7 @@ export async function createRays(device,{width,height,quality=1,uniforms=null}){
     size={w,h,tw,th,scale,pw,ph,
       pyramid:pyramid.createView(),cells:Array.from({length:code.LEVELS},(_,i)=>pyramid.createView({baseMipLevel:i,mipLevelCount:1})),
       ray:view('directions','rg32uint'),light:view('light','rgba16float'),resolved:view('resolved','rgba16float'),
-      history:[view('history','rgba16float'),view('history','rgba16float')],traits:[view('traits','rg32uint'),view('traits','rg32uint')],
+      history:[view('history','rgba16float'),view('history','rgba16float')],traits:[view('traits','rgba32uint'),view('traits','rgba32uint')],
       output:view('output','rgba16float'),
       queue:device.createBuffer({label:'Rays queue',size:4*n+16,usage:STORAGE|COPY_DST}),
       hits:device.createBuffer({label:'Rays hits',size:16*n,usage:STORAGE}),
@@ -444,7 +444,7 @@ function layouts(device){
   const uniform={buffer:{type:'uniform'}},read={buffer:{type:'read-only-storage'}},write={buffer:{type:'storage'}};
   const smooth={sampler:{type:'filtering'}},image={texture:{sampleType:'float'}},exact={texture:{sampleType:'unfilterable-float'}};
   const depth={texture:{sampleType:'depth'}},whole={texture:{sampleType:'uint'}};
-  const out=format=>({storageTexture:{access:'write-only',format}}),light=out('rgba16float'),near=out('r32float'),pair=out('rg32uint');
+  const out=format=>({storageTexture:{access:'write-only',format}}),light=out('rgba16float'),near=out('r32float'),pair=out('rg32uint'),four=out('rgba32uint');
   const c=(label,...list)=>make(label,COMPUTE,list);
   return {
     shared:make('shared',every(),[uniform,uniform,smooth,smooth,image,image,image,image,image,image]),
@@ -460,7 +460,7 @@ function layouts(device){
       shade:c('shade',depth,image,whole,read,read,image,image,image,light),
       open:c('open',depth,image,whole,read,light),
       resolve:c('resolve',depth,image,image,whole,image,image,light),
-      temporal:c('temporal',depth,image,image,image,image,whole,light,pair),
+      temporal:c('temporal',depth,image,image,image,image,whole,light,four),
       filter:c('filter',depth,image,image,whole,image,light),
       enlarge:c('enlarge',depth,image,image,image,light),
       compose:make('compose',FRAGMENT,[uniform,image,image,image])
