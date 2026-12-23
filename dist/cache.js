@@ -105,7 +105,7 @@ export function travelDetail(entries,camera,pixels,material){
 // pass and meet the silhouettes at their true depth.
 export function sceneryCache(renderer,scene,camera,U){
   const canvas=renderer.domElement;
-  const gl=renderer.getContext();
+  const gl=renderer.isWebGPU?null:renderer.getContext();
   const uniforms={cacheColor:{value:null},cacheDepth:{value:null},
     pulse:U.thump,sync:U.playing,level:U.energy};
   const material=new T.ShaderMaterial({uniforms,depthTest:true,depthWrite:true,depthFunc:T.AlwaysDepth,
@@ -146,7 +146,7 @@ export function sceneryCache(renderer,scene,camera,U){
       target=new T.WebGLRenderTarget(canvas.width,canvas.height,{
         depthBuffer:true,depthTexture:d,
         minFilter:T.NearestFilter,magFilter:T.NearestFilter,
-        samples:Math.min(4,gl.getParameter(gl.MAX_SAMPLES))
+        samples:gl?Math.min(4,gl.getParameter(gl.MAX_SAMPLES)):0
       });
       uniforms.cacheColor.value=target.texture;
       uniforms.cacheDepth.value=d;

@@ -68,8 +68,10 @@ export async function open({hash='#roam/sunset',size=[960,540],gpu=false,query='
   try{
     const {chromium}=createRequire(import.meta.url)('playwright');
     server=await serve(dir);
+    // Without the ANGLE features Chromium cannot share a WebGPU canvas with
+    // its compositor, and destroys the device on the first frame.
     browser=await chromium.launch({args:['--use-angle=swiftshader','--ignore-gpu-blocklist',
-      ...gpu?['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-webgpu-adapter=swiftshader']:[]]});
+      ...gpu?['--use-gl=angle','--enable-unsafe-webgpu','--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE','--use-vulkan=swiftshader','--use-webgpu-adapter=swiftshader']:[]]});
     const context=await browser.newContext({viewport:{width:size[0],height:size[1]},hasTouch:touch,
       reducedMotion:motion?'no-preference':'reduce'});
     const saved={quality,ambient:false,...storage};

@@ -123,10 +123,12 @@ async function unpack(name){
 }
 export async function mount(canvas,options){
   const {pins=()=>{},player,ready=()=>{}}=options;
-  const renderer=new T.WebGLRenderer({canvas,context:options.context,alpha:false,antialias:true,powerPreference:'high-performance'});
+  const gpu=options.device?await import('./gpu/device.js'):null;
+  const renderer=gpu?new gpu.GPURenderer({canvas,device:options.device}):
+    new T.WebGLRenderer({canvas,context:options.context,alpha:false,antialias:true,powerPreference:'high-performance'});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.04,310);
   const U=Object.assign(worldUniforms(),preciseUniforms());
-  const loader=new T.TextureLoader();
+  const loader=gpu?gpu.bitmapLoader:new T.TextureLoader();
   const loadImages=Promise.all(['dusk','day','fragment','sculptures','limestone','visions','botanical','expressions','terrain'].map(n=>loader.loadAsync(media(n+'.webp'))));
   const depth=asset('reliefs.bin').then(r=>r.arrayBuffer()).then(a=>new Uint8Array(a));
   canvas.dataset.people='loading';
@@ -301,8 +303,8 @@ export async function mount(canvas,options){
   const projectCast=castShadows(renderer,scene,U);
   const render=sceneryCache(renderer,scene,camera,U);
   const develop=lens(renderer,scene,camera,U,rig);
-  const gl=renderer.getContext(),card=gl.getExtension('WEBGL_debug_renderer_info');
-  const software=card&&/swiftshader|llvmpipe|software|lavapipe/i.test(gl.getParameter(card.UNMASKED_RENDERER_WEBGL));
+  const gl=gpu?null:renderer.getContext(),card=gl?.getExtension('WEBGL_debug_renderer_info');
+  const software=gpu?options.device.software:card&&/swiftshader|llvmpipe|software|lavapipe/i.test(gl.getParameter(card.UNMASKED_RENDERER_WEBGL));
   let w=0,h=0,current,target,base,drag=false,steering=false,magnification=1;
   let stage=options.stage??-1,shot=options.shot||0,side=false;
   let spot=startingSpot(stage);
@@ -519,10 +521,11 @@ export async function mount(canvas,options){
     pending=0;
     if(lost||document.hidden)return;
     if(fence){
-      if(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
+      if(gpu?!fence.done:gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
         pending=requestAnimationFrame(draw);return;
       }
-      gl.deleteSync(fence);fence=null;
+      if(gl)gl.deleteSync(fence);
+      fence=null;
     }
     const dt=prev?Math.max(0,(now-prev)*.001):0;
     const session=social.current;
@@ -625,13 +628,15 @@ export async function mount(canvas,options){
       canvas.toBlob(blob=>done(blob,frame),'image/png');
       capture=null;
     }
+    if(gpu)renderer.nextFrame();
     const lensMode=U.hdr.value?'hdr':'standard';
     if(canvas.dataset.lens!==lensMode)canvas.dataset.lens=lensMode;
     // A fountain, a ride and the clock can animate even in reduced motion.
     // On software GPUs queue only one frame from these simulations so a
     // menu action or a photo is never stuck behind a long batch of frames.
     if(software&&(!reduced||quick||traveling||sunMoving)){
-      fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
+      if(gpu)fence=renderer.fence();
+      else{fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush()}
     }
     dirty=false;
     prev=now;

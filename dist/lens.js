@@ -141,10 +141,11 @@ void main(){
   #endif
 }`;
 export function lens(renderer,scene,camera,U,rig){
-  const gl=renderer.getContext();
-  const hdr=!!renderer.extensions.has('EXT_color_buffer_float');
+  const gl=renderer.isWebGPU?null:renderer.getContext();
+  const hdr=!!gl&&!!renderer.extensions.has('EXT_color_buffer_float');
   const formats=hdr?gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES):[];
-  const samples=Array.from(formats||[]).filter(n=>n>=2&&n<=4).sort((a,b)=>b-a)[0];
+  // WebGPU has no multisampled half-float targets here. Its own pipeline uses temporal anti-aliasing.
+  const samples=gl?Array.from(formats||[]).filter(n=>n>=2&&n<=4).sort((a,b)=>b-a)[0]:1;
   const canvas=renderer.domElement;
   const depth={value:null},beams={value:null},sun=new T.Vector3();
   const common={beams,surfaceDepth:depth,image:{value:null},stepUV:{value:new T.Vector2()},extract:{value:0}};
@@ -184,7 +185,7 @@ export function lens(renderer,scene,camera,U,rig){
         standard?.dispose();
         standard=new T.WebGLRenderTarget(w,h,{
           depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType),
-          samples:Math.min(4,gl.getParameter(gl.MAX_SAMPLES))
+          samples:gl?Math.min(4,gl.getParameter(gl.MAX_SAMPLES)):0
         });
       }
       renderer.setRenderTarget(standard);

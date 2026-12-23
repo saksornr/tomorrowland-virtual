@@ -928,13 +928,30 @@ if(requestedSet){
   tab('artists',selected);
   if(selected)book.edit(selected);
 }
+// WebGPU where there is a real graphics processor for it, WebGL 2 elsewhere.
+// ?renderer= chooses one. A failure on this device is remembered for the visit.
+async function chooseDevice(){
+  const wanted=params.get('renderer');
+  let failed=false;
+  try{failed=sessionStorage.getItem('tmr-webgpu')==='failed'}catch{}
+  if(wanted==='webgl'||!navigator.gpu||failed&&wanted!=='webgpu')return null;
+  try{
+    const {gpuDevice}=await import('./gpu/device.js');
+    const device=await gpuDevice();
+    if(device?.software&&wanted!=='webgpu'){device.destroy();return null}
+    return device;
+  }catch(error){console.warn('WebGPU is not available',error);return null}
+}
 async function load(){
-  const context=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
-  if(!context)return gallery();
+  const device=await chooseDevice();
+  if(still)return;
+  const context=!device&&canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
+  if(!device&&!context)return gallery();
+  canvas.dataset.renderer=device?'webgpu':'webgl';
   $('roam').hidden=false;
   const [{mount},{roamUI}]=await Promise.all([import('./view.js'),import('./roam-ui.js')]);
   if(still)return;
-  const initial={stage,shot,context,dusk:light!=='day',quality:config.quality,tracing:config.tracing,traceStatus,
+  const initial={stage,shot,context,device,dusk:light!=='day',quality:config.quality,tracing:config.tracing,traceStatus,
     reduced:!config.motion,player:radio,pins,ready:activate,sync:config.sync};
   initial.progress=storage.get('passport')||{};
   initial.waitForGuest=roaming&&!!(atGate(arrival)||playing(arrival)||savedLead(initial.progress));

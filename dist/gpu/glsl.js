@@ -784,9 +784,10 @@ const memberType=type=>{
 //   surface     write the G-buffer, see docs/gpu.md
 //   cutout      turn alpha into a dithered edge
 //   depthOnly   no colour
+//   flat        the target has no depth
 //   integers    Set of attributes that hold unscaled integers
 //   sizes       array sizes the material gives, {name:count}
-export function translate({vertex,fragment,defines={},points=false,velocity=false,surface=false,cutout=false,depthOnly=false,integers={}}){
+export function translate({vertex,fragment,defines={},points=false,velocity=false,surface=false,cutout=false,depthOnly=false,flat=false,integers={}}){
   const vs=new Stage('vertex',preprocess(vertex,defines)),fs=new Stage('fragment',preprocess(fragment,defines));
   const fragmentCode=fs.entry(),now=vs.entry(),last=velocity?vs.entry(true):'';
   const varyings=[...fs.varyings.values()];
@@ -856,7 +857,7 @@ clip=vec4f(clip.xy+(corner*2.-1.)*radius*clip.w,clip.zw);`:'',
   // Fragment stage
   const uses=n=>fs.used.has(n)||fs.globals.get(n).code!==undefined;
   const code=n=>fs.globals.get(n).code;
-  const depth=uses('gl_FragDepth'),outputs=[],writes=[];
+  const depth=uses('gl_FragDepth')&&!flat,outputs=[],writes=[];
   if(!depthOnly){outputs.push('@location(0) color:vec4f');writes.push(uses('gl_FragColor')?code('gl_FragColor'):'vec4f(0.)')}
   if(surface){
     const get=(n,d)=>uses(n)?code(n):d;
@@ -870,7 +871,7 @@ clip=vec4f(clip.xy+(corner*2.-1.)*radius*clip.w,clip.zw);`:'',
     uses('gl_FragCoord')?`${code('gl_FragCoord')}=vec4f(link.at.x,select(now_material.screen.w-link.at.y,link.at.y,upward>0.),link.at.zw);`:'',
     uses('gl_FrontFacing')?`${code('gl_FrontFacing')}=facing;`:'',
     uses('gl_PointCoord')?`${code('gl_PointCoord')}=${points?'link.at_point':'vec2f(.5)'};`:'',
-    depth?`${code('gl_FragDepth')}=link.at.z;`:'',
+    uses('gl_FragDepth')?`${code('gl_FragDepth')}=link.at.z;`:'',
     ...links.map(v=>`v_${v.name}=link.${safe(v.name)};`)
   ].join('');
   const fragmentText=[common,blocks(fs),link,

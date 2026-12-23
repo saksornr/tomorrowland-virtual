@@ -39,6 +39,18 @@ export async function gpuDevice(){
   return device;
 }
 
+// Stands in for TextureLoader. A bitmap decodes off the main thread and keeps
+// the colour of transparent pixels.
+export const bitmapLoader={
+  async loadAsync(url){
+    const response=await fetch(url);
+    if(!response.ok)throw new Error(url+' could not load');
+    const image=await createImageBitmap(await response.blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'});
+    const texture=new T.Texture(image);texture.needsUpdate=true;
+    return texture;
+  }
+};
+
 let ids=0;
 const shaderIds=new Map();
 const stateLayout=[['side',2],['blending',3],['transparent',1],['depthTest',1],['depthWrite',1],['depthFunc',3],['colorWrite',1],['alphaToCoverage',1],['polygonOffset',1]];
@@ -68,7 +80,7 @@ export class GPURenderer{
     const e=device.createCommandEncoder();e.beginRenderPass({colorAttachments:[],depthStencilAttachment:{view:this.far.createView(),depthLoadOp:'clear',depthStoreOp:'store',depthClearValue:1}}).end();
     device.queue.submit([e.finish()]);
     this.farRecord={id:++ids,view:this.far.createView(),sampler:this.sampler({min:'nearest',mag:'nearest'}),filter:false,depth:true};
-    this.lost=false;
+    this.lost=false;if(/[?&]debug/.test(location.search))globalThis.gpuRenderer=this;
     device.lost.then(info=>{this.lost=true;if(info.reason!=='destroyed'){console.warn('WebGPU: '+info.message);canvas.dispatchEvent(new Event('webglcontextlost',{cancelable:true}))}});
   }
   getContext(){return this.context}
@@ -82,6 +94,8 @@ export class GPURenderer{
   setClearColor(color,alpha=1){center.set(...new T.Color(color).toArray());this.clear={r:center.x,g:center.y,b:center.z,a:alpha}}
   getRenderTarget(){return this.target}
   setRenderTarget(target){this.target=target}
+  // done becomes true when the graphics processor has caught up.
+  fence(){const f={done:false};this.device.queue.onSubmittedWorkDone().then(()=>f.done=true,()=>f.done=true);return f}
   // Call once a frame, after the last render(). Uniforms of the frame before
   // stay readable for motion vectors.
   nextFrame(){this.frame++;this.info.frame=this.frame;this.half=1-this.half;this.cursor=this.flushed=this.half*this.space}
@@ -319,7 +333,7 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
     p=this.programs.get(key);
     if(!p){
       const code=translate({vertex:material.vertexShader,fragment:material.fragmentShader,defines:{...material.defines,GPU:1},
-        points:!!(mode&1),velocity:!!(mode&2),surface:!!(mode&4),cutout:!!(mode&8),depthOnly:!!(mode&16),integers:integers.types});
+        points:!!(mode&1),velocity:!!(mode&2),surface:!!(mode&4),cutout:!!(mode&8),depthOnly:!!(mode&16),flat:!!(mode&32),integers:integers.types});
       p={...code,id:++ids,key};
       const label=(material.name||material.type)+' '+m.shader;p.label=label;
       p.vs=this.device.createShaderModule({label:label+' vertex',code:code.vertex});
@@ -525,7 +539,7 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
       const {object,material}=list[n],{geometry}=object;
       const points=!!object.isPoints,cutout=material.alphaToCoverage&&!material.transparent;
       const depthOnly=material.colorWrite===false&&!pass.mode;
-      let mode=pass.mode|(points?1:0)|(cutout?8:0)|(depthOnly?16:0);
+      let mode=pass.mode|(points?1:0)|(cutout?8:0)|(depthOnly?16:0)|(pass.depth?0:32);
       if(pass.mode&&material.colorWrite===false)mode&=~4;
       const p=this.program(material,mode,this.integerKey(geometry));
       p.points=points;p.surfaceOut=!!(mode&4);p.depthOnly=depthOnly;
