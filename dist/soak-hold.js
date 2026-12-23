@@ -32,7 +32,7 @@ for(const r of rest){
   r.lower=r.c.clone().sub(r.b);r.l2=r.lower.length();r.lower.normalize();
 }
 const A=v(),B=v(),C=v(),D=v(),E=v(),F=v(),G=v(),N=v();
-const q=new T.Quaternion(),q2=new T.Quaternion(),m=new T.Matrix4(),m2=new T.Matrix4(),shift=new T.Matrix4();
+const q=new T.Quaternion(),q2=new T.Quaternion(),m=new T.Matrix4(),shift=new T.Matrix4();
 function align(out,base,from,to,along){
   q.setFromUnitVectors(along,E.subVectors(to,from).normalize());
   out.makeRotationFromQuaternion(q).setPosition(from);
@@ -149,7 +149,7 @@ export function hold(gun,matrices,body,first){
     grip.set(at[0],at[1],at[2]+(shape.slide?.[2]||0)*stroke).applyMatrix4(local);
     fingers.set(...H).applyMatrix3(normal);
     palm.set(...P).applyMatrix3(normal);
-    reach(matrices,0,grip,fingers,palm,drawn*(1-.0*a));
+    reach(matrices,0,grip,fingers,palm,drawn);
   }else if(gun.fill>.01||a>.4&&!first){
     // Steady the pistol with the free hand while it fills up or aims.
     grip.set(-.012,-.02,-.008).applyMatrix4(local);
@@ -176,4 +176,3 @@ export function bodyMatrix(body,scale,first,target){
   else q2.setFromAxisAngle(A.set(0,1,0),h);
   return target.compose(B.set(body.x,body.y+(body.air||0)+(body.lift||0),body.z),q2,C.set(scale,scale,scale));
 }
-export {m2 as spare};

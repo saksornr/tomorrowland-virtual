@@ -268,7 +268,9 @@ export class SoakView{
     this.patches=Array.from({length:220},()=>({on:0,x:0,y:0,z:0,r:0,nx:0,ny:1,nz:0,turn:0,wet:0,seed:0,tint:null,glow:0,foam:0,dry:.04,stretch:1}));
     this.splashes=Array.from({length:52},()=>({on:0,x:0,y:0,z:0,r:0,nx:0,ny:1,nz:0,age:0,life:.3,height:0,seed:0,tint:null,glow:0}));
     this.nextPatch=this.nextSplash=0;
-    this.strands=[];
+    // Taps, hoses and showers: this many steady streams per frame.
+    this.strands=Array.from({length:40},()=>({x:0,y:0,z:0,tx:0,ty:0,tz:0,r:0,water:null,sag:0}));
+    this.running=0;
   }
   // Darken the ground. A second splash on the same spot refreshes it.
   wet(x,z,radius,tint,glow=0,foam=0,amount=1){
@@ -304,7 +306,12 @@ export class SoakView{
     s.age=0;s.life=life;s.seed=Math.random();s.tint=tint;s.glow=glow;
   }
   // A steady stream between two points, for taps and hoses. Falls in an arc.
-  strand(s){if(this.strands.length<20)this.strands.push(s)}
+  strand(x,y,z,tx,ty,tz,r,water,sag=0){
+    const s=this.strands[this.running];
+    if(!s||r<=0)return;
+    this.running++;
+    s.x=x;s.y=y;s.z=z;s.tx=tx;s.ty=ty;s.tz=tz;s.r=r;s.water=water;s.sag=sag;
+  }
   update(dt){
     let busy=0;
     for(const p of this.patches)if(p.on){p.wet-=dt*p.dry;if(p.wet<=0)p.on=0}
@@ -352,8 +359,8 @@ export class SoakView{
       }
     }
   }
-  drawStrand({x,y,z,tx,ty,tz,r=.0022,tint,glow=0,foam=0,sag=0},time){
-    const n=9;
+  drawStrand({x,y,z,tx,ty,tz,r,water,sag},time){
+    const n=9,{tint,glow}=water,foam=water.foam?1:0;
     let px=x,py=y,pz=z,s=-time*.9;
     const len=Math.hypot(tx-x,ty-y,tz-z)/n;
     for(let i=1;i<=n;i++){
@@ -389,8 +396,8 @@ export class SoakView{
   }
   end(streams,quality,time){
     for(const lane of streams.lanes)if(lane.owner&&lane.count)this.drawLane(streams,lane,quality);
-    for(const s of this.strands)this.drawStrand(s,time);
-    this.strands.length=0;
+    for(let i=0;i<this.running;i++)this.drawStrand(this.strands[i],time);
+    this.running=0;
     this.jets.end();this.orbs.end();this.marks.end();
     const far=[5,8,12][quality],{eye}=this;
     this.crowns.begin();
@@ -417,7 +424,7 @@ export class SoakView{
   clear(){
     for(const p of this.patches)p.on=0;
     for(const s of this.splashes)s.on=0;
-    this.strands.length=0;
+    this.running=0;
     for(const s of this.all){s.begin();s.end()}
   }
 }
