@@ -68,9 +68,9 @@ Choose **Free Roam** or press **R** to start. Open the festival passport with **
 
 The island reacts to what you do. Press **K** or tap the phone to see jobs, games with your best results, vehicles, the shop and your stats. It also has shortcuts to the map, the album and the sound settings.
 
-- **Jobs and games.** Gold diamonds on the map are jobs and violet stars are games. The objective, its timer and your progress appear at the top, and a marker shows the way. After a failed job, the phone lets you try again.
-- **Fist fights.** Punch with **F** or the left mouse button. Hold **Q** to block, or press it while moving to dodge. The left arc around the radar is your health and the right one your stamina.
-- **Water.** Pick a water toy with **Z**, the mouse wheel or **1–6**. Hold **F** or the left button to spray or throw, and **X** or the right button to aim. The panel on the right shows the tank and the pressure. Pump with **R**, and hold it at a blue drop on the map to refill.
+- **Jobs and games.** Gold diamonds on the map are the 12 story jobs and violet stars are games. Play island races, the water slalom, stunt ramps, carnival stalls and the dance-off, hunt collectibles and buy properties for passive income. The objective, its timer and your progress appear at the top, and a marker shows the way. After a failed job, the phone lets you try again.
+- **Fist fights.** Punch with **F** or the left mouse button. Hold **Q** to block, or press it while moving to dodge. Step into the West Gardens boxing ring for ranked rounds, or heal up at the First Aid tents. The left arc around the radar is your health and the right one your stamina.
+- **Water.** Pick a water toy with **Z**, the mouse wheel or **1–7**. Hold **F** or the left button to spray or throw, and **X** or the right button to aim. Buy toys and upgrades at the Soaker Shack, grab special pours at the Fizz Bar and join a match at the Splash Zone. The panel on the right shows the tank and the pressure. Pump with **R**, and hold it at a blue drop on the map to refill.
 - **Vehicles.** Cyan squares are vehicles. Get in or out with **E**. **Space** is the handbrake and **H** the horn. Jet skis wait at the water.
 - **Security.** Trouble brings up to five stars. The stars blink while security is searching. Keep out of sight and away from the search area on the radar until they go out. Getting caught costs a fine.
 
@@ -95,7 +95,7 @@ The passport map shows the same markers. Use the buttons below it to choose whic
 | Punch, spray or throw | F or left button while the mouse is captured | RT |
 | Aim | X or right button | LT |
 | Block, or dodge while moving | Q | LB |
-| Change tool | Z, mouse wheel while captured or 1–6 | D-pad left and right |
+| Change tool | Z, mouse wheel while captured or 1–7 | D-pad left and right |
 | Pump, or refill at a water point | R | D-pad down |
 | Use, board, dock or leave a ride | E | X |
 | Drive, or steer the launch | W A S D | RT, LT and left stick |
@@ -194,13 +194,13 @@ Character detail loads independently. A slow or failed download leaves a lighter
 - Filter Lineup by day or venue and use the heart to save a set. My Plan marks overlapping picks. The planner, passport, outfit, best time and preferences use browser storage when available. Clearing site data removes them.
 - Each photo saves a clean PNG. For a challenge shot, the album also keeps a smaller copy in browser storage when available. Retaking a shot replaces its album copy. Switching browsers or moving an offline file may start a new collection.
 - Auto selects a graphics preset. Lite caches stationary color and depth, cuts the pixel budget and keeps a moving subset of the crowd. High and Ultra redraw the full scene. All modes select actor detail from the height in screen pixels and keep the same number of people in the scene. Motion can be disabled independently and defaults to the device's reduced-motion preference.
-- Free Roam and walking in Attendee POV require WebGL 2. A responsive gallery covers initial loading and browsers without WebGL, including context loss. A fresh page load retries the renderer. Stage switching, camera presets, lighting presets, radio and planner remain available in gallery mode.
+- Free Roam and walking in Attendee POV use WebGPU on hardware GPUs and fall back automatically to WebGL 2. Add `?renderer=webgpu` or `?renderer=webgl` to force a backend. A responsive gallery covers initial loading and browsers without 3D support, including context loss. A fresh page load retries the renderer. Stage switching, camera presets, lighting presets, radio and planner remain available in gallery mode.
 
 ## Ray tracing
 
 Open Settings to change **Ray tracing**. It starts enabled and the browser remembers the selection. For the sharpest image, select Ultra. Auto can step down a level if the device repeatedly misses its frame budget. Lite caches the stationary part of the view until the camera or lighting changes. High and Ultra use a floating-point HDR pass where supported.
 
-The renderer is hybrid. WebGL 2 rasterizes the primary surfaces, then shaders trace selected reflection, refraction and shadow rays through the scene. Water can reflect a boat outside the camera frame. Move around the Tidal stage to see the deck and equipment through the glass. The lighting of the MainStage stonework follows the show cues.
+The renderer uses WebGPU by default on hardware GPUs, with automatic WebGL 2 fallback (`?renderer=webgpu` or `?renderer=webgl` forces a backend). On WebGPU, `gpu/rays.js` and `gpu/post.js` add ray-traced reflections, wet ground puddles, GTAO and contact shadows, volumetric light shafts, temporal anti-aliasing and filmic post-processing. On WebGL 2, primary surfaces are rasterized and shaders trace selected reflection, refraction and shadow rays through the scene. Water can reflect a boat outside the camera frame. Move around the Tidal stage to see the deck and equipment through the glass. The lighting of the MainStage stonework follows the show cues.
 
 - `tracing.js` traverses a world-space grid for the island and a finer one for the concert bowl. Grid cells approximate distant geometry and its lighting. The audience and most moving rides are outside the live triangle pass.
 - `precision.js` traces triangles for the MainStage canopy, Tidal deck and equipment, seven sailboats, the launch and nearby race buoys. The renderer reuses the acceleration structure when an instance moves.

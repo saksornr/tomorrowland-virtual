@@ -540,7 +540,7 @@ function roamGuide(touch){
     ['Move','R enters Free Roam. W A S D to walk, Shift to sprint, Space to jump. Click to capture the mouse, or drag to look. Esc frees the mouse, and again leaves.'],
     ['Around you','E to interact, C for first person, G to dance, P for a photo and M for the map.'],
     ['Fists','F or the left button punches. Q blocks, or dodges while you move.'],
-    ['Water','Hold F or the left button to spray or throw, and X or the right button to aim. Change tool with Z, the wheel or 1–6. R pumps.'],
+    ['Water','Hold F or the left button to spray or throw, and X or the right button to aim. Change tool with Z, the wheel or 1–7. R pumps.'],
     ['Refill','Hold R at a blue drop on the map.'],
     ['Vehicles','E to get in or out. W and S to drive, A and D to steer, Space for the handbrake and H for the horn.']
   ];
