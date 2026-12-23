@@ -70,6 +70,12 @@ export function build(meshes,{sea=false}={}){
       pack:packed-start,split:split-packed,fold:end-split,total:end-start}};
 }
 
+// Only the attributes, in the same order as build() stores them.
+export function relight(meshes){
+  let count=0;
+  for(const m of meshes)count+=m.position.length/3;
+  return pack(meshes,count).verts;
+}
 function pack(meshes,count){
   const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
   for(const {position:p} of meshes)for(let i=0;i<p.length;i++){
@@ -479,6 +485,7 @@ export function meshArrays(geometry){
   }
   return out;
 }
+const run={build,relight,noise:()=>blueNoise()};
 const buffersOf=list=>[...new Set(list.flatMap(m=>Object.values(m)).filter(a=>a?.buffer).map(a=>a.buffer))];
 
 // Build jobs run one after another in a worker made from this module. Where
@@ -489,7 +496,7 @@ export function builder(){
   const local=({job,kind,meshes,options})=>setTimeout(()=>{
     if(closed)return;
     const {done,fail}=waiting.get(job);waiting.delete(job);
-    try{done(kind==='noise'?blueNoise():build(meshes,options))}catch(e){fail(e)}
+    try{done(run[kind](meshes,options))}catch(e){fail(e)}
   });
   try{
     worker=new Worker(import.meta.url,{type:'module',name:'bvh'});
@@ -514,6 +521,7 @@ export function builder(){
   };
   return {
     build:(meshes,options)=>post({kind:'build',meshes,options},worker?buffersOf(meshes):[]),
+    relight:meshes=>post({kind:'relight',meshes},worker?buffersOf(meshes):[]),
     noise:()=>post({kind:'noise'}),
     destroy(){closed=true;worker?.terminate();waiting.clear()}
   };
@@ -521,7 +529,7 @@ export function builder(){
 if(typeof WorkerGlobalScope!=='undefined'&&globalThis instanceof WorkerGlobalScope)
   globalThis.onmessage=({data:{job,kind,meshes,options}})=>{
     try{
-      const result=kind==='noise'?blueNoise():build(meshes,options);
-      postMessage({job,result},kind==='noise'?[result.buffer]:[result.nodes.buffer,result.tris.buffer,result.refs.buffer,result.verts.buffer]);
+      const result=run[kind](meshes,options);
+      postMessage({job,result},kind==='build'?[result.nodes.buffer,result.tris.buffer,result.refs.buffer,result.verts.buffer]:[result.buffer]);
     }catch(e){postMessage({job,error:String(e.stack||e)})}
   };

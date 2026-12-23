@@ -866,6 +866,17 @@ fn onScreen(p:vec3f,d:vec3f,dither:f32)->vec4f{
 }
 `;
 
+// Without the island's tree a ray that leaves the screen sees the sky.
+export const openWGSL=common+skyWGSL+lobe+queued+/* wgsl */`
+@group(1) @binding(4) var lightOut:texture_storage_2d<rgba16float,write>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){
+  if(id.x>=queue.count){return;}
+  let at=vec2u(queue.list[id.x]&0xffffu,queue.list[id.x]>>16u);
+  let q=pixelAt(pixelOf(at));
+  textureStore(lightOut,at,vec4f(sky(rayAt(at,q).d,max(q.rough,.12)),1000.));
+}
+`;
+
 // Borrow the rays of neighbours. Each is weighted by how much light this
 // pixel's own lobe takes from its direction, over the chance of choosing it.
 export const resolveWGSL=common+skyWGSL+lobe+/* wgsl */`
