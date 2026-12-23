@@ -49,17 +49,17 @@ fn contact(P:vec3f,N:vec3f,z:f32,noise:f32)->f32{
   if(frame.sun.w<=0.||facing<.02){return 1.;}
   // Follow the ray for about a forearm close by and a car length far away.
   let reach=clamp(z*.05,.018,.21);
-  let from=P+N*(z*.0011+.0004);
-  var goal=from+L*reach;
-  if(goal.z>-frame.eye.w){goal=mix(from,goal,(from.z+frame.eye.w)/(from.z-goal.z)*.98);}
-  let a=viewToUV(from);let b=viewToUV(goal);
+  let start=P+N*(z*.0011+.0004);
+  var goal=start+L*reach;
+  if(goal.z>-frame.eye.w){goal=mix(start,goal,(start.z+frame.eye.w)/(start.z-goal.z)*.98);}
+  let a=viewToUV(start);let b=viewToUV(goal);
   let slope=1./max(.2,abs(L.z));
   var light=1.;
   for(var i=0;i<shadowSteps;i++){
     let f=(f32(i)+.35+.65*noise)/f32(shadowSteps);
     let t=f*f;
     // Interpolate 1/z, which is linear on the screen.
-    let far=mix(-1./from.z,-1./goal.z,t);
+    let far=mix(-1./start.z,-1./goal.z,t);
     let uv=mix(a,b,t);
     if(!within(uv)){break;}
     let ray=1./far;

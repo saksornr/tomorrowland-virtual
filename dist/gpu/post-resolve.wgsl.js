@@ -56,7 +56,7 @@ fn historyAt(uv:vec2f)->vec4f{
   let fresh=vec4f(max(expand(fromYCoCg(soft)),vec3f(0.)),.35);
   if(!imageKept()){return fresh;}
   // The edge of a moving figure travels with the figure, not the wall behind.
-  let motion=textureLoad(velocity,frontAt,0).xy;
+  let motion=motionAt(textureLoad(velocity,frontAt,0).xy,(vec2f(frontAt)+.5)/size-frame.jitter.xy,front);
   let was=s.uv-motion;
   if(!within(was)||broken(vec3f(was,0.))){return fresh;}
   let last=historyAt(was);
@@ -66,8 +66,8 @@ fn historyAt(uv:vec2f)->vec4f{
   // something nearer at the place where this point was.
   var count=last.a;
   if(depthKept()){
-    let own=s.uv-textureLoad(velocity,centre,0).xy;
     let z=textureLoad(depths,centre,0).r;
+    let own=s.uv-motionAt(textureLoad(velocity,centre,0).xy,(vec2f(centre)+.5)/size-frame.jitter.xy,z);
     let P=(frame.inverseView*vec4f(viewAt(s.uv,z),1.)).xyz;
     let then=select((frame.previousViewProjection*vec4f(P,1.)).w,farPlane(),isSky(z));
     let grid=(own+frame.jitter.zw)*size-.5;

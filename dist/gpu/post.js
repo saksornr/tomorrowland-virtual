@@ -75,7 +75,7 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
     bokeh:each(q=>pass('Bokeh',bokehWGSL,'t',hdr,{constants:{taps:q.bokeh}})),
     soften:pass('Bokeh filter',softenWGSL,'t',hdr),
     focus:pass('Focus',focusWGSL,'tut',hdr),
-    tiles:pass('Motion tiles',tilesWGSL,'t','rg16float'),
+    tiles:pass('Motion tiles',tilesWGSL,'tu','rg16float'),
     spread:pass('Motion spread',spreadWGSL,'t','rg16float'),
     smear:each(q=>q.smear?pass('Motion blur',smearWGSL,'tutt',hdr,{constants:{taps:q.smear}}):null),
     gather:Promise.all([1,0].map(first=>pass('Glow down',gatherWGSL,'t',hdr,{constants:{first}}))),
@@ -259,7 +259,7 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
       image=out;
     }
     if(q.smear&&!state.reduced){
-      draw(encoder,P.tiles,T.tiles.view,[velocity]);
+      draw(encoder,P.tiles,T.tiles.view,[velocity,now.view]);
       draw(encoder,P.spread,T.spread.view,[T.tiles.view]);
       const out=canvas();
       draw(encoder,P.smear[level()],out.view,[image.view,now.view,velocity,T.spread.view]);

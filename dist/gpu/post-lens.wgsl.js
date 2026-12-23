@@ -90,24 +90,26 @@ export const focusWGSL=commonWGSL+circleWGSL+/* wgsl */`
 
 // Motion in output pixels during the exposure.
 const shutterWGSL=/* wgsl */`
-fn exposed(v:vec2f)->vec2f{
+fn exposed(velocity:vec2f,at:vec2i,z:f32)->vec2f{
+  let v=motionAt(velocity,(vec2f(at)+.5)*frame.size.zw-frame.jitter.xy,z);
   // A short exposure on foot and a long one at speed, whatever the frame rate.
   let open=mix(.0038,.0145,sat(frame.options.w))*post.look.w;
   let m=v*post.output.xy*min(open/max(frame.time.y,.001),1.);
   let limit=max(post.output.y*.026,1.);let l=length(m);
-  if(!(l<1e5)){return vec2f(0.);}
   return m*min(1.,limit/max(l,1e-4));
 }`;
 export const tileSize=16;
 export const tilesWGSL=commonWGSL+shutterWGSL+/* wgsl */`
 @group(1) @binding(0) var velocity:texture_2d<f32>;
+@group(1) @binding(1) var depths:texture_2d<f32>;
 @fragment fn main(s:Screen)->@location(0) vec4f{
   let limit=vec2i(textureDimensions(velocity))-1;
   let p=vec2i(s.at.xy)*${tileSize};
   var best=vec2f(0.);var most=0.;
   for(var y=0;y<${tileSize};y+=2){for(var x=0;x<${tileSize};x+=2){
     // Every other pixel in a checkerboard finds all but the finest wires.
-    let v=exposed(textureLoad(velocity,min(p+vec2i(x+((y>>1)&1),y),limit),0).xy);
+    let q=min(p+vec2i(x+((y>>1)&1),y),limit);
+    let v=exposed(textureLoad(velocity,q,0).xy,q,textureLoad(depths,q,0).r);
     let l=dot(v,v);
     if(l>most){most=l;best=v;}
   }}
@@ -145,7 +147,7 @@ fn tube(d:f32,v:f32)->f32{return 1.-smoothstep(.95*v,1.05*v+.01,d);}
   let size=textureDimensions(depths);
   let own=texel(s.uv+frame.jitter.xy,size);
   let z=textureLoad(depths,own,0).r;
-  let v=length(exposed(textureLoad(velocity,own,0).xy))*.5;
+  let v=length(exposed(textureLoad(velocity,own,0).xy,own,z))*.5;
   var total=1./max(v,.6);
   var sum=c*total;
   for(var i=0;i<taps;i++){
@@ -154,7 +156,7 @@ fn tube(d:f32,v:f32)->f32{return 1.-smoothstep(.95*v,1.05*v+.01,d);}
     if(!within(uv)){continue;}
     let q=texel(uv+frame.jitter.xy,size);
     let zq=textureLoad(depths,q,0).r;
-    let vq=length(exposed(textureLoad(velocity,q,0).xy))*.5;
+    let vq=length(exposed(textureLoad(velocity,q,0).xy,q,zq))*.5;
     let d=abs(f)*reach;
     let nearer=sat(1.-(zq-z)/(.05*min(z,zq)));
     let farther=sat(1.-(z-zq)/(.05*min(z,zq)));

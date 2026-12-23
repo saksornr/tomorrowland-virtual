@@ -55,6 +55,19 @@ fn viewToUV(p:vec3f)->vec2f{
 fn imageKept()->bool{return post.valid.x*frame.time.w>.5;}
 fn depthKept()->bool{return post.valid.y*frame.time.w>.5;}
 fn farPlane()->f32{return frame.sunColor.w;}
+// Where a point at distance z on this unjittered uv was a frame ago, if only
+// the camera moved.
+fn cameraMotion(uv:vec2f,z:f32)->vec2f{
+  let was=frame.previousViewProjection*(frame.inverseView*vec4f(viewAt(uv,z),1.));
+  if(was.w<1e-4){return vec2f(0.);}
+  return uv-vec2f(was.x,-was.y)/was.w*.5-.5;
+}
+// Surfaces without a motion vector of their own, such as the sky and the sea,
+// store 8. Anything unusable is treated in the same way.
+fn motionAt(v:vec2f,uv:vec2f,z:f32)->vec2f{
+  if(broken(vec3f(v,0.))||v.x>4.){return cameraMotion(uv,z);}
+  return v;
+}
 fn isSky(z:f32)->bool{return z>farPlane()*.985;}
 `;
 // The same medium as atmosphere() in lighting.js. Coverage is how much of the

@@ -111,7 +111,9 @@ export const clearAirWGSL=commonWGSL+/* wgsl */`
     if(w>.3){low=min(low,c);high=max(high,c);}
   }}
   let now=sum/total;
-  let was=s.uv-textureLoad(velocity,texel(s.uv,textureDimensions(velocity)),0).xy;
+  let full=textureDimensions(velocity);let there=texel(s.uv,full);
+  let uv=(vec2f(there)+.5)/vec2f(full)-frame.jitter.xy;
+  let was=s.uv-motionAt(textureLoad(velocity,there,0).xy,uv,z);
   if(!depthKept()||!within(was)){return now;}
   let last=clamp(textureSampleLevel(before,bilinear,was,0.),low,high);
   return mix(now,last,.88);

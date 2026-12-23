@@ -147,6 +147,12 @@ export async function lab({width=480,height=270,outputWidth=width,outputHeight=h
   const timed=adapter.features.has('timestamp-query');
   const device=await adapter.requestDevice({requiredFeatures:timed?['timestamp-query']:[]});
   device.addEventListener('uncapturederror',e=>problem(e.error));
+  const compile=device.createShaderModule.bind(device);
+  device.createShaderModule=o=>{
+    const m=compile(o);
+    m.getCompilationInfo().then(i=>i.messages.forEach(e=>problem(o.label+' '+e.lineNum+': '+e.message+' | '+o.code.split('\n')[e.lineNum-1])));
+    return m;
+  };
   const outputFormat='rgba8unorm';
   const post=await createPost(device,{width,height,outputWidth,outputHeight,outputFormat,quality});
   const block=new FrameBlock(device);
@@ -211,7 +217,7 @@ export async function lab({width=480,height=270,outputWidth=width,outputHeight=h
   }
   allocate();
   const view=document.getElementById('view');
-  const state={focus:{distance:0,weight:0},cue:0,theater:0,pov:0,mapView:0,viewDepth:7.8};
+  const state={focus:{distance:0,weight:0},cue:0,theater:0,pov:1,mapView:0,viewDepth:7.8};
   // t: seconds, eye and look: camera, jitter: [x,y] or null for the sequence
   function step({t=0,dt=1/60,eye=[0,.26,.2],look=[0,.24,-3],fov=56,jitter,cut=false,speed=0,change={},
     encode=true,before,color,beams=null}={}){
@@ -260,6 +266,7 @@ export async function lab({width=480,height=270,outputWidth=width,outputHeight=h
   }
   const bytes={rgba8unorm:4,rgb10a2unorm:4,rg16float:4,rgba16float:8,r32float:4,depth32float:4};
   async function read(texture,{level=0}={}){
+    texture=texture.texture||texture;
     const w=Math.max(1,texture.width>>level),h=Math.max(1,texture.height>>level),size=bytes[texture.format];
     const row=Math.ceil(w*size/256)*256;
     const buffer=device.createBuffer({size:row*h,usage:U.MAP_READ|U.COPY_DST});
@@ -279,6 +286,7 @@ export async function lab({width=480,height=270,outputWidth=width,outputHeight=h
   }
   // Put a texture on the page. Linear textures get a quick square root.
   async function show(texture=G.output,{gain=1,channel=-1,zoom=1,level=0}={}){
+    texture=texture.texture||texture;
     const a=await read(texture,{level}),image=new ImageData(a.width,a.height),linear=texture.format!=='rgba8unorm';
     for(let i=0;i<a.width*a.height;i++){
       for(let k=0;k<3;k++){
@@ -300,7 +308,7 @@ export async function lab({width=480,height=270,outputWidth=width,outputHeight=h
     destroy(){post.destroy();for(const t of Object.values(G))t.destroy();device.destroy()}
   };
 }
-globalThis.lab=lab;
+Object.assign(globalThis,{lab,labErrors:errors});
 if(new URLSearchParams(location.search).has('run')){
   const p=new URLSearchParams(location.search);
   const l=await lab({width:Number(p.get('w')||960),height:Number(p.get('h')||540),
