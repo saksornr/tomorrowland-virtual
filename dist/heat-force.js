@@ -118,11 +118,14 @@ export function task(world,squad,nav,{custody}){
     g.armed=null;
   }
   // Keep a distance while spraying, and only at somebody they can see.
-  function aim(){
+  function aim(dt){
     for(const g of squad.guards)if(g.armed){
       const d=gap(g,target);
-      g.armed.target=g.sees&&d<1.5?journey:null;
-      g.armed.trigger=g.sees&&d<1.25&&d>.16&&!g.out;
+      const {armed}=g,wave=squad.clock*1.7+g.index*2.1;
+      armed.target=g.sees&&d<1.6?journey:null;armed.miss=.055;
+      armed.trigger=g.sees&&!g.out&&d<1.3&&d>.16&&Math.sin(wave)>-.25;
+      // They carry a big tank on the belt.
+      if(!armed.trigger&&armed.level<1)armed.pour?.(dt*.3,'plain');
     }
   }
 
@@ -147,7 +150,7 @@ export function task(world,squad,nav,{custody}){
       wheels(dt,stars);
       think-=dt;
       if(think<=0){think=.3;hoses(stars);box(stars)}
-      aim();
+      aim(dt);
     },
     disarm,
     clear(){

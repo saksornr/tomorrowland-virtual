@@ -535,6 +535,7 @@ export function squad(world,nav,{signs,hooks}){
         const lying=g.tumbles?hooks.lying(g)&&g.time<8:topple(puppet,g.time,3.6);
         if(!g.tumbles)gesture.set(g.time<1.9?'sprawl':'dazed');
         if(!lying){
+          if(!field.valid(g.x,g.z)){const at=field.nearest(g.x,g.z,1);if(at)puppet.place(at.x,at.z)}
           g.slow=2;g.tumbles=false;
           g.set(g.after||(stars?'chase':'return'));g.after=null;
         }

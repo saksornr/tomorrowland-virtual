@@ -23,7 +23,7 @@ export const heat=world=>{
   const {journey,field}=world;
   let nav,squad,custody,signs,seen,sea,sky,roads,force,tent=null;
   let level=0,stars=0,cool=0,peak=0,chaseTime=0,quality=1,unseen=0,talk=0,fled=false,sorry=0,sampled=0,
-    disguise=0,parked=0,outfit='',blending=null,cover=0,blend=1,hint=false,dragged=0;
+    disguise=0,parked=0,outfit='',blending=null,cover=0,blend=1,hint=false,dragged=0,drag=1;
   let records={stars:0,time:0,escapes:0,busts:0};
   const memory=new Map(),crowd=[],off=[];
   const area={x:0,z:0,r:0};
@@ -93,7 +93,7 @@ export const heat=world=>{
     const guard=squad.of(e.victim)||squad.of(e.target);
     if(guard){
       // A punch and the fall it causes are one offence.
-      amount=Math.max(amount*1.35,.7)*(squad.clock-(guard.offended??-9)<1.5?.3:1);
+      amount=Math.max(amount*1.15,.7)*(squad.clock-(guard.offended??-9)<1.5?.3:1);
       guard.offended=squad.clock;
     }
     if(stars&&squad.seen){apply(amount,kind);return}
@@ -156,7 +156,8 @@ export const heat=world=>{
       const g=squad.closest(squad.guards,journey,g=>g.chasing);
       if(g&&squad.gap(g,journey)<.2)custody.hold(g);
     }
-    if(custody.active||custody.immune||stars<2)return;
+    // Whoever is knocked out wakes up in the first aid tent, not here.
+    if(custody.active||custody.immune||stars<2||world.player.down>0&&world.player.health<=0)return;
     // Found in the hammock: a polite cough, and up you get.
     if(journey.mode==='beach'&&squad.guards.some(g=>g.chasing&&g.sees&&squad.gap(g,journey)<.45)){
       journey.reset(journey.returnTo||journey,journey.island);
@@ -179,17 +180,19 @@ export const heat=world=>{
     for(const g of squad.guards){
       if(!g.chasing||g.fighting)continue;
       const d=squad.gap(g,journey);
+      // Getting hold of somebody takes a moment. A punch starts it over.
+      g.hands=d<.115&&g.slow<=0?(g.hands||0)+dt:Math.min(0,(g.hands||0)+dt);
       if(Math.abs(g.y-journey.y)>.1)continue;
       if(d<.24)near++;
       if(d<least){least=d;taker=g}
     }
-    const down=world.player.down>0&&world.player.health>0,limit=down?.12:.088;
+    const down=world.player.down>0,limit=down?.12:.088;
     if(!taker||least>limit||journey.air>.045)return;
-    if(down||squad.target.speed<.3||near>2){
+    if(down||taker.hands>.3&&(squad.target.speed<.3||near>2)){
       if(custody.start(taker)){sorry=0;for(const g of squad.guards)if(g!==taker&&g.chasing&&squad.gap(g,journey)<.4)custody.hold(g)}
     }else if(taker.lunge>0&&!taker.snag){
       // A hand on the shoulder of a sprinter costs them a stride.
-      taker.snag=1.5;dragged=.7;
+      taker.snag=1.5;dragged=.7;drag=.58;
       journey.push.x+=(taker.x-journey.x)*3;journey.push.z+=(taker.z-journey.z)*3;
       world.shake(.3);
     }
@@ -248,7 +251,7 @@ export const heat=world=>{
     seize(dt);
     if(dragged>0){
       dragged-=dt;
-      if(!custody.active){world.pace=dragged>0?.58:undefined}
+      if(!custody.active){world.pace=dragged>0?drag:undefined}
     }
     me.update(dt,1.6);
     signs.update(dt);
@@ -347,6 +350,11 @@ export const heat=world=>{
   // Somebody was hit, soaked or run over. If it was a guard, they react.
   // If it was a witness, the call ends there.
   function accident(type,e){
+    // A jet of water in the face costs a runner some speed.
+    if(type==='soak'&&(e.target===journey||e.target==='player')&&squad.of(e.by)){
+      if(dragged<.3){dragged=.4;drag=.8}
+      return;
+    }
     if(e.by&&e.by!=='player'&&e.by!==journey)return;
     const {drone}=sky;
     if(type==='soak'&&drone.active&&(e.target==='drone'||e.target===drone||e.y!=null&&Math.hypot(e.x-drone.x,e.y-drone.y,e.z-drone.z)<.14)){
@@ -370,7 +378,10 @@ export const heat=world=>{
     }else if(type==='soak'){
       g.wetness=(g.wetness||0)+(e.amount??.3);
       if(g.wetness>.55){g.wetness=0;if(squad.soak(g))crime({kind:'splash',severity:1,x:g.x,z:g.z,victim:g.puppet})}
-    }else if((e.power??1)>1.6&&!world.byId.brawl?.fighter)squad.knock(g);
+    }else if(type==='hit'){
+      g.slow=Math.max(g.slow,.7);g.hands=-.25;
+      if(!world.byId.brawl&&(e.power??0)>.9)squad.knock(g);
+    }
   }
   return api;
 };

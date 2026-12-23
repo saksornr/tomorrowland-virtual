@@ -19,6 +19,9 @@ export function custody(world,squad,nav,{signs,me,stars,done}){
   function hold(g){
     if(crew.includes(g)||crew.length>1)return;
     g.set('hold');g.lunge=0;g.gesture.set('hold');
+    // Stay on the side they came from. The second one takes the other arm.
+    const right=(g.x-journey.x)*cos(journey.heading)-(g.z-journey.z)*sin(journey.heading);
+    g.side=crew.length?-crew[0].side:right<0?-1:1;
     nav.release(g.puppet);
     crew.push(g);
   }
@@ -35,7 +38,7 @@ export function custody(world,squad,nav,{signs,me,stars,done}){
   }
   // Wriggle out. It gets harder each time, and security learns.
   function tap(){
-    if(phase!=='held')return;
+    if(phase!=='held'||struggle>.36)return;
     struggle=.45;me.set('struggle');
     if(left<=0)return;
     grip-=[.085,.1,.125,.15][left];
@@ -101,8 +104,8 @@ export function custody(world,squad,nav,{signs,me,stars,done}){
   }
   // One guard on each side, a hand on the elbow.
   function flank(dt){
-    crew.forEach((g,i)=>{
-      const p=g.puppet,s=i?1:-1,c=cos(journey.heading),k=sin(journey.heading),width=phase==='held'?.058:.066;
+    crew.forEach(g=>{
+      const p=g.puppet,s=g.side,c=cos(journey.heading),k=sin(journey.heading),width=phase==='held'?.058:.066;
       const x=journey.x+c*s*width+k*.012,z=journey.z-k*s*width+c*.012;
       const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
       if(d>.5||!field.valid(p.x,p.z)){
@@ -115,7 +118,7 @@ export function custody(world,squad,nav,{signs,me,stars,done}){
         p.stride+=Math.max(moved,p.speed*dt*.6)*PI/travelStep(null,p.heading,running(p.speed),false);
         p.time+=dt;
       }
-      const turn=wrap(journey.heading+(phase==='held'?-s*.9:0)-p.heading);
+      const turn=wrap(journey.heading+(phase==='held'?s*.95:0)-p.heading);
       p.heading=p.yaw=wrap(p.heading+clamp(turn,-7*dt,7*dt));
       p.y=field.floor(p.x,p.z);
       g.gesture.set(phase==='held'?'hold':s<0?'leadRight':'leadLeft');
@@ -146,10 +149,10 @@ export function custody(world,squad,nav,{signs,me,stars,done}){
     spot={x:journey.x,z:journey.z};
     if(!crew.length)for(const g of squad.guards){
       if(crew.length>1)break;
-      if(!g.out&&!g.chief&&g.post){g.set('hold');nav.release(g.puppet);crew.push(g)}
+      if(!g.out&&!g.chief&&g.post){g.set('hold');nav.release(g.puppet);g.side=crew.length?1:-1;crew.push(g)}
     }
-    for(const [i,g] of crew.entries()){
-      const x=journey.x+cos(heading)*(i?.066:-.066),z=journey.z-sin(heading)*(i?.066:-.066);
+    for(const g of crew){
+      const x=journey.x+cos(heading)*.066*g.side,z=journey.z-sin(heading)*.066*g.side;
       const p=field.valid(x,z)?{x,z}:field.nearest(x,z,.4);
       g.puppet.place(p.x,p.z,heading);
     }
@@ -183,7 +186,7 @@ export function custody(world,squad,nav,{signs,me,stars,done}){
       // Everybody who holds you may be knocked over or soaked.
       if(!crew.length&&!afloat){immune=1.2;end();return}
       grip+=dt*(.2+.13*crew.length)*(left?1:1.6);
-      if(skip||grip>=1){secure();return}
+      if(skip||grip>=1||time>7){secure();return}
       flank(dt);
       return;
     }
