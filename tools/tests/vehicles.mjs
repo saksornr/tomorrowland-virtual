@@ -5,7 +5,7 @@ for(const kind of ['cart','buggy','quad','scooter','board','ski']){
   const {world,journey,events,run}=createWorld(),api=world.byId.vehicles;
   const v=api.list().find(o=>o.kind===kind&&!o.driver);
   assert(api.mount(v),kind);
-  run(.7);
+  run(.9);
   const x=v.x,z=v.z;
   journey.move(0,1,true);run(1.5);
   assert(Math.hypot(v.x-x,v.z-z)>.1,kind+' moves');

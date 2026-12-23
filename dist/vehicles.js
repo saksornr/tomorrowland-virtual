@@ -398,11 +398,11 @@ export const vehicles=world=>{
       if(world.player.down>0)api.dismount(true);
       else if(ride.leaving){
         const {entry}=ride,far=hypot(entry.x-ride.x,entry.z-ride.z);
-        ride.weight=max(0,ride.weight-dt/(.36+.3*max(0,far-.25)));
+        ride.weight=max(0,ride.weight-dt/(.36+.3*clamp(far-.25)));
         if(!ride.weight)finish(ride);
       }else if(ride.weight<1){
         const {entry}=ride,far=hypot(entry.x-ride.x,entry.z-ride.z);
-        ride.weight=min(1,ride.weight+dt/(.46+.3*max(0,far-.25)));
+        ride.weight=min(1,ride.weight+dt/(.46+.3*clamp(far-.25)));
       }
       if(ride.spec.sea&&(look-=dt)<0){look=.22;shore=field.nearest(ride.x,ride.z,.92)}
       if(ride.weight<1&&!ride.leaving&&!journey.delay){
