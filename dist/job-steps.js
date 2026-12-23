@@ -621,7 +621,7 @@ export const steps={
         if(wait>9)return 'You left '+who.name+' behind';
         return gap(who,at)<.42&&gap(run.me,at)<.5;
       },
-      leave(){for(const p of pests)run.dismiss(p.actor);who.after=null;if(!d.keep)run.dismiss(who);else who.home={x:who.x,z:who.z,heading:who.puppet.heading}}
+      leave(){for(const p of pests)run.dismiss(p.actor);who.after=null;if(!d.keep)run.dismiss(who);else{who.home={x:who.x,z:who.z,heading:who.puppet.heading};run.cast.set(d.who,who)}}
     };
     return s;
   },

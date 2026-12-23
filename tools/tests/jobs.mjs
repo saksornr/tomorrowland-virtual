@@ -1,0 +1,396 @@
+import {assert,T,createWorld} from './harness.mjs';
+import {jobs} from '../../dist/jobs.js';
+import {story,places,hoardings} from '../../dist/missions.js';
+import {cj} from '../../dist/cj.js';
+
+const moveTo=(journey,x,z)=>{
+  const p=journey.field.nearest(x,z,1.2)??{x,z};
+  journey.reset({x:p.x,z:p.z,yaw:journey.yaw});
+};
+// Move across the island without tripping strict route anti-teleport checks.
+const travelTo=(journey,run,x,z)=>{
+  const dest=journey.field.nearest(x,z,1.2)??{x,z};
+  const d=Math.hypot(dest.x-journey.x,dest.z-journey.z);
+  const steps=Math.max(1,Math.ceil(d/.45));
+  for(let i=1;i<=steps;i++){
+    const f=i/steps;
+    journey.reset({x:journey.x+(dest.x-journey.x)/(steps-i+1),z:journey.z+(dest.z-journey.z)/(steps-i+1),yaw:journey.yaw});
+    run(1/30,30);
+  }
+};
+const skipTalk=(j,world,run,max=24)=>{
+  for(let i=0;i<max&&j.active?.talk.active;i++){
+    const o=j.offer(world.journey);
+    if(o&&/next/i.test(o.label))o.use();
+    else j.active.talk.skip();
+    run(1/30,30);
+  }
+};
+const startTalk=(j,world,run)=>{
+  const t=j.current?.target;
+  if(t)moveTo(world.journey,t.x,t.z);
+  const o=j.offer(world.journey);
+  assert(o,'Expected talk offer: '+j.current?.objective);
+  o.use();
+  run(.05,30);
+  skipTalk(j,world,run);
+};
+const collectAll=(j,world,run,coords)=>{
+  for(const [x,z] of coords){
+    travelTo(journeyOf(world),run,x,z);
+    run(.05,30);
+    const o=j.offer(world.journey);
+    if(o)o.use();
+    run(.05,30);
+  }
+};
+const journeyOf=world=>world.journey;
+
+// 1. Initial catalog, locks, locals, blips, stand-in giver for playable CJ.
+{
+  const {world,journey,run}=createWorld({only:[jobs]});
+  const j=world.byId.jobs;
+  assert.equal(j.total,12);
+  assert.equal(story.length,12);
+  assert.equal(j.count,0);
+  assert.equal(j.completion(),0);
+  assert.equal(j.locals.size,2,'Auntie Noi and Bex stand on the island');
+  assert.equal(world.puppets.list.size,2);
+
+  const list=j.list();
+  assert.equal(list.length,12);
+  const open=list.filter(o=>!o.locked).map(o=>o.id);
+  assert.deepEqual(open.sort(),['sound1','street1','style1']);
+  for(const o of list){
+    assert(o.title&&o.detail&&o.reward>0&&o.at,'Job metadata complete for '+o.id);
+    assert.equal(o.lower,true);
+    assert.equal(o.unit,'sec');
+    if(o.locked)assert.equal(typeof o.locked,'string');
+  }
+  assert.equal(j.start('sound2'),false,'Locked job must not start');
+  assert.equal(j.start('finale'),false,'Finale must start locked');
+  assert.equal(j.start('does-not-exist'),false);
+
+  const blips=j.blips();
+  assert.equal(blips.length,3,'Three starter givers show blips');
+  for(const b of blips)assert(Number.isFinite(b.x)&&Number.isFinite(b.z)&&b.color==='#ffc04c');
+
+  // Playing as CJ swaps sound1 giver to Dre.
+  journey.character(cj);
+  const s1=j.list().find(o=>o.id==='sound1');
+  assert.equal(s1.giver,'dre');
+  assert.equal(s1.giverName,'Dre');
+  // Stand beside Dre and verify the E offer.
+  moveTo(journey,s1.at.x,s1.at.z);
+  const offer=j.offer(journey);
+  assert(offer&&offer.label.includes('One Two, One Two'),'Dre offers CJ job when playing as CJ');
+  // Walk far away: no offer.
+  moveTo(journey,0,5.5);
+  assert.equal(j.offer(journey),null);
+  // Frame works with null camera and real PerspectiveCamera.
+  j.frame(null);
+  j.frame(new T.PerspectiveCamera());
+  run(.2);
+  world.leave();
+  assert.equal(j.locals.size,0);
+  assert.equal(world.puppets.list.size,0);
+}
+
+// 2. Full scripted playthrough: sound1 (giver offer -> talk -> collect -> deliver -> hold -> say -> rewards + unlock + save).
+{
+  const {world,journey,events,store,run}=createWorld({only:[jobs]});
+  const j=world.byId.jobs;
+  const startCash=world.cash;
+  const s1=j.list().find(o=>o.id==='sound1');
+  moveTo(journey,s1.at.x,s1.at.z);
+  const offer=j.offer(journey);
+  assert(offer);
+  assert(offer.use()!==false);
+  assert(j.busy&&j.current?.id==='sound1');
+  assert(events.some(e=>e.type==='job'&&e.id==='sound1'&&e.state==='started'));
+  assert.equal(j.blips().length,1,'Active job shows objective blip');
+
+  // Step 0: talk to CJ (stand-in Dre).
+  startTalk(j,world,run);
+  assert(j.active.step,'Entered collect step');
+  // Step 1: collect cable drum near Lantern Row.
+  moveTo(journey,4.4,4.9);
+  run(.05,30);
+  const pick=j.offer(journey);
+  assert(pick&&/cable/i.test(pick.label),'Pick up cable offer');
+  pick.use();
+  run(.05,30);
+  // Step 2: deliver cable to patch box.
+  assert(j.active.carrying,'Player carries the cable prop');
+  travelTo(journey,run,places.patch[0],places.patch[1]);
+  run(.2,30);
+  // Step 3: hold still 8s at patch box.
+  for(let i=0;i<150&&j.active?.data?.do==='hold';i++){
+    skipTalk(j,world,run);
+    run(.2,30);
+  }
+  // Step 4: final radio say.
+  skipTalk(j,world,run);
+  run(.1,30);
+
+  assert.equal(j.current,null,'Job ended cleanly');
+  assert.equal(j.busy,false);
+  assert(j.isDone('sound1'));
+  assert(j.isUnlocked('sound2'),'sound1 unlocks sound2');
+  assert.equal(world.cash,startCash+60,'Paid sound1 reward');
+  assert(j.unlocks.includes('crew_badge'),'Granted crew_badge unlock');
+  assert.equal(j.completion(),1/12);
+  assert.equal(world.puppets.list.size,2,'Only locals remain after job');
+
+  const doneEvt=events.find(e=>e.type==='job'&&e.id==='sound1'&&e.state==='done');
+  assert(doneEvt&&doneEvt.reward===60&&doneEvt.medal==='gold'&&doneEvt.first===true);
+  assert(doneEvt.unlocks.includes('crew_badge'));
+
+  const saved=store.get('sandbox').jobs;
+  assert(saved.done.includes('sound1'));
+  assert.equal(saved.medals.sound1,'gold');
+  assert(saved.unlocks.includes('crew_badge'));
+  assert.equal(saved.stats.earned,60);
+
+  // Replay pays reduced reward (40%) and preserves gold medal.
+  assert(j.start('sound1'));
+  startTalk(j,world,run);
+  moveTo(journey,4.4,4.9);run(.05,30);j.offer(journey).use();run(.05,30);
+  travelTo(journey,run,places.patch[0],places.patch[1]);run(.2,30);
+  for(let i=0;i<150&&j.active?.data?.do==='hold';i++){skipTalk(j,world,run);run(.2,30)}
+  skipTalk(j,world,run);run(.1,30);
+  assert.equal(world.cash,startCash+60+24,'Replay pays 40% of 60');
+  const replayEvt=events.filter(e=>e.type==='job'&&e.id==='sound1'&&e.state==='done')[1];
+  assert.equal(replayEvt.first,false);
+  assert.equal(replayEvt.reward,24);
+  assert.equal(j.save().medals.sound1,'gold');
+}
+
+// 3. Full scripted playthrough: style1 (8 crystals) and street1 (ride skip + fragile multi-stop delivery + local giver).
+{
+  const {world,journey,run}=createWorld({only:[jobs]});
+  const j=world.byId.jobs;
+  const startCash=world.cash;
+
+  assert(j.start('style1'));
+  startTalk(j,world,run);
+  collectAll(j,world,run,[[-.5,9.6],[.45,9.0],[-1.35,8.2],[-2.3,7.4],[-.2,7.7],[1.1,7.3],[.55,6.4],[-.9,6.15]]);
+  const mali=j.list().find(o=>o.id==='style1').at;
+  travelTo(journey,run,mali.x,mali.z);run(.1,30);
+  skipTalk(j,world,run);run(.1,30);
+  assert(j.isDone('style1')&&j.isUnlocked('style2'));
+  assert(j.unlocks.includes('crystal_charm'));
+  assert.equal(world.cash,startCash+60);
+
+  // street1 starts from Auntie Noi (local).
+  moveTo(journey,places.noi[0],places.noi[1]);
+  const noiOffer=j.offer(journey);
+  assert(noiOffer&&/Auntie Noi/.test(noiOffer.label));
+  noiOffer.use();
+  startTalk(j,world,run);
+  // ride step skips automatically with no vehicles system.
+  run(.1,30);
+  for(const stop of [places.crew,[4.9,2.3],[9.2,-5.0]]){
+    travelTo(journey,run,stop[0],stop[1]);
+    run(.2,30);
+  }
+  startTalk(j,world,run);
+  run(.1,30);
+  assert(j.isDone('street1')&&j.isUnlocked('street2'));
+  assert(j.unlocks.includes('noodle_card'));
+  assert.equal(world.cash,startCash+130);
+}
+
+// 4. Failure, retry, skip after 3 failures, and abandon.
+{
+  const {world,journey,events,run}=createWorld({only:[jobs],saved:{jobs:{done:['sound1']}}});
+  const j=world.byId.jobs;
+  assert(j.start('sound2'));
+  startTalk(j,world,run);
+  // goto step
+  moveTo(journey,-2.6,7.4);run(.1,30);
+  // Fail follow step 3 times by standing right beside the trolley to get spotted.
+  for(let f=1;f<=3;f++){
+    assert.equal(j.current.state,'active');
+    const t=j.current.target;
+    moveTo(journey,t.x,t.z);
+    for(let i=0;i<60&&j.current?.state==='active';i++){
+      const p=j.current.target;
+      if(p)journey.reset({x:p.x,z:p.z});
+      run(.1,30);
+    }
+    assert.equal(j.current.state,'failed','Should fail follow step (attempt '+f+')');
+    if(f<3){
+      // Auto-retry after breather (2.6s).
+      run(2.8,30);
+      assert.equal(j.current.state,'active','Auto-retried after breather');
+    }
+  }
+  // After 3 failures, phone options offer Try again and Skip this part.
+  assert.equal(j.current.options?.length,2);
+  assert.equal(j.current.options[0].label,'Try again');
+  assert.equal(j.current.options[1].label,'Skip this part');
+  assert.equal(j.choose(1),true,'Skip this part advances past follow step');
+  assert.equal(j.current.state,'active');
+  assert.equal(j.active.skipped,1);
+
+  // Also verify manual abandon cleans everything up and counts a failure.
+  assert(j.abandon());
+  assert.equal(j.current,null);
+  assert.equal(world.puppets.list.size,2,'Locals restored after abandon');
+  assert(events.some(e=>e.type==='job'&&e.id==='sound2'&&e.state==='failed'&&e.reason==='Given up'));
+  assert.equal(j.save().stats.failed,1);
+}
+
+// 5. Branching choice persistence (sound3 -> flags.vance).
+{
+  const {world,journey,run}=createWorld({only:[jobs],saved:{jobs:{done:['sound1','sound2']}}});
+  const j=world.byId.jobs;
+  assert(j.start('sound3'));
+  startTalk(j,world,run);
+  // Photo step: two posters.
+  for(const [at,look] of [[[.75,8.9],[1.25,8.9]],[[2.5,4.2],[2.95,4.2]]]){
+    travelTo(journey,run,at[0],at[1]);
+    journey.yaw=Math.atan2(journey.x-look[0],journey.z-look[1]);
+    const o=j.offer(journey);
+    assert(o&&/photo/i.test(o.label));
+    o.use();run(.05,30);
+  }
+  // Goto Vance.
+  travelTo(journey,run,3.9,5.4);run(.1,30);
+  // Photo Vance.
+  travelTo(journey,run,4.0,5.25);
+  journey.yaw=Math.atan2(journey.x-4.35,journey.z-4.75);
+  j.offer(journey).use();run(.05,30);
+  // Choose option 0 ('Put it on the noticeboard').
+  skipTalk(j,world,run);
+  assert.equal(j.current.options?.length,2);
+  assert(j.choose(0));
+  skipTalk(j,world,run);run(.05,30);
+  // Conditional step: pin picture to noticeboard.
+  moveTo(journey,places.board[0],places.board[1]);run(.05,30);
+  j.offer(journey).use();run(.05,30);
+  skipTalk(j,world,run);run(.1,30);
+  assert(j.isDone('sound3'));
+  assert.equal(j.flags.vance,'poster','Choice flag persisted');
+  assert.equal(j.save().flags.vance,'poster');
+}
+
+// 6. Finale (escort with keep:true no duplicate Dao, dark/show cues, soak fallback, breakers, tape ending, 1000 reward).
+{
+  const pre=['sound1','sound2','sound3','sound4','style1','style2','style3','style4','street1','street2','street3'];
+  const {world,journey,events,run}=createWorld({only:[jobs],saved:{jobs:{done:pre}}});
+  const j=world.byId.jobs;
+  assert(j.isUnlocked('finale'),'Finale unlocks after all 3 threads finish');
+  const startCash=world.cash;
+  assert(j.start('finale'));
+  startTalk(j,world,run);
+  // Meet Khun Dao at Sunrise Pier.
+  moveTo(journey,.05,12.45);run(.1,30);
+  startTalk(j,world,run);
+  // Escort Dao to wings.
+  travelTo(journey,run,places.wings[0],places.wings[1]);
+  for(let i=0;i<160&&j.active?.data?.do==='escort';i++){
+    const dao=[...j.active.crew].find(a=>a.id==='dao');
+    if(dao)dao.puppet.place(places.wings[0],places.wings[1]);
+    run(.1,30);
+  }
+  // Check dark cue and NO duplicate Dao!
+  const daos=[...j.active.crew].filter(a=>a.id==='dao');
+  assert.equal(daos.length,1,'Escort with keep:true must not spawn duplicate Khun Dao');
+  assert(events.some(e=>e.type==='cue'&&e.id==='dark'),'Dark cue emitted');
+  skipTalk(j,world,run);
+  // Soak 3 generators using no-soakers cup fallback.
+  for(const [x,z] of [[2.7,1.35],[3.25,1.6],[2.15,1.75]]){
+    travelTo(journey,run,x,z);run(.05,30);
+    for(let k=0;k<3;k++){
+      const o=j.offer(journey);
+      if(o&&/water/i.test(o.label))o.use();
+      run(.05,30);
+    }
+  }
+  // Throw 4 breakers.
+  collectAll(j,world,run,[[-3.2,1.0],[0,2.9],[4.8,2.2],[2.9,5.0]]);
+  // Choose tape ending.
+  skipTalk(j,world,run);
+  assert(j.choose(0));
+  skipTalk(j,world,run);run(.05,30);
+  // Hold at stage front while tape plays.
+  moveTo(journey,0,1.45);
+  for(let i=0;i<140&&j.active?.data?.do==='hold';i++){
+    skipTalk(j,world,run);
+    run(.2,30);
+  }
+  // Main switch.
+  collectAll(j,world,run,[[.45,.72]]);
+  // Show cue & final speech.
+  assert(events.some(e=>e.type==='cue'&&e.id==='show'),'Show cue emitted');
+  skipTalk(j,world,run);run(.1,30);
+  assert(j.isDone('finale'));
+  assert.equal(j.count,12);
+  assert.equal(j.completion(),1);
+  assert.equal(world.cash,startCash+1000,'Finale pays 1000 coins');
+  assert(j.unlocks.includes('island_hero'));
+  assert.equal(j.flags.end,'tape');
+  assert.equal(j.blips().length,0,'No giver blips remain after all 12 stories complete');
+}
+
+// 7. Save/load round-trip and damaged save sanitization.
+{
+  const saved={
+    jobs:{
+      done:['sound1','style1','street1','fake_job',42],
+      best:{sound1:45.5,style1:-10,fake_job:5},
+      medals:{sound1:'gold',style1:'platinum',street1:'silver'},
+      unlocks:['crew_badge','hack_item'],
+      flags:{vance:'security',bad:{nested:1},okNum:3,okBool:true},
+      stats:{played:3,failed:-5,skipped:1,replays:0,earned:190},
+      seed:9
+    }
+  };
+  const {world}=createWorld({only:[jobs],saved});
+  const j=world.byId.jobs;
+  assert.deepEqual(j.completed.sort(),['sound1','street1','style1']);
+  assert.equal(j.save().best.sound1,45.5);
+  assert.equal(j.save().best.style1,undefined);
+  assert.equal(j.save().medals.sound1,'gold');
+  assert.equal(j.save().medals.style1,undefined);
+  assert.equal(j.save().medals.street1,'silver');
+  assert.deepEqual(j.unlocks,['crew_badge']);
+  assert.equal(j.flags.vance,'security');
+  assert.equal(j.flags.bad,undefined);
+  assert.equal(j.flags.okNum,3);
+  assert.equal(j.save().stats.failed,0);
+  assert.equal(j.save().stats.earned,190);
+  assert.equal(j.save().seed,9);
+
+  // Completely broken save.
+  const broken=createWorld({only:[jobs],saved:{jobs:'corrupt'}}).world.byId.jobs;
+  assert.equal(broken.count,0);
+  assert.equal(broken.completion(),0);
+}
+
+// 8. Full world (all systems loaded), clean leave/re-enter, stats shape.
+{
+  const {world,journey,run}=createWorld();
+  const j=world.byId.jobs;
+  assert(j,'jobs system registered in full world');
+  const beforeAct=journey.act;
+  const beforeChildren=world.parent.children.length;
+  assert(j.start('sound1'));
+  run(.5,30);
+  j.frame(new T.PerspectiveCamera());
+  const statsRows=j.stats();
+  assert(Array.isArray(statsRows)&&statsRows.length>=4);
+  world.leave();
+  assert.equal(j.current,null);
+  assert.equal(j.locals.size,0);
+  // Re-enter works cleanly.
+  world.enter();
+  assert.equal(j.locals.size,2);
+  assert.equal(j.blips().length,3);
+  assert(typeof beforeAct==='function'||beforeAct==null);
+  assert(beforeChildren>=0);
+}
+
+console.log('Jobs passed.');
