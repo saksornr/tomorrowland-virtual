@@ -300,7 +300,8 @@ export async function lab({width=480,height=270,outputWidth=width,outputHeight=h
     return view.toDataURL('image/png');
   }
   return {device,post,block,camera,state,errors,formats,moods,T,
-    get buffers(){return G},get size(){return size},
+    get buffers(){return G},get size(){return size},get frames(){return count},
+    get resolved(){return post.textures.resolved.find(t=>t.view===post.history)},
     step,read,show,make,develop,
     set mood(m){mood=m},
     resize(next){size={...size,...next};post.resize(next);allocate();last=null},

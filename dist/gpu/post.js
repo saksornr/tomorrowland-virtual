@@ -56,7 +56,7 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
     const pipeline=await(compute?
       device.createComputePipelineAsync({...common,compute:{module,entryPoint:'main',constants}}):
       device.createRenderPipelineAsync({...common,vertex:{module,entryPoint:'screen'},
-        fragment:{module,entryPoint:'main',constants,targets:[{format,blend}]},primitive:{topology:'triangle-list'}}));
+        fragment:{module,entryPoint:'main',constants,targets:[format].flat().map(format=>({format,blend}))},primitive:{topology:'triangle-list'}}));
     return {name,pipeline,layout,groups:[]};
   }
   const each=make=>Promise.all(levels.map(make));
@@ -70,7 +70,7 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
     air:each(q=>pass('Air',airWGSL,'utvs',hdr,{constants:{steps:q.air}})),
     clearAir:pass('Air filter',clearAirWGSL,'tutt',hdr),
     light:pass('Light',lightWGSL,'tutttt',hdr),
-    resolve:pass('Anti-aliasing',resolveWGSL,'tuttu',hdr),
+    resolve:pass('Anti-aliasing',resolveWGSL,'tuttut',[hdr,'r16float']),
     aperture:pass('Aperture',apertureWGSL,'tu',hdr),
     bokeh:each(q=>pass('Bokeh',bokehWGSL,'t',hdr,{constants:{taps:q.bokeh}})),
     soften:pass('Bokeh filter',softenWGSL,'t',hdr),
@@ -118,7 +118,7 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
   const countLevels=(w,h,most)=>clamp(Math.floor(Math.log2(Math.max(w,h)))+1,1,most);
   const forget=()=>{for(const p of Object.values(P).flat())if(p)p.groups.length=0};
   const inner=['pyramid','shade','shaded','haze','air','light','tiles','spread'];
-  const outer=['resolved','glow','streak','aperture','bokeh','work'];
+  const outer=['resolved','flicker','glow','streak','aperture','bokeh','work'];
   function resize(next){
     if(dead)return;
     const width=Math.max(1,Math.round(next.width??size.width)),height=Math.max(1,Math.round(next.height??size.height));
@@ -151,6 +151,7 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
       free(outer);
       const w=outputWidth,h=outputHeight,hw=Math.ceil(w/2),hh=Math.ceil(h/2);
       T.resolved=[texture('history',w,h,hdr),texture('history',w,h,hdr)];
+      T.flicker=[texture('flicker',w,h,'r16float'),texture('flicker',w,h,'r16float')];
       T.glow=texture('glow',hw,hh,hdr,clamp(Math.floor(Math.log2(Math.min(hw,hh))),1,q.glow));
       imageValid=false;
     }
@@ -180,7 +181,7 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
   }
   function draw(encoder,p,view,inputs,loadOp='clear'){
     const run=encoder.beginRenderPass({label:p.name,timestampWrites:watch?.time(p.name),
-      colorAttachments:[{view,loadOp,storeOp:'store',clearValue:[0,0,0,0]}]});
+      colorAttachments:[view].flat().map(view=>({view,loadOp,storeOp:'store',clearValue:[0,0,0,0]}))});
     run.setPipeline(p.pipeline);run.setBindGroup(0,common);run.setBindGroup(1,group(p,inputs));
     run.draw(3);run.end();
   }
@@ -216,9 +217,9 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
       size.outputWidth,size.outputHeight,1/size.outputWidth,1/size.outputHeight,
       night,state.cue||0,state.theater||0,state.mapView||0,
       f.distance||0,f.distance?clamp(f.weight||0,0,1):0,state.viewDepth||f.distance||7.8,pov,
-      state.exposure??1,state.aberration??1-pov,.021,still?0:1,
+      state.exposure??1,state.aberration??1-pov,.012,still?0:1,
       state.haze??.084,state.nightfall||0,state.atmosphere?1:0,clock,
-      size.outputWidth>size.width?.92:.62,.0+(q.streaks?.16*night:0),1,still?0:index,
+      size.outputWidth>size.width?.85:.5,.0+(q.streaks?.16*night:0),1,still?0:index,
       imageValid&&!state.cut?1:0,depthValid&&!state.cut?1:0,0,index
     ]);
     device.queue.writeBuffer(settingsBuffer,0,settings);
@@ -239,7 +240,7 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
     draw(encoder,P.clearAir,T.air[a].view,[T.haze.view,now.view,T.air[b].view,velocity]);
     draw(encoder,P.light,T.light.view,[color,now.view,normal,shade||unshaded,T.air[a].view,rays]);
     let image=T.resolved[a];
-    draw(encoder,P.resolve,image.view,[T.light.view,now.view,velocity,T.resolved[b].view,T.pyramid[b].view]);
+    draw(encoder,P.resolve,[image.view,T.flicker[a].view],[T.light.view,now.view,velocity,T.resolved[b].view,T.pyramid[b].view,T.flicker[b].view]);
     // Every step below takes the image and returns another.
     const work=lazy('work',()=>[]);
     const canvas=()=>{

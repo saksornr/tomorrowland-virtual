@@ -89,7 +89,7 @@ fn contact(P:vec3f,N:vec3f,z:f32,noise:f32)->f32{
   let noise=dance(s.at.xy);
   let noise2=fract(ign(s.at.xy+vec2f(17.3,41.7))+.7548777*(post.valid.w%16.));
   // A forearm at arm's length, a few metres for a whole plaza.
-  let radius=clamp(z*.05,.034,.31);
+  let radius=clamp(z*.06,.042,.4);
   let scale=abs(frame.projection[1][1])*.5*radius/z; // of the height of the image
   let pixels=scale*frame.size.y;
   let aspect=vec2f(frame.size.y*frame.size.z,1.);

@@ -1,6 +1,8 @@
 // Temporal anti-aliasing that also enlarges the image. Every frame places its
 // jittered samples on the finer grid of the output. The history keeps their
-// weighted mean, with the sum of weights in alpha.
+// weighted mean, with the sum of weights in alpha. A second image remembers how
+// much each pixel flickers with the jitter, which tells a wire that only some
+// frames hit from a light that has really changed.
 import {commonWGSL} from './post-common.wgsl.js';
 
 export const resolveWGSL=commonWGSL+/* wgsl */`
@@ -9,9 +11,12 @@ export const resolveWGSL=commonWGSL+/* wgsl */`
 @group(1) @binding(2) var velocity:texture_2d<f32>;
 @group(1) @binding(3) var before:texture_2d<f32>;
 @group(1) @binding(4) var depthsBefore:texture_2d<f32>;
+@group(1) @binding(5) var flickerBefore:texture_2d<f32>;
+struct Resolved{@location(0) color:vec4f,@location(1) flicker:vec4f}
+struct Past{color:vec4f,around:vec3f}
 // Catmull-Rom through five bilinear reads. Bilinear history would soften the
 // image a little more with each frame of movement.
-fn historyAt(uv:vec2f)->vec4f{
+fn historyAt(uv:vec2f)->Past{
   let size=post.output.xy;
   let p=uv*size;let c=floor(p-.5)+.5;let f=p-c;
   let w0=f*(-.5+f*(1.-.5*f));let w1=1.+f*f*(-2.5+1.5*f);
@@ -19,15 +24,16 @@ fn historyAt(uv:vec2f)->vec4f{
   let w12=w1+w2;let o=w2/w12;
   let a=(c-1.)/size;let b=(c+o)/size;let d=(c+2.)/size;
   let mid=textureSampleLevel(before,bilinear,b,0.);
-  let sum=textureSampleLevel(before,bilinear,vec2f(b.x,a.y),0.)*w12.x*w0.y
-    +textureSampleLevel(before,bilinear,vec2f(a.x,b.y),0.)*w0.x*w12.y
-    +mid*w12.x*w12.y
-    +textureSampleLevel(before,bilinear,vec2f(d.x,b.y),0.)*w3.x*w12.y
-    +textureSampleLevel(before,bilinear,vec2f(b.x,d.y),0.)*w12.x*w3.y;
+  let up=textureSampleLevel(before,bilinear,vec2f(b.x,a.y),0.).rgb;
+  let left=textureSampleLevel(before,bilinear,vec2f(a.x,b.y),0.).rgb;
+  let right=textureSampleLevel(before,bilinear,vec2f(d.x,b.y),0.).rgb;
+  let down=textureSampleLevel(before,bilinear,vec2f(b.x,d.y),0.).rgb;
+  let sum=up*w12.x*w0.y+left*w0.x*w12.y+mid.rgb*w12.x*w12.y+right*w3.x*w12.y+down*w12.x*w3.y;
   let total=w12.x*w0.y+w0.x*w12.y+w12.x*w12.y+w3.x*w12.y+w12.x*w3.y;
-  return vec4f(max(sum.rgb/total,vec3f(0.)),mid.a);
+  let around=compress(mid.rgb)*.28+(compress(up)+compress(left)+compress(right)+compress(down))*.18;
+  return Past(vec4f(max(sum/total,vec3f(0.)),mid.a),around);
 }
-@fragment fn main(s:Screen)->@location(0) vec4f{
+@fragment fn main(s:Screen)->Resolved{
   let size=frame.size.xy;let limit=vec2i(size)-1;
   // Where this output pixel fell in the jittered image.
   let at=(s.uv+frame.jitter.xy)*size;
@@ -53,13 +59,13 @@ fn historyAt(uv:vec2f)->vec4f{
   }}
   soft/=softTotal;
   let now=mix(soft,sum/max(total,1e-6),smoothstep(.0,.02,total));
-  let fresh=vec4f(max(expand(fromYCoCg(soft)),vec3f(0.)),.35);
+  let fresh=Resolved(vec4f(max(expand(fromYCoCg(soft)),vec3f(0.)),.35),vec4f(0.));
   if(!imageKept()){return fresh;}
   // The edge of a moving figure travels with the figure, not the wall behind.
   let motion=motionAt(textureLoad(velocity,frontAt,0).xy,(vec2f(frontAt)+.5)/size-frame.jitter.xy,front);
   let was=s.uv-motion;
   if(!within(was)||broken(vec3f(was,0.))){return fresh;}
-  let last=historyAt(was);
+  let past=historyAt(was);let last=past.color;
   if(broken(last.rgb)||!(last.a>0.)){return fresh;}
   let speed=length(motion*post.output.xy);
   // A surface that was hidden a frame ago has no history to offer. Look for
@@ -81,25 +87,27 @@ fn historyAt(uv:vec2f)->vec4f{
     count*=1.-hidden;
     if(hidden>.95){return fresh;}
   }
-  // Keep the history among the colours found around the pixel. The box is
-  // wide while nothing moves, so that wires, hair and leaves do not flicker.
   let mean=m1/9.;let sigma=sqrt(max(m2/9.-mean*mean,vec3f(0.)));
   let moving=smoothstep(.02,.6,speed);
-  let box=sigma*mix(2.6,1.05,moving)+vec3f(.0015);
   let old=toYCoCg(compress(last.rgb));
+  let flicker=textureSampleLevel(flickerBefore,bilinear,was,0.).r;
+  // Jitter moves detail in and out of the neighbourhood but leaves its mean
+  // about the same. A mean that has moved is news: let go of the history.
+  let drift=abs(mean-toYCoCg(past.around));
+  let noise=max(sigma*.8,vec3f(flicker,flicker*.5,flicker*.5))+.004;
+  let news=drift/noise;
+  let change=smoothstep(.95,2.1,max(news.x,max(news.y,news.z)));
+  // Keep the history among the colours found around the pixel, more loosely
+  // while nothing moves, so that wires, hair and leaves do not flicker.
+  let calm=(1.-moving)*(1.-change);
+  let box=sigma*mix(1.05,2.2,calm)+vec3f(4.*flicker,2.*flicker,2.*flicker)*calm+.0012;
   let away=old-mean;
   let over=abs(away)/box;
-  let reach=max(over.x,max(over.y,over.z));
-  let kept=mean+away/max(reach,1.);
-  // After a real change, such as a new picture on a screen, let go quickly.
-  let change=sat((reach-1.)*.5)*smoothstep(.01,.08,abs(old.x-kept.x));
-  let most=mix(mix(20.,7.,smoothstep(.0,3.,speed)),3.,change);
-  count=min(count,most);
+  let kept=mean+away/max(max(over.x,max(over.y,over.z)),1.);
+  count=min(count,mix(mix(28.,7.,smoothstep(.0,3.,speed)),3.,change));
   let gain=clamp(closest,.0,1.);
   let share=gain/(count+gain+1e-4);
-  // Weigh by brightness, so that sparkles fade in and out instead of popping.
-  let calm=1.-.5*moving;
-  let wn=share/(1.+calm*max(now.x-kept.x,0.)*3.);
-  let c=mix(kept,now,wn);
-  return vec4f(clamp(expand(fromYCoCg(c)),vec3f(0.),vec3f(900.)),count+gain);
+  let c=mix(kept,now,share);
+  let swing=mix(flicker,abs(now.x-kept.x),.1*gain)*(1.-.6*moving);
+  return Resolved(vec4f(clamp(expand(fromYCoCg(c)),vec3f(0.),vec3f(900.)),count+gain),vec4f(swing,0.,0.,1.));
 }`;

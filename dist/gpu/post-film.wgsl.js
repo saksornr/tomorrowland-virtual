@@ -25,7 +25,7 @@ fn develop(radiance:vec3f)->vec3f{
   var c=sqrt(max(mix(curve,linked,.5*smoothstep(.241,1.9,peak)),vec3f(0.)));
   c=mix(vec3f(luminance(c)),c,.945-.06*smoothstep(.85,3.4,y));
   // Open the deep shadows a little, then set a cool black level.
-  c+=c*.17*exp(-c*c*52.)*smoothstep(.0,.02,y);
+  c+=c*.06*exp(-c*c*52.)*smoothstep(.0,.02,y);
   c+=vec3f(.009,.017,.028)*(1.-smoothstep(.0,.159,y));
   return sat3(c);
 }

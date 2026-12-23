@@ -174,7 +174,7 @@ fn radiance(p:vec2i)->vec3f{
     let lit=1.-smoothstep(.5,1.7,peak);
     // The haze in front of a surface is not shaded by it.
     let clear=lit*(1.-cover);
-    let occlusion=mix(1.,shade.x,clear*select(1.,.45,kind>1.5&&kind<2.5));
+    let occlusion=mix(1.,pow(shade.x,1.5),clear*select(1.,.45,kind>1.5&&kind<2.5));
     // Light that bounces between coloured surfaces keeps creases from going
     // grey. The palette has no albedo, so take the tint of the lit colour.
     let albedo=.62*c/max(peak,.02);

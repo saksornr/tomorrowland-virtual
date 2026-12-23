@@ -99,7 +99,7 @@ export const adaptWGSL=commonWGSL+meterWGSL+/* wgsl */`
   let level=select(meter.level,sum/max(used,1.),used>0.);
   // The level that each authored light is painted for. The eye only makes up
   // for part of the difference, so midnight stays dark and noon stays bright.
-  let usual=mix(mix(-1.55,mix(-4.05,-3.1,post.mood.z),post.mood.x),-4.9,post.air.y*(1.-post.mood.z));
+  let usual=mix(mix(-1.85,mix(-2.75,-3.1,post.mood.z),post.mood.x),-4.9,post.air.y*(1.-post.mood.z));
   let gap=usual-level;
   let goal=clamp(sign(gap)*max(abs(gap)-.3,0.)*.36,-.62,.5);
   let first=!imageKept()||meter.spare<.5;
