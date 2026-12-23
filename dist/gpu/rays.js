@@ -284,7 +284,8 @@ export async function createRays(device,{width,height,quality=1,uniforms=null}){
     let entry=known.get(geometry);
     if(!entry){
       known.set(geometry,entry={tree:null});
-      if(geometry.attributes.position?.array?.length>=9)
+      const pos=geometry.attributes.position;
+      if(pos?.array?.length>=9&&!pos.isInterleavedBufferAttribute)
         line=line.then(async()=>{
           if(closed)return;
           const attempt=()=>jobs.build([meshArrays(geometry)]);

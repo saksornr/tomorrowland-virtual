@@ -29,7 +29,7 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
   let forceCut=true,destroyed=false;
 
   const lastEye=new T.Vector3(),lastForward=new T.Vector3();
-  let lastConcert=-1,lastNight=-1,lastCue=-1;
+  let lastConcert=-1,lastNight=-1,lastCue=-1,lastNightfall=-1;
   const vpNow=new T.Matrix4(),vpLast=new T.Matrix4();
   const sunDir=new T.Vector3(),forward=new T.Vector3();
   const sunColor=[1,.8,.5],sky=[.3,.4,.6];
@@ -62,21 +62,38 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
       beamsTex=make('Beams',formats.color,halfW,halfH);
       beamsView=beamsTex.createView();
       depthRecord={isGPURecord:true,id:-(++depthSeq),texture:targets.depth,view:views.depth,sampler:depthSampler,filter:false,depth:true};
-      gW=w;gH=h;forceCut=true;
+      gW=w;gH=h;
     }
     if(resized||q!==gQuality){
       gQuality=q;
       rays.resize(w,h,q);
       post.resize({width:w,height:h,outputWidth:w,outputHeight:h,quality:q});
+      // post.resize() recreates resolved history on quality changes as well as resizes.
+      forceCut=true;
     }
+  }
+
+  function collectVehicles(node){
+    if(!node?.visible)return;
+    if(node.isMesh&&node.userData?.shape&&node.geometry?.attributes?.position&&
+      !node.geometry.attributes.position.isInterleavedBufferAttribute&&
+      node.geometry.attributes.position.count>=3){
+      const g=node.geometry;
+      if(!g.boundingSphere)g.computeBoundingSphere();
+      if(g.boundingSphere?.radius>.08)movers.push({geometry:g,matrix:node.matrixWorld});
+    }
+    if(node.children)for(const c of node.children)collectVehicles(c);
   }
 
   function collectMovers(parkVisible){
     movers.length=0;
-    if(parkVisible&&boats){
-      for(const b of boats){
-        if(b?.group?.visible&&b.batch?.geometry)movers.push({geometry:b.batch.geometry,matrix:b.group.matrixWorld});
+    if(parkVisible){
+      if(boats){
+        for(const b of boats){
+          if(b?.group?.visible&&b.batch?.geometry)movers.push({geometry:b.batch.geometry,matrix:b.group.matrixWorld});
+        }
       }
+      collectVehicles(world?.parent);
     }
     rays.setMoving(movers);
   }
@@ -95,7 +112,8 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
     const moon=nightfall*(1-concert);
     camera.getWorldDirection(forward);
     const cut=forceCut||frame.index===0||camera.position.distanceToSquared(lastEye)>4||
-      forward.dot(lastForward)<.5||concert!==lastConcert||Math.abs(night-lastNight)>.35||Math.abs(cue-lastCue)>.5;
+      forward.dot(lastForward)<.5||concert!==lastConcert||Math.abs(night-lastNight)>.35||
+      Math.abs(cue-lastCue)>.5||Math.abs(nightfall-lastNightfall)>.35;
     forceCut=false;
 
     sunDir.copy(U.sunKey.value).lerp(U.sunsetSun.value,night);
@@ -163,7 +181,7 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
     vpLast.copy(vpNow);
     lastEye.copy(camera.position);
     lastForward.copy(forward);
-    lastConcert=concert;lastNight=night;lastCue=cue;
+    lastConcert=concert;lastNight=night;lastCue=cue;lastNightfall=nightfall;
   }
 
   return {

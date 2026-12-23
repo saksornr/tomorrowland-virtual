@@ -527,7 +527,6 @@ fn visibleNormal(u:vec2f,v:vec3f,alpha:f32)->vec3f{
 }
 fn distribution(nh:f32,alpha:f32)->f32{let a=alpha*alpha;let f=nh*nh*(a-1.)+1.;return a/(PI*f*f);}
 fn masking(nv:f32,alpha:f32)->f32{let a=alpha*alpha;return 2.*nv/(nv+sqrt(a+(1.-a)*nv*nv));}
-const SPARK=.03;
 // The lobe of a pixel for a given direction, times the cosine.
 fn response(n:vec3f,v:vec3f,l:vec3f,alpha:f32)->f32{
   let nl=dot(n,l);let nv=max(dot(n,v),.001);
@@ -769,11 +768,15 @@ fn borderFade(uv:vec2f)->f32{let e=min(uv,1.-uv)*vec2f(frame.size.x*frame.size.w
   if(seen.found&&(!strict||borderFade(seen.uv)>dither.z)){
     let at=vec2u(clamp(seen.uv*frame.size.xy,vec2f(0.),frame.size.xy-1.));
     let from_uv=seen.uv-textureLoad(velocity,at,0).xy;
-    var c=textureSampleLevel(previous,smoothly,select(seen.uv,from_uv,R.more.w>.5),0.).rgb;
-    c=clamp(c,vec3f(0.),vec3f(16.));
-    textureStore(rayOut,id.xy,vec4u(word,pack2x16float(vec2f(log2(pdf),0.)),0u,0u));
-    textureStore(lightOut,id.xy,vec4f(c,min(seen.t,1000.)));
-    return;
+    let reproject=R.more.w>.5;
+    // Skip screen-space reuse when motion left the frame, rather than wrapping across U.
+    if(!reproject||(all(from_uv>=vec2f(0.))&&all(from_uv<=vec2f(1.)))){
+      var c=textureSampleLevel(previous,smoothly,select(seen.uv,from_uv,reproject),0.).rgb;
+      c=clamp(c,vec3f(0.),vec3f(16.));
+      textureStore(rayOut,id.xy,vec4u(word,pack2x16float(vec2f(log2(pdf),0.)),0u,0u));
+      textureStore(lightOut,id.xy,vec4f(c,min(seen.t,1000.)));
+      return;
+    }
   }
   textureStore(rayOut,id.xy,vec4u(word,pack2x16float(vec2f(log2(pdf),max(0.,seen.clear*.995-.002))),0u,0u));
   textureStore(lightOut,id.xy,vec4f(0.,0.,0.,-1.));
@@ -833,6 +836,7 @@ fn onScreen(p:vec3f,d:vec3f,dither:f32)->vec4f{
   let g=textureLoad(normals,px,0);
   if(g.a<.2||dot(decodeNormal(g.xy),d)>.1){return vec4f(0.);}
   let at=select(uv,uv-textureLoad(velocity,px,0).xy,R.more.w>.5);
+  if(any(at<vec2f(0.))||any(at>vec2f(1.))){return vec4f(0.);}
   return vec4f(clamp(textureSampleLevel(previous,smoothly,at,0.).rgb,vec3f(0.),vec3f(16.)),1.);
 }
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){
