@@ -79,7 +79,7 @@ export function bodyShadow(renderer,mesh,U,pose){
     const yaw=body.first?body.yaw:body.heading;
     const signature=[body.x,body.y,body.z,body.first,yaw,body.air,body.stride,body.dance,body.speed,
       Math.round(x*230),Math.round(z*230)].join(',');
-    if(!body.dancing&&!body.speed&&last===signature)return;
+    if(!body.dancing&&!body.speed&&!body.act&&!body.stance?.weight&&last===signature)return;
     last=signature;
     slope.set(x,z);
     caster.position.y=body.air;caster.rotation.y=yaw;

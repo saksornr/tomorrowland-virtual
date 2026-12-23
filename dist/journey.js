@@ -287,7 +287,7 @@ export class Journey {
     const foot=footfall(this.stride,this.speed),airborne=this.air>0;
     const flight=flightAt(this.x,this.z);
     const direction=flight&&this.yaw+Math.atan2(-r,f);
-    const aim=this.world?.lens.aim||0;
+    const aim=this.world?.lens.aim||0,hold=this.world?.facing??null;
     const pace=stairPace(flight,direction,this.running&&aim<.5)*(1-.38*aim)*(this.world?.pace??1)/Math.max(1,Math.hypot(f,r));
     const gain=this.air?3.1:f||r?12.4:17.1;
     this.vx=decay(this.vx,(c*r-s*f)*pace,gain,dt);
@@ -300,8 +300,9 @@ export class Journey {
     this.speed=decay(this.speed,distance/dt,17,dt);
     if(this.speed<.0007)this.speed=0;
     if(distance>.00001){
-      // Aiming squares the shoulders to the camera instead of the path.
-      const dir=aim>.5||helpless?(helpless?this.heading:this.yaw):Math.atan2(-this.vx,-this.vz);
+      // Aiming squares the shoulders to the camera instead of the path. A
+      // fight (world.facing) squares them to the opponent.
+      const dir=helpless?this.heading:hold??(aim>.5?this.yaw:Math.atan2(-this.vx,-this.vz));
       const d=angle(dir-this.heading);
       this.lean=decay(this.lean,clamp(d,-1,1)*this.speed*.316,7.9,dt);
       this.heading=angle(this.heading+clamp(d,-13.1*dt,13.1*dt));
@@ -311,7 +312,7 @@ export class Journey {
     }else{
       this.y=decay(this.y,this.field.floor(this.x,this.z),33,dt);
       this.lean*=Math.exp(-9*dt);
-      if(aim>.5)this.heading=angle(this.heading+clamp(angle(this.yaw-this.heading),-13.1*dt,13.1*dt));
+      if(!helpless&&(aim>.5||hold!=null))this.heading=angle(this.heading+clamp(angle((hold??this.yaw)-this.heading),-13.1*dt,13.1*dt));
     }
     if(this.air||this.up){
       this.up-=1.226*dt;

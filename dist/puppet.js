@@ -27,6 +27,10 @@ export class Puppet{
     this.visible=true;
     // Optional pose layered over walking: (matrices,pivot,body,phase) => {}
     this.act=null;
+    // Fights and falls, see stances.js. Applied after act.
+    this.stance=null;
+    // A shove that fades out, as journey.push does for the visitor.
+    this.push={x:0,z:0};
     // Optional full orientation, used when lying down or riding.
     this.orientation=null;
     this.lift=0;
@@ -44,20 +48,40 @@ export class Puppet{
   // spacing. Returns the distance covered, so a caller can detect a wall.
   move(dx,dz,pace,dt){
     this.time+=dt;
-    const n=Math.hypot(dx,dz);
+    const n=Math.hypot(dx,dz),{push}=this;
     const gain=n?9.4:14;
     this.vx=decay(this.vx,n?dx/n*pace:0,gain,dt);
     this.vz=decay(this.vz,n?dz/n*pace:0,gain,dt);
     if(Math.hypot(this.vx,this.vz)<.002)this.vx=this.vz=0;
-    const moved=this.field.advance(this,this.vx*dt,this.vz*dt);
-    this.speed=decay(this.speed,moved/Math.max(dt,.0001),17,dt);
-    if(this.speed<.0007)this.speed=0;
-    if(moved>.00001){
+    const moved=this.advance(dt);
+    // A shove moves the person without turning them.
+    if(moved>.00001&&(n||!push.x&&!push.z)){
       const turn=wrap(Math.atan2(-this.vx,-this.vz)-this.heading);
       this.heading=wrap(this.heading+clamp(turn,-11*dt,11*dt));
       this.running=running(this.speed)>.4;
       this.stride+=moved*PI/travelStep(flightAt(this.x,this.z),this.heading,running(this.speed),this.running);
     }
+    this.yaw=this.heading;
+    this.y=decay(this.y,this.field.floor(this.x,this.z),33,dt);
+    return moved;
+  }
+  advance(dt){
+    const {push}=this,fade=Math.exp(-5.2*dt);
+    const moved=this.field.advance(this,(this.vx+push.x)*dt,(this.vz+push.z)*dt);
+    push.x*=fade;push.z*=fade;
+    if(Math.abs(push.x)+Math.abs(push.z)<.002)push.x=push.z=0;
+    this.speed=decay(this.speed,moved/Math.max(dt,.0001),17,dt);
+    if(this.speed<.0007)this.speed=0;
+    return moved;
+  }
+  // Move without turning, as in a fight. A stance supplies the steps.
+  strafe(dx,dz,pace,dt){
+    this.time+=dt;
+    const n=Math.hypot(dx,dz),gain=n?11:15;
+    this.vx=decay(this.vx,n?dx/n*pace:0,gain,dt);
+    this.vz=decay(this.vz,n?dz/n*pace:0,gain,dt);
+    if(Math.hypot(this.vx,this.vz)<.002)this.vx=this.vz=0;
+    const moved=this.advance(dt);
     this.yaw=this.heading;
     this.y=decay(this.y,this.field.floor(this.x,this.z),33,dt);
     return moved;
@@ -165,7 +189,8 @@ export class Puppets{
       else mesh.rotation.set(0,p.heading,0);
       mesh.scale.setScalar(p.look.height);
       p.person.fit(actor.joints,pose,0,phase);
-      actor.curl.set(p.grip??.35,p.grip??.35);
+      const grip=mix(p.grip??.35,1,p.fist||0);
+      actor.curl.set(grip,grip);
       actor.point.set(0,0);
       actor.trailing.set(0,0,0);
       const [blink,smile,brow]=p.expression??[.04,.2,.05];
