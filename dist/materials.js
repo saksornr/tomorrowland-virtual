@@ -48,7 +48,11 @@ export const brdf=`
   float filterRoughness(vec3 n,float roughness){
     vec3 dx=dFdx(n),dy=dFdy(n);
     float variance=min(.133,.114*(dot(dx,dx)+dot(dy,dy)));
-    return clamp(sqrt(roughness*roughness+variance),.195,1.);
+    #ifdef GPU
+      return clamp(sqrt(roughness*roughness+variance),.032,1.);
+    #else
+      return clamp(sqrt(roughness*roughness+variance),.195,1.);
+    #endif
   }
 
 `;

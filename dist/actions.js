@@ -29,7 +29,8 @@ export function buttonName(key,code='',riding=false){
 export function actions({canvas,world,command,active,view=()=>null,phone=()=>{},guest=()=>false,choose=()=>false,rumble=()=>true}){
   const holders=new Map(),codes=new Map(),padHeld=new Map();
   let wheel=0,rolled=0,turned=-1e3,pad=null,listening=null,aiming=false,wasLocked=false;
-  const locked=()=>document.pointerLockElement===canvas;
+  const el=()=>typeof canvas==='function'?canvas():canvas;
+  const locked=()=>document.pointerLockElement===el();
   const riding=()=>!!world()?.journey.riding;
   function press(name,source){
     if(!active())return false;
@@ -114,8 +115,9 @@ export function actions({canvas,world,command,active,view=()=>null,phone=()=>{},
   });
   // Capture the mouse from a click, or hand it back after a menu.
   function capture(){
-    if(!active()||locked()||!canvas.requestPointerLock||matchMedia('(pointer:coarse)').matches)return;
-    try{canvas.requestPointerLock()?.catch?.(()=>{})}catch{}
+    const c=el();
+    if(!active()||locked()||!c?.requestPointerLock||matchMedia('(pointer:coarse)').matches)return;
+    try{c.requestPointerLock()?.catch?.(()=>{})}catch{}
   }
   function yieldMouse(){
     if(locked())wasLocked=true;

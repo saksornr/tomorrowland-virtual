@@ -100,7 +100,11 @@ export function contactShade(width=.075,length=width,strength=.62){
     uniforms:{strength:{value:strength}},transparent:true,depthWrite:false,
     polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
     vertexShader:'varying vec2 at;void main(){at=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:'uniform float strength;varying vec2 at;void main(){float d=length(at);gl_FragColor=vec4(.024,.014,.045,strength*smoothstep(1.,.12,d));}'
+    fragmentShader:`uniform float strength;varying vec2 at;void main(){float d=length(at);float a=strength*smoothstep(1.,.12,d);
+      #ifdef GPU
+      a=a*(2.-a);
+      #endif
+      gl_FragColor=vec4(.024,.014,.045,a);}`
   }));
   mesh.scale.set(width,1,length);
   mesh.renderOrder=1;

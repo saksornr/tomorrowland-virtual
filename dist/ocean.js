@@ -22,10 +22,15 @@ export function ocean(scene,uniforms,dusk,day){
       varying vec3 ray;
       varying float rise;
       void main(){
-        vec2 coord=position.xy+projectionMatrix[2].xy;
+        #ifdef GPU
+          vec2 p=position.xy*1.05;
+        #else
+          vec2 p=position.xy;
+        #endif
+        vec2 coord=p+projectionMatrix[2].xy;
         rise=coord.y/projectionMatrix[1][1];
         ray=vec3(coord.x/projectionMatrix[0][0],rise,-1.)*mat3(viewMatrix);
-        gl_Position=vec4(position.xy,1.,1.);
+        gl_Position=vec4(p,1.,1.);
       }`,
     fragmentShader:head+rayShader+triangleShader+`
       uniform sampler2D shore,dusk,day;

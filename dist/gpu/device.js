@@ -83,8 +83,10 @@ export class GPURenderer{
     const e=device.createCommandEncoder();e.beginRenderPass({colorAttachments:[],depthStencilAttachment:{view:this.far.createView(),depthLoadOp:'clear',depthStoreOp:'store',depthClearValue:1}}).end();
     device.queue.submit([e.finish()]);
     this.farRecord={id:++ids,view:this.far.createView(),sampler:this.sampler({min:'nearest',mag:'nearest'}),filter:false,depth:true};
-    this.lost=false;if(/[?&]debug/.test(location.search))globalThis.gpuRenderer=this;
-    device.lost.then(info=>{this.lost=true;if(info.reason!=='destroyed'){console.warn('WebGPU: '+info.message);canvas.dispatchEvent(new Event('webglcontextlost',{cancelable:true}))}});
+    this.lost=false;this.errors=0;this.onError=null;
+    if(/[?&]debug/.test(location.search))globalThis.gpuRenderer=this;
+    device.addEventListener('uncapturederror',e=>{this.errors++;this.onError?.(e.error)});
+    device.lost.then(info=>{this.lost=true;if(info.reason!=='destroyed'){console.warn('WebGPU: '+info.message);this.onError?.(new Error(info.message));canvas.dispatchEvent(new Event('webglcontextlost',{cancelable:true}))}});
   }
   getContext(){return this.context}
   setPixelRatio(ratio){if(ratio===this.ratio)return;this.ratio=ratio;this.setSize(this.width,this.height,false)}
@@ -518,9 +520,9 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
   submit(encoder){this.flush();this.device.queue.submit([encoder.finish()])}
   // The main view. Opaque surfaces fill the G-buffer. The caller can then add
   // reflections before renderTransparent() draws over them.
-  renderSurface(encoder,scene,camera,views,{width,height,jitter=[0,0],moment=0}){
+  renderSurface(encoder,scene,camera,views,{width,height,jitter=[0,0],moment=0,linear=false,now=null,last=null}){
     const lists=this.prepare(scene,camera);
-    const pass={formats:[formats.color,formats.normal,formats.specular,formats.velocity],depth:true,upward:false,width,height,mode:6,camera,tag:'surface',jitter:[2*jitter[0]/width,-2*jitter[1]/height],moment};
+    const pass={formats:[formats.color,formats.normal,formats.specular,formats.velocity],depth:true,upward:false,width,height,mode:6,camera,tag:'surface',jitter:[2*jitter[0]/width,-2*jitter[1]/height],moment,linear,now,last};
     pass.key='surface';
     const clear=(view,clearValue)=>({view,loadOp:'clear',storeOp:'store',clearValue});
     const e=encoder.beginRenderPass({label:'Surfaces',colorAttachments:[clear(views.color,[0,0,0,1]),clear(views.normal,[.5,.5,1,0]),clear(views.specular,[0,0,0,0]),clear(views.velocity,[0,0,0,0])],
@@ -529,11 +531,22 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
     e.end();
     return lists;
   }
-  renderOver(encoder,list,camera,views,{width,height,jitter=[0,0],moment=0}){
-    const pass={formats:[formats.color],depth:true,upward:false,width,height,mode:0,camera,tag:'over',jitter:[2*jitter[0]/width,-2*jitter[1]/height],moment,key:'over'};
+  renderOver(encoder,list,camera,views,{width,height,jitter=[0,0],moment=0,linear=false,now=null,last=null}){
+    const pass={formats:[formats.color],depth:true,upward:false,width,height,mode:0,camera,tag:'over',jitter:[2*jitter[0]/width,-2*jitter[1]/height],moment,linear,now,last,key:'over'};
     const e=encoder.beginRenderPass({label:'Transparent',colorAttachments:[{view:views.color,loadOp:'load',storeOp:'store'}],
       depthStencilAttachment:{view:views.depth,depthLoadOp:'load',depthStoreOp:'store'}});
     this.draw(e,list,pass);
+    e.end();
+  }
+  renderBeams(encoder,scene,camera,view,{width,height,jitter=[0,0],moment=0}){
+    const mask=camera.layers.mask;
+    camera.layers.set(2);
+    const lists=this.prepare(scene,camera);
+    camera.layers.mask=mask;
+    const pass={formats:[formats.color],depth:false,upward:false,width,height,mode:0,camera,tag:'beams',
+      jitter:[2*jitter[0]/width,-2*jitter[1]/height],moment,linear:false,key:'beams'};
+    const e=encoder.beginRenderPass({label:'Beams',colorAttachments:[{view,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]}]});
+    this.draw(e,[...lists.opaque,...lists.transparent],pass);
     e.end();
   }
   draw(e,list,pass){

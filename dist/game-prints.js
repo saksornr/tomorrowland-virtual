@@ -257,6 +257,9 @@ function material(world,wall){
           vec3 dark=vec3(.2,.19,.27)+vec3(.12,.17,.3)*nightfall+L*.72;
           float grain=.93+.14*noise(P.xy*vec2(61.,47.)+P.zx*53.);
           vec3 col=base*mix(day,dark,night)*grain;
+          #ifdef GPU
+            gNormal=n;gRoughness=.78;gSpecular=vec3(.04);gClass=1.;gReflect=0.;
+          #endif
           gl_FragColor=vec4(finish(atmosphere(col,distance(cameraPosition,P),P.y)),1.);
         }`
     }));

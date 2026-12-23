@@ -29,6 +29,9 @@ export function trails(world,api){
           float a=at.y*edge*grooves*(1.-smoothstep(.45,1.,age));
           if(a<.004)discard;
           vec3 rubber=vec3(.012,.012,.016),rut=mix(vec3(.17,.12,.07),vec3(.03,.03,.05),night);
+          #ifdef GPU
+            a=a*(2.-a);
+          #endif
           gl_FragColor=vec4(mix(rubber,rut,at.w),a);
         }`
     }));

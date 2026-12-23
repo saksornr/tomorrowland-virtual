@@ -897,10 +897,12 @@ const TAPS=8u;
   let px=pixelOf(id.xy);
   let q=pixelAt(px);
   if(!wantsRay(q,textureLoad(specular,px,0).a)){textureStore(colorOut,id.xy,vec4f(0.,0.,0.,-1.));return;}
-  // A wider lobe than the real one keeps the closest rays in play when the
-  // surface is a mirror, where a neighbour's exact weight would vanish.
-  let alpha=max(q.rough*q.rough,.0045);
   let own=textureLoad(lightIn,me,0);
+  // Sharp puddles and mirrors keep their own ray instead of borrowing a blurred disc.
+  let mirror=smoothstep(.045,.14,q.rough);
+  if(own.a>=0.&&mirror<.01){textureStore(colorOut,id.xy,vec4f(own.rgb,min(own.a,200.)));return;}
+  // A wider lobe than the real one keeps the closest rays in play when borrowing.
+  let alpha=max(q.rough*q.rough,select(.001,.0045,own.a<0.));
   var t=own.a;
   for(var k=0;k<4;k++){
     let n=clamp(me+vec2i(select(0,select(-1,1,k==1),k<2),select(0,select(-1,1,k==3),k>1)),vec2i(0),size-1);
@@ -910,7 +912,7 @@ const TAPS=8u;
   // Reflections sharpen towards contact: the footprint follows the width of
   // the lobe at the hit, seen from the eye.
   let spread=alpha*1.6*max(t,0.)/(max(t,0.)+q.z);
-  let radius=clamp(spread*frame.projection[1][1]*.5*R.size.y,1.,mix(3.,18.,sat(q.rough*1.7)));
+  let radius=clamp(spread*frame.projection[1][1]*.5*R.size.y,select(0.,1.,own.a<0.),mix(3.,18.,sat(q.rough*1.7)));
   let spin=textureLoad(blue,(id.xy+17u)%textureDimensions(blue),0).w+fract(f32(R.full.w%4096u)*.61803399);
   var sum=vec3f(0.);
   var total=0.;
@@ -918,6 +920,7 @@ const TAPS=8u;
   for(var k=0u;k<=TAPS;k++){
     var at=me;
     if(k>0u){
+      if(own.a>=0.&&(radius<.35||mirror<.01)){break;}
       let a=2.*PI*(f32(k)*.38196601+spin);let r=radius*sqrt((f32(k)-.35)/f32(TAPS));
       at=me+vec2i(round(vec2f(cos(a),sin(a))*max(r,1.)));
       if(any(at<vec2i(0))||any(at>=size)){continue;}
@@ -931,10 +934,8 @@ const TAPS=8u;
     if(k>0u){
       let o=pixelAt(pixelOf(vec2u(at)));
       if(o.kind!=q.kind){continue;}
-      w*=exp(-abs(dot(q.n,o.p-q.p))*90./(.02+q.z*(.4+2.*q.rough)))*exp(-abs(o.rough-q.rough)*9.)*pow(sat(dot(o.n,q.n)),6.);
+      w*=select(1.,mirror,own.a>=0.)*exp(-abs(dot(q.n,o.p-q.p))*90./(.02+q.z*(.4+2.*q.rough)))*exp(-abs(o.rough-q.rough)*9.)*pow(sat(dot(o.n,q.n)),6.);
     }
-    // One spark must not fill the disc, so very bright light counts less.
-    w/=1.+luminance(light.rgb)*SPARK;
     sum+=light.rgb*w;total+=w;reach+=min(light.a,200.)*w;
   }
   if(total<=0.){textureStore(colorOut,id.xy,vec4f(0.,0.,0.,-1.));return;}
@@ -961,8 +962,8 @@ fn describe(q:Pixel,age:f32,quick:vec3f)->vec4u{
 fn toY(c:vec3f)->vec3f{return vec3f(dot(c,vec3f(.25,.5,.25)),.5*(c.r-c.b),dot(c,vec3f(-.25,.5,-.25)));}
 fn toRGB(c:vec3f)->vec3f{let s=c.x-c.z;return vec3f(s+c.y,c.x+c.z,s-c.y);}
 // Squeeze highlights before statistics. The inverse is below.
-fn squeeze(c:vec3f)->vec3f{return c/(1.+max(c.r,max(c.g,c.b)));}
-fn expand(c:vec3f)->vec3f{return c/max(1.-max(c.r,max(c.g,c.b)),.02);}
+fn squeeze(c:vec3f)->vec3f{return c/(1.+.25*luminance(c));}
+fn expand(c:vec3f)->vec3f{return c/max(1.-.25*luminance(c),.02);}
 const QUICK=.22;
 struct Old{color:vec4f,age:f32,weight:f32}
 // Bilinear history from texels that still belong to the same surface.
@@ -1058,7 +1059,7 @@ fn screenOf(p:vec3f)->vec3f{
     let most=select(mix(20.,40.,sat(q.rough*2.)),7.,q.kind==2u);
     let past=toY(squeeze(old.color.rgb));
     let settled=sat(old.age/12.);
-    let box=sigma*mix(1.1,2.2,settled*sat(q.rough*3.+.35))+vec3f(.004,.002,.002);
+    let box=sigma*mix(1.25,2.5,settled*sat(q.rough*3.+.35))+vec3f(.005,.0025,.0025);
     let off=abs(past-m1)/box;
     let far=max(off.x,max(off.y,off.z));
     var kept=old.color.rgb;
@@ -1104,9 +1105,9 @@ export const filterWGSL=common+skyWGSL+lobe+/* wgsl */`
   let age=f32(textureLoad(traits,me,0).y>>25u);
   let alpha=q.rough*q.rough;
   let spread=alpha*2.2*own.a/(own.a+q.z)*frame.projection[1][1]*.5*R.size.y;
-  let radius=min(spread*mix(1.,.3,sat(age/24.)),mix(2.,22.,sat(q.rough*1.7)));
-  var total=1./(1.+luminance(own.rgb)*SPARK);
-  var sum=own.rgb*total;
+  let radius=min(spread*mix(1.,.3,sat(age/24.)),mix(2.,22.,sat(q.rough*1.7)))*smoothstep(.05,.14,q.rough);
+  var total=1.;
+  var sum=own.rgb;
   if(radius>.7){
     let spin=textureLoad(blue,(id.xy+43u)%textureDimensions(blue),0).x;
     let mine=luminance(own.rgb)/(1.+luminance(own.rgb));
@@ -1123,7 +1124,6 @@ export const filterWGSL=common+skyWGSL+lobe+/* wgsl */`
       var w=exp(-abs(dot(q.n,o.p-q.p))*90./(.02+q.z*(.4+2.*q.rough)))*exp(-abs(o.rough-q.rough)*9.);
       w*=pow(sat(dot(o.n,q.n)),mix(200.,12.,sat(q.rough*1.6)));
       w*=exp(-abs(y/(1.+y)-mine)*calm)*exp(-abs(c.a-own.a)/(own.a+c.a+.05)*1.5);
-      w/=1.+y*SPARK;
       sum+=c.rgb*w;total+=w;
     }
   }

@@ -18,7 +18,8 @@ import {actions} from './actions.js';
 import {displayTime,minuteOf,nearestLight,readTime,timeLink} from './daylight.js';
 
 const $=id=>document.getElementById(id);
-const doc=document,body=doc.body,canvas=$('island'),panel=$('panel'),pop=$('pop'),seek=$('seek');
+const doc=document,body=doc.body,panel=$('panel'),pop=$('pop'),seek=$('seek');
+let canvas=$('island');
 const storage={
   get(key){try{return JSON.parse(localStorage.getItem('tmr.'+key))}catch{return null}},
   set(key,v){try{localStorage.setItem('tmr.'+key,JSON.stringify(v));return true}catch{return false}}
@@ -48,7 +49,7 @@ const walking=firstPersonControls($('walkPad'),
 // and the other views keep their own keys.
 const playing3d=()=>roaming&&!still&&!!view?.world&&!social.active()&&panel.hidden&&pop.hidden;
 const phoneOpen=()=>body.dataset.panel==='phone';
-const roamKeys=actions({canvas,world:()=>view?.world,active:playing3d,view:()=>view,
+const roamKeys=actions({canvas:()=>canvas,world:()=>view?.world,active:playing3d,view:()=>view,
   // A pause already ends what the systems saw as held.
   command:(name,down)=>!!view&&(down||!!view.world?.held[name])&&view.command(name,down),
   phone:()=>phoneOpen()?dismiss():tab('phone'),
@@ -766,11 +767,26 @@ clicks('cheer',()=>{
 });
 clicks('roam',()=>explore(true));
 clicks('exitRoam',()=>visit(-1,true,0,light));
-let lockSeen=false;
-canvas.addEventListener('dblclick',()=>{
-  if(still||!view||doc.pointerLockElement||social.active()||(!roaming&&shot!==POV)||!canvas.requestPointerLock||matchMedia('(pointer:coarse)').matches)return;
-  try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
-});
+let lockSeen=false,autoWebGPU=false,gpuFallback=null;
+function bindCanvas(el){
+  el.addEventListener('dblclick',()=>{
+    if(still||!view||doc.pointerLockElement||social.active()||(!roaming&&shot!==POV)||!el.requestPointerLock||matchMedia('(pointer:coarse)').matches)return;
+    try{el.requestPointerLock()?.catch(()=>{})}catch{}
+  });
+  gestures(el,{renderer:()=>social.active()?null:view,stage:()=>roaming?-2:stage,interacted:explored,visit,clean,
+    hover:social.pick,
+    // A guest under the pointer comes first. Anywhere else in Free Roam
+    // captures the mouse, ready to look around and use the current tool.
+    tap(p,type){
+      if(roaming&&type==='mouse'&&!social.pick(p))roamKeys.capture();
+      else social.tap(p,type);
+    }});
+  el.addEventListener('webglcontextlost',e=>{
+    e.preventDefault();
+    if(autoWebGPU&&gpuFallback)gpuFallback('GPU context lost');
+    else gallery();
+  });
+}
 doc.addEventListener('pointerlockchange',()=>{
   if(!doc.pointerLockElement)halt();
   else if(!lockSeen){lockSeen=true;toast('Mouse look on · Esc to release')}
@@ -865,14 +881,7 @@ doc.addEventListener('keydown',e=>{
   };
   if(Object.hasOwn(commands,key)){e.preventDefault();explored();commands[key]()}
 });
-gestures(canvas,{renderer:()=>social.active()?null:view,stage:()=>roaming?-2:stage,interacted:explored,visit,clean,
-  hover:social.pick,
-  // A guest under the pointer comes first. Anywhere else in Free Roam
-  // captures the mouse, ready to look around and use the current tool.
-  tap(p,type){
-    if(roaming&&type==='mouse'&&!social.pick(p))roamKeys.capture();
-    else social.tap(p,type);
-  }});
+// Canvas gestures are attached via bindCanvas() so WebGPU fallback can replace the canvas cleanly.
 function padPress(key){
   if(still||!view)return;
   if(roamKeys.pad(key)||social.pad(key))return;
@@ -985,21 +994,42 @@ if(requestedSet){
   tab('artists',selected);
   if(selected)book.edit(selected);
 }
-// WebGL 2, or WebGPU on request.
-// ?renderer= chooses one.
-async function chooseDevice(){
+// WebGPU on hardware GPUs by default, falling back to WebGL 2.
+// ?renderer=webgpu or ?renderer=webgl forces one.
+async function chooseDevice(allowWebGPU=true){
   const wanted=params.get('renderer');
-  // Only on request until the traced frame is finished: today it has no advantage over WebGL.
-  if(wanted!=='webgpu'||!navigator.gpu)return null;
+  if(!allowWebGPU||wanted==='webgl'||!navigator.gpu)return null;
   try{
     const {gpuDevice}=await import('./gpu/device.js');
     const device=await gpuDevice();
+    if(!device)return null;
+    if(device.software&&wanted!=='webgpu'){device.destroy();return null}
     return device;
   }catch(error){console.warn('WebGPU is not available',error);return null}
 }
-async function load(){
-  const device=await chooseDevice();
+function replaceCanvas(){
+  const fresh=canvas.cloneNode(false);
+  delete fresh.dataset.renderer;delete fresh.dataset.lens;delete fresh.dataset.tracing;delete fresh.dataset.people;
+  canvas.replaceWith(fresh);
+  canvas=fresh;
+  bindCanvas(canvas);
+}
+let fellBack=false;
+async function load(allowWebGPU=true){
+  const device=await chooseDevice(allowWebGPU);
   if(still)return;
+  const fallbackOnError=!!device&&allowWebGPU&&params.get('renderer')!=='webgpu';
+  autoWebGPU=fallbackOnError;
+  const fallback=reason=>{
+    if(fellBack||still)return;
+    fellBack=true;autoWebGPU=false;gpuFallback=null;
+    console.warn('Falling back to WebGL 2:',reason);
+    view?.dispose?.();view=null;
+    device?.destroy?.();
+    replaceCanvas();
+    load(false).catch(error=>{console.warn('Using festival gallery',error);gallery()});
+  };
+  gpuFallback=fallbackOnError?fallback:null;
   const context=!device&&canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
   if(!device&&!context)return gallery();
   canvas.dataset.renderer=device?'webgpu':'webgl';
@@ -1016,8 +1046,15 @@ async function load(){
   initial.status=body=>roamHud?.status(body);
   initial.nearby=social.update;
   initial.storage=storage;initial.toast=toast;
-  const world=await mount(canvas,initial);
-  if(still)return;
+  if(fallbackOnError)initial.onGpuError=(err,frame)=>{if(frame<5)fallback(err)};
+  let world;
+  try{
+    world=await mount(canvas,initial);
+  }catch(error){
+    if(fallbackOnError){fallback(error);return}
+    throw error;
+  }
+  if(still||fellBack&&device)return;
   view=world;
   // Automated checks drive the same API as the controls.
   if(params.has('debug'))globalThis.tmr=world;
@@ -1068,5 +1105,5 @@ function gallery(){
   if(body.dataset.panel==='guide'){dismiss();tab('guide')}
   toast('Gallery view · 3D is unavailable here');
 }
-canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();gallery()});
+bindCanvas(canvas);
 load().catch(error=>{console.warn('Using festival gallery',error);gallery()});

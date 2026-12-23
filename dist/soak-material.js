@@ -65,7 +65,10 @@ const toolVertex=`
   }`;
 const toolFragment=head+brdf+solarShader+skyShader+`
   uniform vec3 tankCentre,tankHalf,waterTint;
-  uniform float level,slosh,pressure,waterGlow,wetness;
+  uniform float level,slosh,pressure,waterGlow;
+  #ifndef GPU
+    uniform float wetness;
+  #endif
   varying vec3 P,N,L,tone,props,upward;
   void main(){
     vec3 V=normalize(cameraPosition-P),n=normalize(N);
@@ -135,6 +138,9 @@ const toolFragment=head+brdf+solarShader+skyShader+`
       col+=pow(1.-nv,3.)*(.16*mirror+lamps*.18*night);
     }
     col+=glow;
+    #ifdef GPU
+      gNormal=n;gRoughness=kind==5.?.12:rough;gSpecular=f0;gClass=kind==1.?0.:1.;gReflect=0.;
+    #endif
     gl_FragColor=vec4(finish(atmosphere(col,distance(cameraPosition,P),P.y)),1.);
   }`;
 // Each toy in the world has its own level and pressure, but they all share
@@ -223,6 +229,9 @@ export function signs(U,labels){
         vec3 dark=vec3(.3,.29,.36)+base*(.5+.34*smoothstep(.5,.95,dot(base,vec3(.33))));
         vec3 col=base*mix(day,dark,night);
         col+=pow(1.-sat(dot(n,v)),3.)*mix(vec3(.2),vec3(.06,.08,.13),night);
+        #ifdef GPU
+          gNormal=n;gRoughness=.68;gSpecular=vec3(.04);gClass=1.;gReflect=0.;
+        #endif
         gl_FragColor=vec4(finish(atmosphere(col,distance(cameraPosition,P),P.y)),1.);
       }`});
   return {material,row:i=>[1-(i+1)*128/2048,1-i*128/2048],rows};

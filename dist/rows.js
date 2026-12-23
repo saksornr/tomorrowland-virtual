@@ -11,6 +11,9 @@ const outputs=clothInputs('varying')+`
   varying vec4 details,source;
   varying vec3 rest,illumination,base,tee,accent;
   varying vec2 distanceHeight;
+  #ifdef GPU
+    varying vec3 worldN;
+  #endif
 `;
 const vertex=head+outputs+`
   attribute vec4 chart;
@@ -50,6 +53,9 @@ const vertex=head+outputs+`
     local.xz=turn*(local.xz*orient.zw);
     axis.xz=turn*(axis.xz/orient.zw);
     vec3 N=normalize(axis);
+    #ifdef GPU
+      worldN=N;
+    #endif
     vec3 world=place.xyz+place.w*local;
     vec4 view=viewMatrix*vec4(world,1.);
     distanceHeight=vec2(-view.z,world.y);
@@ -119,6 +125,9 @@ const fragment=head+outputs+fabricSurface+`
     }
     vec3 col=paint*illumination;
     if(kind==25.&&gl_FrontFacing)col+=mix(vec3(.662,.342,.253),vec3(.16,.528,.816),cue);
+    #ifdef GPU
+      gNormal=normalize(worldN)*(gl_FrontFacing?1.:-1.);gRoughness=.72;gSpecular=vec3(.04);gClass=3.;gReflect=0.;
+    #endif
     gl_FragColor=vec4(finish(atmosphere(col,distanceHeight.x,distanceHeight.y)),1.);
   }
 `;

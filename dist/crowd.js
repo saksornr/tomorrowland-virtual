@@ -371,6 +371,9 @@ const vertex=head+`
   varying vec4 traits;
   varying vec3 localP;
   varying float vDepth,worldHeight,portraitIndex;
+  #ifdef GPU
+    varying vec3 worldN;
+  #endif
   void main(){
     float slot=surface.x,part=surface.y;
     bool bare=state.w==1.||state.w==2.||(state.w==4.&&state.y<.54);
@@ -599,6 +602,9 @@ const vertex=head+`
     vec4 view=viewMatrix*vec4(world,1.);
     vec3 V=normalize(cameraPosition-world);
     N=normalize(vec3(N.x/orient.z,N.y,N.z/orient.w));
+    #ifdef GPU
+      worldN=N;
+    #endif
     float rim=pow(1.-sat(dot(N,V)),2.1);
     float sky=.5+.5*N.y;
     float surfaceHeight=P.y;
@@ -688,6 +694,9 @@ const fragment=head+portraitShader+`
   varying vec4 traits;
   varying vec3 localP;
   varying float vDepth,worldHeight,portraitIndex;
+  #ifdef GPU
+    varying vec3 worldN;
+  #endif
   // Roll off the brightest channel and apply its gain to the other two.
   // Compressing channels independently bleaches a face under a follow spot.
   vec3 complexion(vec3 light){
@@ -808,6 +817,9 @@ const fragment=head+portraitShader+`
         c+=vec3(.038,.047,.086);
       }
     }
+    #ifdef GPU
+      gNormal=normalize(worldN)*(gl_FrontFacing?1.:-1.);gRoughness=.72;gSpecular=vec3(.04);gClass=3.;gReflect=0.;
+    #endif
     gl_FragColor=vec4(finish(atmosphere(c,vDepth,worldHeight)),1.);
   }
 `;
@@ -842,7 +854,11 @@ function shadows(zones,uniforms){
         v=penumbra.z;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:'varying float v;void main(){gl_FragColor=vec4(.033,.016,.07,v);}'}));
+    fragmentShader:`varying float v;void main(){float a=v;
+      #ifdef GPU
+      a=a*(2.-a);
+      #endif
+      gl_FragColor=vec4(.033,.016,.07,a);}`}));
 }
 export function audience(scene,field,uniforms,terrain,counters=[],people=null){
   const zones=distribute(field,counters,terrain);

@@ -126,6 +126,10 @@ export async function mount(canvas,options){
   const gpu=options.device?await import('./gpu/device.js'):null;
   const renderer=gpu?new gpu.GPURenderer({canvas,device:options.device}):
     new T.WebGLRenderer({canvas,context:options.context,alpha:false,antialias:true,powerPreference:'high-performance'});
+  if(gpu){
+    renderer.surfaces=true;
+    if(options.onGpuError)renderer.onError=err=>options.onGpuError(err,renderer.frame);
+  }
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.04,310);
   const U=Object.assign(worldUniforms(),preciseUniforms());
   const loader=gpu?gpu.bitmapLoader:new T.TextureLoader();
@@ -295,14 +299,16 @@ export async function mount(canvas,options){
     if(!world.systems.length)for(const system of systems)world.add(system);
     world.enter();
     stage=-1;shot=0;side=false;
+    gpuScene?.resetCut();
     fit(true);
     return true;
   }
   const skyShow=effects(scene,U,park);
   const projectSun=sunShadows(renderer,scene,U);
   const projectCast=castShadows(renderer,scene,U);
-  const render=sceneryCache(renderer,scene,camera,U);
-  const develop=lens(renderer,scene,camera,U,rig);
+  let gpuScene=null;
+  const render=gpu?null:sceneryCache(renderer,scene,camera,U);
+  const develop=gpu?null:lens(renderer,scene,camera,U,rig);
   const gl=gpu?null:renderer.getContext(),card=gl?.getExtension('WEBGL_debug_renderer_info');
   const software=gpu?options.device.software:card&&/swiftshader|llvmpipe|software|lavapipe/i.test(gl.getParameter(card.UNMASKED_RENDERER_WEBGL));
   let w=0,h=0,current,target,base,drag=false,steering=false,magnification=1;
@@ -321,7 +327,7 @@ export async function mount(canvas,options){
   let solar=null;
   let dirty=true,pending=0,clock=0,prev=0,first=true,settled=false,fence=null;
   let lost=false,capture=null;
-  canvas.addEventListener('webglcontextlost',()=>{lost=true;capture?.(null);capture=null;cancelAnimationFrame(pending);observer.disconnect()},{once:true});
+  canvas.addEventListener('webglcontextlost',()=>{lost=true;capture?.(null);capture=null;cancelAnimationFrame(pending);observer.disconnect();gpuScene?.destroy()},{once:true});
   const project=vector(0,0,0);
   U.night.value=dusk;
   function request(){
@@ -355,7 +361,7 @@ export async function mount(canvas,options){
     base=frame(w,h,stage,shot,side,cue==='blue');
     if(current)base.angle=current.angle+shortest(base.angle-current.angle);
     target={...base};
-    if(instant||!current)current={...base};
+    if(instant||!current){current={...base};gpuScene?.resetCut()}
     request();
   }
   function resize(){
@@ -490,7 +496,9 @@ export async function mount(canvas,options){
     setField(U,selected);
     U.gi.value=Number(transportReady);
     if(canvas.dataset.bounce!==(transportReady?'on':'off'))canvas.dataset.bounce=transportReady?'on':'off';
-    const state=!tracing?'off':selected?'on':selected===false?'unavailable':'loading';
+    const rayState=gpuScene?.rays.status.state;
+    const state=!tracing?'off':gpuScene?rayState==='failed'?'unavailable':rayState==='ready'||rayState==='partial'?'on':'loading':
+      selected?'on':selected===false?'unavailable':'loading';
     if(canvas.dataset.tracing!==state){
       canvas.dataset.tracing=state;
       options.traceStatus?.(state);
@@ -519,7 +527,7 @@ export async function mount(canvas,options){
   }
   function draw(now){
     pending=0;
-    if(lost||document.hidden)return;
+    if(lost||document.hidden||gpu&&!gpuScene)return;
     if(fence){
       if(gpu?!fence.done:gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
         pending=requestAnimationFrame(draw);return;
@@ -617,8 +625,12 @@ export async function mount(canvas,options){
     const sunlightChanged=projectSun(camera,quality,exploring||attending()||desk()||!!solar);
     projectCast(camera,quality,attending()?stages[stage]:
       exploring&&journey.musicDistance<6?stages[journey.music]:null,travelLod);
-    const cache=quality===0&&!travelLod&&(!reduced||traveling||sunMoving)&&!capture;
-    develop(()=>render(cache,dirty||sunlightChanged||!exploring&&(moving||!settled)),quality>0,social.current);
+    if(gpuScene){
+      gpuScene.draw({quality,tracing,reduced,dt,clock,session:social.current,parkVisible:park.visible});
+    }else{
+      const cache=quality===0&&!travelLod&&(!reduced||traveling||sunMoving)&&!capture;
+      develop(()=>render(cache,dirty||sunlightChanged||!exploring&&(moving||!settled)),quality>0,social.current);
+    }
     if(capture){
       const done=capture;
       const frame=subject(exploring?journey:null,attending()&&stage===0&&cheer,(x,y,z)=>{
@@ -656,6 +668,8 @@ export async function mount(canvas,options){
   }
   const api={
     journey,world,camera,uniforms:U,
+    get gpu(){return gpuScene},
+    dispose(){lost=true;capture?.(null);capture=null;cancelAnimationFrame(pending);observer.disconnect();gpuScene?.destroy();renderer.dispose?.()},
     command(name,down){
       if(!exploring||frozen&&down)return false;
       simulate();
@@ -862,9 +876,11 @@ export async function mount(canvas,options){
       cheer=false;hands=0;
       spot=startingSpot(stage);
       // Cut at eye level so the lens never travels through the audience.
+      gpuScene?.resetCut();
       fit(wasAttending||attending()||desk());
     },
     reset(){
+      gpuScene?.resetCut();
       if(exploring){
         journey.yaw=journey.heading;journey.pitch=0;journey.zoom=1;request();return;
       }
@@ -885,6 +901,12 @@ export async function mount(canvas,options){
     quality(v){setting=v;ceiling=2;applyQuality()},
     cue(v){const reframe=stage===0&&shot===0&&((cue==='blue')!==(v==='blue'));cue=v;if(reframe)fit();else request()}
   };
+  if(gpu){
+    renderer.setSize(Math.max(1,canvas.clientWidth),Math.max(1,canvas.clientHeight),false);
+    const {createScene}=await import('./gpu/scene.js');
+    gpuScene=await createScene({renderer,scene,camera,U,rig,batches,boats,world,
+      textures:{day,dusk:sky,visions,botanical},onReady:request});
+  }
   const observer=new ResizeObserver(resize);
   resize();
   observer.observe(canvas);

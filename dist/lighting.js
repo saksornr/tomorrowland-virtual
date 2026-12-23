@@ -1002,6 +1002,9 @@ export function distantMaterial(uniforms){
         }else if(kind==12.)base*=texture2D(limestone,vWorld.xy*1.4).rgb*1.172;
         if(kind<8.)light+=vProps.y*mix(.0032,.0153,night);
         vec3 col=base*light+spill*.087;
+        #ifdef GPU
+          gNormal=N;gRoughness=.85;gSpecular=vec3(.04);gClass=kind>=16.&&kind<=19.?3.:1.;gReflect=0.;
+        #endif
         gl_FragColor=vec4(finish(atmosphere(col,vDepth,vWorld.y)),1.);
       }`
   });
