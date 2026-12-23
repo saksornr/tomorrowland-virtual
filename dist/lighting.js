@@ -420,6 +420,12 @@ const worldFragment=head+rayShader+triangleShader+solarShader+groundingShader+ca
       rough=.184+.12*smoothstep(.0,.114,waterGap)+.034*scratches;
       height=.00014*pore;
       wet=.31+.559*(1.-smoothstep(.013,.099,waterGap));
+    }else if(type==30.||type==31.){
+      // Vehicles: clear-coated paint and polished metal. Neither uses a
+      // world-space pattern, which would swim across a moving body.
+      metal=.95*(type-30.);
+      rough=.17+.05*metal;
+      wet=.92;
     }else if(type==28.){
       // The slightly scalloped sail panels and stitch lines follow the
       // local mast even when the boat pitches and rolls.
