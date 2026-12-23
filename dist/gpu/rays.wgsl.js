@@ -527,6 +527,7 @@ fn visibleNormal(u:vec2f,v:vec3f,alpha:f32)->vec3f{
 }
 fn distribution(nh:f32,alpha:f32)->f32{let a=alpha*alpha;let f=nh*nh*(a-1.)+1.;return a/(PI*f*f);}
 fn masking(nv:f32,alpha:f32)->f32{let a=alpha*alpha;return 2.*nv/(nv+sqrt(a+(1.-a)*nv*nv));}
+const SPARK=.12;
 // The lobe of a pixel for a given direction, times the cosine.
 fn response(n:vec3f,v:vec3f,l:vec3f,alpha:f32)->f32{
   let nl=dot(n,l);let nv=max(dot(n,v),.001);
@@ -932,8 +933,8 @@ const TAPS=8u;
       if(o.kind!=q.kind){continue;}
       w*=exp(-abs(dot(q.n,o.p-q.p))*90./(.02+q.z*(.4+2.*q.rough)))*exp(-abs(o.rough-q.rough)*9.)*pow(sat(dot(o.n,q.n)),6.);
     }
-    // Average compressed light, so that one spark does not fill the disc.
-    w/=1.+luminance(light.rgb);
+    // One spark must not fill the disc, so very bright light counts less.
+    w/=1.+luminance(light.rgb)*SPARK;
     sum+=light.rgb*w;total+=w;reach+=min(light.a,200.)*w;
   }
   if(total<=0.){textureStore(colorOut,id.xy,vec4f(0.,0.,0.,-1.));return;}
@@ -1034,7 +1035,7 @@ fn screenOf(p:vec3f)->vec3f{
       }
     }
   }
-  var c=toY(squeeze(now.rgb));
+  var c=now.rgb;
   var age=1.;
   var reach=now.a;
   if(old.weight>0.){
@@ -1045,12 +1046,13 @@ fn screenOf(p:vec3f)->vec3f{
     let box=sigma*mix(1.1,2.2,settled*sat(q.rough*3.+.35))+vec3f(.004,.002,.002);
     let off=abs(past-m1)/box;
     let far=max(off.x,max(off.y,off.z));
-    let kept=select(past,m1+(past-m1)/far,far>1.);
+    var kept=old.color.rgb;
+    if(far>1.){kept=expand(max(toRGB(m1+(past-m1)/far),vec3f(0.)));}
     age=min(old.age*mix(1.,.45,sat((far-1.)*.7))+1.,most);
     c=mix(kept,c,1./age);
     reach=mix(old.color.a,now.a,max(1./age,.15));
   }
-  textureStore(colorOut,id.xy,vec4f(expand(max(toRGB(c),vec3f(0.))),reach));
+  textureStore(colorOut,id.xy,vec4f(c,reach));
   textureStore(traitsOut,id.xy,describe(q,age));
 }
 `;
@@ -1088,8 +1090,8 @@ export const filterWGSL=common+skyWGSL+lobe+/* wgsl */`
   let alpha=q.rough*q.rough;
   let spread=alpha*2.2*own.a/(own.a+q.z)*frame.projection[1][1]*.5*R.size.y;
   let radius=min(spread*mix(1.,.3,sat(age/24.)),mix(2.,22.,sat(q.rough*1.7)));
-  var sum=own.rgb/(1.+luminance(own.rgb));
-  var total=1./(1.+luminance(own.rgb));
+  var total=1./(1.+luminance(own.rgb)*SPARK);
+  var sum=own.rgb*total;
   if(radius>.7){
     let spin=textureLoad(blue,(id.xy+43u)%textureDimensions(blue),0).x;
     let mine=luminance(own.rgb)/(1.+luminance(own.rgb));
@@ -1106,7 +1108,7 @@ export const filterWGSL=common+skyWGSL+lobe+/* wgsl */`
       var w=exp(-abs(dot(q.n,o.p-q.p))*90./(.02+q.z*(.4+2.*q.rough)))*exp(-abs(o.rough-q.rough)*9.);
       w*=pow(sat(dot(o.n,q.n)),mix(200.,12.,sat(q.rough*1.6)));
       w*=exp(-abs(y/(1.+y)-mine)*calm)*exp(-abs(c.a-own.a)/(own.a+c.a+.05)*1.5);
-      w/=1.+y;
+      w/=1.+y*SPARK;
       sum+=c.rgb*w;total+=w;
     }
   }
@@ -1133,8 +1135,8 @@ export const enlargeWGSL=common+skyWGSL+lobe+/* wgsl */`
   let at=vec2f(id.xy)/f32(R.full.z);let base=floor(at);let f=at-base;
   var sum=vec3f(0.);
   var total=0.;
-  var nearest=vec4f(0.,0.,0.,-1.);
-  var best=0.;
+  // The narrower the lobe, the more a small tilt of the surface matters.
+  let sharp=1.5/((q.rough*q.rough+.02)*(q.rough*q.rough+.02));
   for(var k=0u;k<4u;k++){
     let o=vec2f(f32(k&1u),f32(k>>1u));
     let p=min(vec2u(base+o),vec2u(R.size.xy)-1u);
@@ -1143,8 +1145,7 @@ export const enlargeWGSL=common+skyWGSL+lobe+/* wgsl */`
     let s=pixelAt(pixelOf(p));
     if(s.kind!=q.kind){continue;}
     let b=mix(1.-f,f,o);
-    var w=exp(-abs(dot(q.n,s.p-q.p))*120./(.02+q.z))*exp(-abs(s.rough-q.rough)*8.)*pow(sat(dot(s.n,q.n)),mix(48.,8.,q.rough))+1e-4;
-    if(w>best){best=w;nearest=c;}
+    var w=exp(-abs(dot(q.n,s.p-q.p))*120./(.02+q.z))*exp(-abs(s.rough-q.rough)*8.)*pow(sat(dot(s.n,q.n)),sharp)+1e-5;
     w*=b.x*b.y+.002;
     sum+=c.rgb*w;total+=w;
   }

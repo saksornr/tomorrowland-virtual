@@ -27,8 +27,8 @@ const web={
 };
 const scene=common+skyWGSL+lobe+traversal+shading;
 const draw=scene+/* wgsl */`
-struct Probe{kind:vec4f,walker:vec4f,before:vec4f}
-@group(1) @binding(0) var<uniform> probe:Probe;   // x: 0 island 1 props, y: noise in mirrors
+struct Probe{kind:vec4f,walker:vec4f,before:vec4f}   // kind: 1 for the props, rain
+@group(1) @binding(0) var<uniform> probe:Probe;
 struct Out{@location(0) color:vec4f,@location(1) normal:vec4f,@location(2) specular:vec4f,@location(3) velocity:vec2f}
 struct V{@builtin(position) at:vec4f,@location(0) p:vec3f,@location(1) uv:vec2f,@location(2) @interpolate(flat) tri:u32,@location(3) @interpolate(flat) tree:u32,@location(4) before:vec3f,@location(5) n:vec3f}
 @vertex fn corner(@builtin(vertex_index) i:u32,@builtin(instance_index) id:u32)->V{
@@ -93,8 +93,13 @@ fn wave(p:vec2f,k:vec2f,amp:f32,offset:f32,print:f32)->vec3f{
   var n=s.n;
   if(s.kind==30u){m.rough=clamp((s.p.x+2.)*.25,0.,1.)*.75;m.base=vec3f(.12);m.metal=0.;}
   if(s.kind==31u){m.rough=.05;m.metal=1.;}
+  // After rain, paving and grounds hold puddles.
+  if(probe.kind.y>0.&&n.y>.9&&!isLeaf(s.kind)){
+    let deep=smoothstep(.45,.6,noise(v.p.xz*2.3)*.6+noise(v.p.xz*7.1)*.4)*probe.kind.y;
+    m.wet=max(m.wet,deep);m.rough=mix(m.rough,.06,deep);m.base*=1.-.45*deep;
+  }
   let grain=noise4(v.p.xz*vec2f(90.,110.))-.5;
-  if(m.wet>.1){n=normalize(n+vec3f(grain.x,0.,grain.y)*.03*(1.-smoothstep(.002,.01,length(v.p-frame.eye.xyz)*frame.size.w)));}
+  if(m.wet>.1){n=normalize(n+vec3f(grain.x,0.,grain.y)*.03*(1.-smoothstep(.0,.1,.3-m.rough))*(1.-smoothstep(.002,.01,length(v.p-frame.eye.xyz)*frame.size.w)));}
   let f0=mix(vec3f(.04),m.base*m.base,m.metal);
   let c=linear(shade(s,m,-look,s.access.y));
   o.color=vec4f(select(c,m.base*m.base*.25,s.kind>=30u),1.);
@@ -255,7 +260,7 @@ export async function start(canvas,{width=320,height=180,quality='1',scene:kind=
   if(problem)problems.push(problem.message);
 
   const camera=new T.PerspectiveCamera(66,width/height,.008,191);
-  const state={drawn:'',time:12,walker:null,before:null,first:true,jitter:false,n:0,room:0,cut:true};
+  const state={drawn:'',time:12,walker:null,before:null,first:true,jitter:false,n:0,room:0,rain:0,cut:true};
   const names=()=>[frame.buffer,land.block,...land.samplers,day,dusk,noise,land.panorama,visions,botanical];
   const light={
     day:{night:0,nightfall:0,cue:0},gold:{night:1,nightfall:0,cue:0},blue:{night:1,nightfall:1,cue:1}
@@ -266,7 +271,7 @@ export async function start(canvas,{width=320,height=180,quality='1',scene:kind=
   }
   function setLight(name){for(const [k,x] of Object.entries(light[name]))U[k].value=x;state.drawn=''}
   function draws(e){
-    device.queue.writeBuffer(probe,0,new Float32Array([kind==='island'?0:1,0,0,0,...(state.walker||[0,0,0]),state.walker?1:0,...(state.before||state.walker||[0,0,0]),0]));
+    device.queue.writeBuffer(probe,0,new Float32Array([kind==='island'?0:1,state.rain,0,0,...(state.walker||[0,0,0]),state.walker?1:0,...(state.before||state.walker||[0,0,0]),0]));
     const groups=[...land.groups(names())];
     const pass=e.beginRenderPass({colorAttachments:[v.base,v.normal,v.specular,v.velocity].map(view=>({view,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]})),
       depthStencilAttachment:{view:v.depth,depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'store'}});
@@ -284,7 +289,7 @@ export async function start(canvas,{width=320,height=180,quality='1',scene:kind=
     const j=jitter?jitterAt(state.n):[0,0];
     const f={width,height,jitter:j,sun:U.sunKey.value,time:state.time,dt:1/60,night:U.night.value,haze:.084,cue:U.cue.value,nightfall:U.nightfall.value,concert:state.room,quality:Number(quality),cut:state.cut||clear};
     frame.update(camera,f);
-    const key=[...camera.matrixWorld.elements,...j,state.walker,state.before,state.time,U.night.value,U.cue.value].join();
+    const key=[...camera.matrixWorld.elements,...j,state.walker,state.before,state.time,state.rain,state.room,U.night.value,U.cue.value].join();
     const e=device.createCommandEncoder();
     rays.setMoving(state.moving||[]);
     land.write({eye:camera.position,previousColor:!state.first},rays.status.state==='ready');
@@ -364,9 +369,34 @@ export async function start(canvas,{width=320,height=180,quality='1',scene:kind=
     square:[[-.3,1.15,6.2],[-.2,1.6,-4]],
     props:[[0,.55,2.6],[0,.12,-1]]
   };
+  // Compare the pass with the reference, over the pixels that trace.
+  async function compare(){
+    const [a,b]=[await floats('reflection'),await floats('truth')];
+    let n=0,sumA=0,sumB=0,error=0;
+    for(let i=0;i<a.length;i+=4){
+      if(!(b[i+3]>0)||a[i+3]<.99)continue;
+      const y=(c,i)=>.2126*c[i]+.7152*c[i+1]+.0722*c[i+2],p=y(a,i),q=y(b,i);
+      n++;sumA+=p;sumB+=q;error+=Math.abs(p-q)/(q+.02+.1*Math.max(p,q));
+    }
+    return {pixels:n,mean:sumA/n,truth:sumB/n,error:error/n};
+  }
+  // How much a still picture moves from one frame to the next.
+  async function flicker(frames=6){
+    let last=null,sum=0,n=0;
+    for(let k=0;k<frames;k++){
+      await step();
+      const a=await floats('reflection');
+      if(last)for(let i=0;i<a.length;i+=4)if(a[i+3]>.9){
+        const p=.2126*a[i]+.7152*a[i+1]+.0722*a[i+2],q=.2126*last[i]+.7152*last[i+1]+.0722*last[i+2];
+        sum+=Math.abs(p-q)/(Math.max(p,q)+.02);n++;
+      }
+      last=a;
+    }
+    return sum/n;
+  }
   const e=eyes(0,startingSpot(0));
   places.stage=[[e.x,e.y,e.z],[e.x,e.y+.1,e.z-6]];
-  return {device,rays,U,state,camera,look,setLight,step,paint,picture,reference,floats,places,times,problems,batches,
+  return {device,rays,U,state,camera,look,setLight,step,paint,picture,reference,compare,flicker,floats,places,times,problems,batches,
     status:()=>({...rays.status,times,problems:problems.slice(0,8)}),
     still(){state.cut=true;state.drawn=''}};
 }
