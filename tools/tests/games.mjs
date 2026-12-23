@@ -322,4 +322,39 @@ function checkGeometry(geo,label){
   assert.equal(w.world.puppets.list.size,0,'No leaked decoy puppets');
 }
 
+// Use every system here. A stall used to lose the action button to punches,
+// and selecting a race from the phone could carry a land vehicle out to sea.
+{
+  const {world,journey,events,run}=createWorld();
+  const {games:g,vehicles:v,soakers,brawl}=world.byId;
+  for(const course of [...courses,courses[0],courses[0]]){
+    const [a,b]=course.gates;
+    assert(g.start(course.id),course.id);
+    const ride=v.current;
+    assert.equal(ride.kind,course.vehicle);
+    assert(Math.hypot(ride.x-a.x,ride.z-a.z)<=a.radius,'Inside the starting gate');
+    const yaw=Math.atan2(a.x-b.x,a.z-b.z);
+    assert(Math.cos(yaw-ride.heading)>.99&&Math.cos(yaw-journey.yaw)>.99,'Facing the next gate');
+    run(.1);
+    assert.equal(g.current.progress,1);
+    g.stop();
+  }
+  assert(!events.some(e=>e.type==='crime'),'Race entries are authorized');
+  for(const id of ['hands','pistol']){
+    assert(g.start('hoops'));
+    assert.equal(journey.mode,'walk');
+    soakers.equip(id);
+    g.stalls.active.meter=1;
+    assert.equal(g.current.meter,1);
+    world.command('attack',true);
+    world.command('attack',false);
+    assert.equal(g.current.score,3,'Action button shoots a basket with '+id);
+    assert(!brawl.ring.start(0),'No simultaneous matches');
+    g.stop();
+  }
+  assert(brawl.ring.start(0));
+  assert(!g.start('race-grand'));
+  run(.6);
+  assert.equal(soakers.current.id,'hands');
+}
 console.log('Games, stunts, collectibles, shops, tents, and boxing ring work.');

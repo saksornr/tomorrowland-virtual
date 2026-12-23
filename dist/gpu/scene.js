@@ -140,6 +140,10 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
 
     const last=cut?vpNow:vpLast;
     const encoder=device.createCommandEncoder({label:'Frame'});
+    // Assign the cones to layer 2 before collecting the transparent list.
+    // Otherwise the first overlay draws them again while writing their depth input.
+    const halfW=Math.ceil(w/2),halfH=Math.ceil(h/2);
+    rig.prepare(depthRecord,{width:halfW,height:halfH});
     const lists=renderer.renderSurface(encoder,scene,camera,views,{width:w,height:h,jitter,moment,linear:true,now:vpNow,last});
     const shade=post.ambient(encoder,{frame,depth:views.depth,normal:views.normal});
 
@@ -160,8 +164,6 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
       });
     }
 
-    const halfW=Math.ceil(w/2),halfH=Math.ceil(h/2);
-    rig.prepare(depthRecord,{width:halfW,height:halfH});
     renderer.renderBeams(encoder,scene,camera,beamsView,{width:halfW,height:halfH,jitter:[jitter[0]*halfW/w,jitter[1]*halfH/h],moment});
 
     renderer.renderOver(encoder,lists.transparent,camera,views,{width:w,height:h,jitter,moment,linear:true,now:vpNow,last});

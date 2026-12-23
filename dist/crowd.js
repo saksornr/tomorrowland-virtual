@@ -978,6 +978,7 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
   const draw=(camera,quality,concert,visitor=null,travel=false,mixing=false,anchor=camera.position)=>{
     const pov=!!visitor;
     const player=visitor?.mode?visitor:null;
+    const ring=player?.world?.byId?.brawl?.ring;
     if(player?.walking)welcome(player);
     else if(atCounters){
       atCounters=false;
@@ -1007,6 +1008,7 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
       actor:for(let k=0;k<data.length;k+=stride){
         const x=data[k],y=data[k+1],z=data[k+2],h=data[k+3];
         if(i===5&&k===hidden||away.size&&away.has((i<<20)+k))continue;
+        if(ring&&Math.abs(x-ring.spot.x)<ring.halfSize&&Math.abs(z-ring.spot.z)<ring.halfSize)continue;
         const center=y+.606*h;
         if(sound&&pov&&Math.abs(x-eye.x)<.734&&Math.abs(center-eye.y)<.398&&
           (x-eye.x)**2+(z-eye.z)**2<.734**2)sound.hear(i,k);

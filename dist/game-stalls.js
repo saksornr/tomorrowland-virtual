@@ -11,7 +11,7 @@ const {hypot,abs,round,max}=Math;
 export const stalls=[
   {
     id:'hoops',title:'Hoops',sign:0,x:-3.8,z:5.2,angle:PI/2,
-    detail:'Thirty seconds on the clock. Hit F in the gold zone to sink baskets.',
+    detail:'Thirty seconds on the clock. Shoot in the gold zone to sink baskets.',
     unit:'pts',lower:false,par:{bronze:6,silver:12,gold:18},reward:70
   },
   {
@@ -147,10 +147,10 @@ export function createStalls(world){
       }
     }
     if(def.id==='hoops'){
-      active={def,score:0,timer:30,shots:0,streak:0,meter:0,dir:1,word:'Time F at the gold peak'};
+      active={def,score:0,timer:30,shots:0,streak:0,meter:0,dir:1,word:'Shoot in the gold zone'};
     }else if(def.id==='cans'){
       resetCans();
-      active={def,score:0,tries:3,meter:0,dir:1,word:'3 balls left — press F near centre'};
+      active={def,score:0,tries:3,meter:0,dir:1,word:'3 throws · Aim for gold'};
     }else if(def.id==='bell'){
       if(puckMesh)puckMesh.position.y=puckMesh.userData.baseY;
       active={def,score:0,tries:3,meter:0,dir:1,puck:0,word:'Swing 1 of 3 — strike at peak!'};
@@ -162,7 +162,7 @@ export function createStalls(world){
         const d=decoy(world,m.position.x,m.position.z,{y:y+.14,height:.18});
         duckDecoys.push(d);
       }
-      active={def,score:0,timer:30,phase:0,word:'Splash ducks with water or F!'};
+      active={def,score:0,timer:30,phase:0,word:'Splash the ducks'};
     }else if(def.id==='danceoff'){
       const y=world.field?.floor?.(def.x,def.z)??0;
       const px=def.x-sin(def.angle)*2.25*metre,pz=def.z-cos(def.angle)*2.25*metre;
@@ -250,7 +250,7 @@ export function createStalls(world){
       // Direct water-blaster shot fallback for players without a soaked gun.
       const idx=duckMeshes.findIndex(m=>m.userData.down<=0);
       if(idx>=0)scoreDuck(idx);
-      active.word=`Splash! ${active.score} hits`;
+      active.word=`Splash! ${active.score} ${active.score===1?'hit':'hits'}`;
       return true;
     }
     return false;
@@ -258,6 +258,7 @@ export function createStalls(world){
   function command(name,down){
     if(!active)return false;
     if(active.def.id==='danceoff')return active.dance.command(name,down);
+    if(active.def.id==='ducks'&&world.byId.soakers?.current?.level>0)return false;
     if(name==='attack'&&down)return triggerAttack();
     return false;
   }
@@ -315,10 +316,11 @@ export function createStalls(world){
       objective:active.word,
       prompt:active.word,
       timer:active.timer??null,
+      meter:active.meter==null?null:clamp(active.meter),
       score:def.id==='danceoff'?active.dance.score:active.score,
       total:def.id==='danceoff'?active.dance.steps.length:def.id==='cans'?6:def.id==='bell'?100:null,
       progress:def.id==='danceoff'?active.dance.beat:def.id==='cans'?active.score:def.id==='bell'?active.score:null,
-      target:{x:def.x,z:def.z},
+      target:hypot(world.journey.x-def.x,world.journey.z-def.z)>.92?{x:def.x,z:def.z}:null,
       state:'playing'
     };
   }

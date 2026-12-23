@@ -21,7 +21,8 @@ export function obstacle(world,{sea=false,job=true,game=true}={}){
   if(j.seated)return 'Get up first';
   if(j.mode==='boat'&&!sea)return 'Go ashore first';
   if(stars(world)>0)return 'Lose security first';
-  if(world.byId.brawl?.fighting)return 'Finish the fight first';
+  if(world.byId.brawl?.fighting||world.byId.brawl?.ring?.active)return 'Finish the fight first';
+  if(world.byId.soakers?.match?.running)return 'Finish Splash Zone first';
   if(job&&world.byId.jobs?.current)return 'Finish your job first';
   if(game&&world.byId.games?.current)return 'Finish your game first';
   return '';

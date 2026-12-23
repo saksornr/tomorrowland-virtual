@@ -3,6 +3,7 @@
 import {T,Batch,TAU,alloy,cos,paint,sides,sin} from './model.js';
 import {glints,lightField} from './lighting.js';
 import {Brain} from './soak-brain.js';
+import {obstacle} from './job-rules.js';
 
 export const arena={
   x:-4.0,z:3.0,w:1.2,d:0.9,
@@ -110,7 +111,7 @@ export class Zone{
     }
     if(this.resting)return null;
     const d=this.near(body);
-    if(d>1.4)return null;
+    if(d>1.4||!body.walking||obstacle(this.kit.world))return null;
     return {label:'Start Splash Zone',distance:d,priority:.55,use:()=>this.start()};
   }
   spawnCrew(look,x,z,heading,crew,weapon,tub,skill){
@@ -127,7 +128,7 @@ export class Zone{
     return {puppet:p,gun,brain,crew,home:{x:at.x,z:at.z,heading}};
   }
   start(){
-    if(this.running)return false;
+    if(this.running||obstacle(this.kit.world))return false;
     const {world,gun,owned,people}=this.kit;
     // Equip a wet toy if the player walked in bare-handed.
     if(gun.wanted==='hands'){

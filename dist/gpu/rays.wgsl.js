@@ -1048,7 +1048,7 @@ fn screenOf(p:vec3f)->vec3f{
         let a=toY(squeeze(there.color.rgb));let b=toY(squeeze(surface.color.rgb));
         let scale=sigma+.01;
         let da=length((a-m1)/scale);let db=select(length((b-m1)/scale),1e6,surface.weight==0.);
-        let trust=select(smoothstep(.42,.2,q.rough),1.,surface.weight==0.);
+        let trust=select(1.-smoothstep(.2,.42,q.rough),1.,surface.weight==0.);
         // Where both agree with the picture, prefer the physical one.
         let k=trust*smoothstep(.0,1.,(db+.8)/(da+.3));
         old=Old(mix(surface.color,there.color,k),mix(surface.age,there.age,k),1.);

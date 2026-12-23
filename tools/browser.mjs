@@ -59,9 +59,10 @@ export async function serve(dir=root){
   return {url:'http://127.0.0.1:'+server.address().port+'/',close:()=>server.close()};
 }
 // gpu   true opens the WebGPU renderer on a software adapter
+// native   run installed Chrome with normal device and renderer selection
 // page  another page to open in place of the game (for shader harnesses)
 export async function open({hash='#roam/sunset',size=[960,540],gpu=false,query='',page:path='',dir=root,
-  touch=false,motion=true,quality='1',storage={},ready=true,timeout=75000}={}){
+  native=false,touch=false,motion=true,quality='1',storage={},ready=true,timeout=75000}={}){
   const free=await slot();
   let browser,server;
   const close=async()=>{await browser?.close().catch(()=>{});server?.close();free()};
@@ -70,7 +71,7 @@ export async function open({hash='#roam/sunset',size=[960,540],gpu=false,query='
     server=await serve(dir);
     // Without the ANGLE features Chromium cannot share a WebGPU canvas with
     // its compositor, and destroys the device on the first frame.
-    browser=await chromium.launch({args:['--use-angle=swiftshader','--ignore-gpu-blocklist',
+    browser=await chromium.launch(native?{channel:'chrome'}:{args:['--use-angle=swiftshader','--ignore-gpu-blocklist',
       ...gpu?['--use-gl=angle','--enable-unsafe-webgpu','--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE','--use-vulkan=swiftshader','--use-webgpu-adapter=swiftshader']:[]]});
     const context=await browser.newContext({viewport:{width:size[0],height:size[1]},hasTouch:touch,
       reducedMotion:motion?'no-preference':'reduce'});
@@ -79,7 +80,7 @@ export async function open({hash='#roam/sunset',size=[960,540],gpu=false,query='
     const page=await context.newPage(),errors=[];
     page.on('console',m=>{if(['error','warning'].includes(m.type())&&!/GPU stall|favicon/.test(m.text()))errors.push(m.text())});
     page.on('pageerror',e=>errors.push(String(e.stack||e)));
-    const renderer=gpu?'&renderer=webgpu':'&renderer=webgl';
+    const renderer=native?'':gpu?'&renderer=webgpu':'&renderer=webgl';
     await page.goto(server.url+(path||'?debug'+renderer+query+hash));
     if(ready&&!path)await page.waitForFunction(()=>globalThis.tmr&&document.body.classList.contains('ready')&&
       ['ready','basic'].includes(document.getElementById('island').dataset.people),null,{timeout,polling:200});

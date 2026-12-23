@@ -96,6 +96,22 @@ export const vehicles=world=>{
     id:'vehicles',last:null,
     get current(){return journey.mode==='ride'&&all.includes(journey.ride)?journey.ride:null},
     list:()=>all,
+    // Line up a race ride without taking an NPC's vehicle or starting a chase.
+    lineUp(kind,x,z,heading){
+      const current=api.current;
+      const ride=current?.kind===kind?current:api.nearest(x,z,60,v=>v.kind===kind&&v.slot!=null&&!v.rider);
+      if(current&&ride!==current&&!api.dismount(true))return false;
+      if(ride&&!settle(ride,x,z,heading,.54))return false;
+      const v=ride??api.spawn(kind,x,z,heading,{owned:true});
+      if(!v)return false;
+      v.owned=true;
+      if(!v.ridden&&!api.mount(v))return false;
+      journey.stop();
+      Object.assign(journey,{x:v.x,y:v.y,z:v.z,yaw:heading,heading,pitch:journey.first?0:v.def.camera[2],delay:0,speed:0});
+      Object.assign(v.cam,{x:v.x,y:v.y+v.hover,z:v.z,arm:0,fov:0});
+      v.weight=1;v.leaving=false;
+      return true;
+    },
     nearest(x,z,radius=2,test=null){
       let best=null,d=radius;
       for(const v of all){

@@ -211,11 +211,13 @@ export function phoneUI({world,tab,dismiss,toast,pin,stats,relearn}){
       }
     },
     shop(body){
+      const symbols={paint:'flower',property:'landscape',upgrade:'refill',water:'drop',toy:'soaker'};
       const cash=add(body,'<div class="wallet">'+icon('token',18)+'<b>'+number(world().cash)+'</b><span>to spend</span></div>');
       for(const s of shops()){
         for(const o of s.shop()){
           const poor=!o.owned&&(o.affordable===false||o.affordable==null&&o.price>world().cash);
-          const node=row(body,{symbol:o.owned?'checkCircle':o.kind==='paint'?'flower':o.kind==='property'?'landscape':o.kind==='upgrade'?'refill':'heart',
+          const symbol=o.id==='balloon'||o.id==='bubbles'?o.id:symbols[o.kind]??'heart';
+          const node=row(body,{symbol:o.owned?'checkCircle':symbol,
             title:o.title??o.name??o.id,detail:o.detail??o.note??'',note:o.owned?'Yours':number(o.price)+' coins'+(poor?' · Not enough yet':''),color:'#ff9fbf',
             buttons:o.owned?[]:[['Buy',()=>{
               if(result(s.buy(o.id),'','You can’t buy this right now'))toast('Bought '+(o.title??o.name));

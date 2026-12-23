@@ -103,7 +103,7 @@ export function worldUniforms(){
     moonDirection:{value:new T.Vector3(-.738,.302,-.866).normalize()},nightfall:{value:0},
     launch:{value:new T.Vector4(0,0,0,0)},roam:{value:0},reclining:{value:0},
     pov:{value:0},hdr:{value:0},fan:{value:0},theater:{value:0},t:{value:0},night:{value:1},beat:{value:0},thump:{value:.28},energy:{value:.46},
-    wetness:{value:0},rain:{value:0},
+    wetness:{value:0},rain:{value:0},clearance:{value:0},
     burstLight:{value:[new T.Vector4(),new T.Vector4()]},burstColor:{value:[new T.Vector3(),new T.Vector3()]},
     phase:{value:0},track:{value:-1},playing:{value:0},motion:{value:1},
     deskCue:{value:new T.Vector4(0,0,9,9)},
@@ -114,7 +114,7 @@ export function worldUniforms(){
 export const head=`
   uniform float roam,pov,hdr,fan,theater,cue,t,night,beat,thump,energy,phase,track,playing,motion,pixels,viewDepth,mapView,haze,fx;
   uniform vec3 sunsetSun,moonDirection,sunKey;
-  uniform float nightfall,clockSky;
+  uniform float nightfall,clockSky,clearance;
   uniform vec4 deskCue;
   uniform sampler2D noiseMap;
   float sat(float x){return clamp(x,0.,1.);}
@@ -361,6 +361,12 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
     const bool foliage=false;
     #else
     bool foliage=type>=16.&&type<=19.;
+    // The camera boom collides with walls, but can pass through leaves.
+    // Clear just the foliage between the lens and the player or their ride.
+    if(roam>.5&&foliage&&vDepth<clearance+.09){
+      float fade=smoothstep(clearance,clearance+.09,vDepth);
+      if(fade<=0.||hash(gl_FragCoord.xy)>fade)discard;
+    }
     if(pov<.5&&(foliage||type==21.)&&haze>.42&&vDepth<viewDepth*.846){
       // Fade overhanging scenery that would obscure the stage on close orbits.
       float fade=max(smoothstep(.787,.846,vDepth/viewDepth),smoothstep(.382,.504,viewMatrix[1][2]));

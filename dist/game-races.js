@@ -172,27 +172,10 @@ export function createRaces(world){
   function start(id){
     const course=courses.find(c=>c.id===id);
     if(!course)return false;
-    const first=course.gates[0];
-    const j=world.journey;
-    const veh=world.byId.vehicles;
-    // Move the visitor near the start gate (on water for slalom, on land otherwise).
-    if(course.kind==='sea'){
-      const v=veh?.nearest?.(first.x,first.z,6,o=>o.spec?.sea)??veh?.spawn?.('ski',first.x,first.z,first.yaw,{owned:true});
-      if(v&&veh?.mount&&j.mode!=='ride'){
-        v.place?.(first.x,first.z,first.yaw);
-        j.reset({x:first.x,z:first.z,yaw:first.yaw});
-        veh.mount(v);
-      }else{
-        j.x=first.x;j.z=first.z;j.yaw=j.heading=first.yaw;
-      }
-    }else if(j.mode==='ride'&&veh?.current){
-      veh.current.place?.(first.x,first.z,first.yaw);
-      j.x=first.x;j.z=first.z;j.heading=j.yaw=first.yaw;
-    }else{
-      j.reset({x:first.x,z:first.z,yaw:first.yaw});
-      const ride=veh?.nearest?.(first.x,first.z,2.5,o=>!o.spec?.sea&&!o.rider);
-      if(ride&&veh?.mount)veh.mount(ride);
-    }
+    // Vehicles face local -Z. Start on the line, looking at the next gate.
+    const [first,next]=course.gates;
+    const heading=atan2(first.x-next.x,first.z-next.z);
+    if(!world.byId.vehicles?.lineUp(course.vehicle,first.x,first.z,heading))return false;
     active={course,index:0,time:0,run:[],sampleAt:0};
     gates.show(course.gates,0,course.kind==='sea'?0x5fe0ff:hues.game,course.kind==='sea');
     world.emit('game',{id:course.id,title:course.title,state:'started'});
@@ -273,7 +256,7 @@ export function createRaces(world){
       id:course.id,title:course.title,
       objective:`Gate ${index+1} of ${course.gates.length}`,
       prompt:course.kind==='sea'?'Steer between the glowing buoys':'Pass through the glowing gates',
-      timer:time,total:course.gates.length,progress:index,
+      timer:time,elapsed:true,total:course.gates.length,progress:index,
       score:null,target:g?{x:g.x,z:g.z}:null,state:'playing'
     };
   }

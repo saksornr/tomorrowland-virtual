@@ -438,7 +438,6 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
     const side=material.side,cull=topology||p.points||side===T.DoubleSide?'none':side===T.BackSide?'front':'back';
     // Drawing upside down, as WebGL stores images, turns every triangle over.
     const ccw=!pass.upward!==!!mirrored;
-    const constants={upward:pass.upward?1:-1};
     const colour=material.colorWrite!==false;
     const targets=pass.formats.map((format,i)=>({format,writeMask:colour&&(!i||p.surfaceOut)?0xf:0,...!i&&this.blend(material)?{blend:this.blend(material)}:{}}));
     const depth=pass.depth?{format:'depth32float',depthWriteEnabled:!!(material.depthTest&&material.depthWrite&&!pass.readOnly),
@@ -446,10 +445,10 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
       ...material.polygonOffset&&!topology?{depthBias:Math.round(material.polygonOffsetUnits),depthBiasSlopeScale:material.polygonOffsetFactor}:{}}:undefined;
     pipeline=this.device.createRenderPipeline({
       label:p.label,layout:this.materialLayout(p,kinds).pipeline,
-      vertex:{module:p.vs,entryPoint:'vs',buffers:v.layouts,constants},
+      vertex:{module:p.vs,entryPoint:'vs',buffers:v.layouts},
       primitive:{topology:p.points?'triangle-strip':['triangle-list','line-list','line-strip'][topology],cullMode:cull,frontFace:ccw?'ccw':'cw'},
       ...depth?{depthStencil:depth}:{},
-      fragment:{module:p.fs,entryPoint:'fs',targets,constants}
+      fragment:{module:p.fs,entryPoint:'fs',targets}
     });
     this.pipelines.set(key,pipeline);this.info.pipelines++;
     return pipeline;
@@ -616,7 +615,9 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
       b.last=b.frame===this.frame-1&&b.generation===this.generation?b.at:at;b.at=at;b.frame=this.frame;
       const f=this.floats,i=at/4;
       f[i]=pass.jitter[0];f[i+1]=pass.jitter[1];f[i+2]=pass.width;f[i+3]=pass.height;
-      f[i+4]=pass.moment||0;f[i+5]=this.frame;f[i+6]=f[i+7]=0;
+      // Some fragment stages never read the orientation. An unused pipeline
+      // override is invalid on those stages, so carry it in the pass uniforms.
+      f[i+4]=pass.moment||0;f[i+5]=this.frame;f[i+6]=pass.upward?1:-1;f[i+7]=0;
       const {camera}=pass;
       for(const field of p.fields){
         const u=material.uniforms[field.name];

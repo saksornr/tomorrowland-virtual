@@ -22,10 +22,11 @@ const run=name=>new Promise(resolve=>{
   if(shard)env.SHARD=shard+'/'+shards;
   const child=spawn(process.execPath,[here+file+'.mjs'],{env});
   child.stdout.on('data',d=>out.push(d));child.stderr.on('data',d=>out.push(d));
-  child.on('close',code=>{
-    if(code)failed++;
-    console.log((code?'FAIL ':'pass ')+name+' '+((Date.now()-start)/1000).toFixed(1)+'s');
-    if(code)console.log(Buffer.concat(out).toString().slice(-4000));
+  child.on('close',(code,signal)=>{
+    // A child killed by a signal has a null exit code.
+    if(code!==0)failed++;
+    console.log((code!==0?'FAIL ':'pass ')+name+' '+((Date.now()-start)/1000).toFixed(1)+'s'+(signal?' '+signal:''));
+    if(code!==0)console.log(Buffer.concat(out).toString().slice(-4000));
     resolve();
   });
 });

@@ -271,6 +271,10 @@ export const brawl=world=>{
       return d>range||off>(d<.17?Math.max(1.9,wide):wide)?Infinity:d+.17*off-bonus;
     };
     const offer=(score,make)=>{if(score<close){close=score;best=make}};
+    if(ring.active){
+      const f=ring.opponent;
+      return ring.state==='round'&&f&&!f.down&&rate(f.x,f.z)<Infinity?f:null;
+    }
     for(const f of fighters){
       if(f.you||f.down||f.beaten||f.body.visible===false||Math.abs(f.y-journey.y)>.09)continue;
       offer(rate(f.x,f.z,f.hostile?.14:.03),()=>f);

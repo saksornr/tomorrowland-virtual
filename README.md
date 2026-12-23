@@ -68,6 +68,8 @@ Choose **Free Roam** or press **R** to start. Open the festival passport with **
 
 The island reacts to what you do. Press **K** or tap the phone to see jobs, games with your best results, vehicles, the shop and your stats. It also has shortcuts to the map, the album and the sound settings.
 
+Try **Phone → Games → Grand Island Loop** to start in a buggy facing the next gate. At Hoops, Knock Em Down or Ring The Bell, press **F**, pull **RT** or tap the attack button when the meter reaches gold.
+
 - **Jobs and games.** Gold diamonds on the map are the 12 story jobs and violet stars are games. Play island races, the water slalom, stunt ramps, carnival stalls and the dance-off, hunt collectibles and buy properties for passive income. The objective, its timer and your progress appear at the top, and a marker shows the way. After a failed job, the phone lets you try again.
 - **Fist fights.** Punch with **F** or the left mouse button. Hold **Q** to block, or press it while moving to dodge. Step into the West Gardens boxing ring for ranked rounds, or heal up at the First Aid tents. The left arc around the radar is your health and the right one your stamina.
 - **Water.** Pick a water toy with **Z**, the mouse wheel or **1–7**. Hold **F** or the left button to spray or throw, and **X** or the right button to aim. Buy toys and upgrades at the Soaker Shack, grab special pours at the Fizz Bar and join a match at the Splash Zone. The panel on the right shows the tank and the pressure. Pump with **R**, and hold it at a blue drop on the map to refill.
@@ -199,6 +201,8 @@ Character detail loads independently. A slow or failed download leaves a lighter
 ## Ray tracing
 
 Open Settings to change **Ray tracing**. It starts enabled and the browser remembers the selection. For the sharpest image, select Ultra. Auto can step down a level if the device repeatedly misses its frame budget. Lite caches the stationary part of the view until the camera or lighting changes. High and Ultra use a floating-point HDR pass where supported.
+
+On WebGPU, switch on **After the rain** in Settings to add puddles and ripples. Try [the gate at sunset](https://tomorrowland.saksorn.com/#roam/sunset) with ray tracing on, then switch to [daylight](https://tomorrowland.saksorn.com/#roam/day). Paths start dry and the browser remembers your choice.
 
 The renderer uses WebGPU by default on hardware GPUs, with automatic WebGL 2 fallback (`?renderer=webgpu` or `?renderer=webgl` forces a backend). On WebGPU, `gpu/rays.js` and `gpu/post.js` add ray-traced reflections, wet ground puddles, GTAO and contact shadows, volumetric light shafts, temporal anti-aliasing and filmic post-processing. On WebGL 2, primary surfaces are rasterized and shaders trace selected reflection, refraction and shadow rays through the scene. Water can reflect a boat outside the camera frame. Move around the Tidal stage to see the deck and equipment through the glass. The lighting of the MainStage stonework follows the show cues.
 

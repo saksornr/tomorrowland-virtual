@@ -4,6 +4,7 @@
 import {createRaces} from './game-races.js';
 import {createStalls} from './game-stalls.js';
 import {createWorld} from './game-world.js';
+import {obstacle} from './job-rules.js';
 
 export const games=world=>{
   const races=createRaces(world);
@@ -14,11 +15,14 @@ export const games=world=>{
   const stallIds=new Set(['hoops','cans','bell','ducks','danceoff']);
 
   function start(id){
+    const blocked=obstacle(world,{game:false});
+    if(blocked){world.toast(blocked);return false}
     if(raceIds.has(id)){
       stalls.stop(false);
       return races.start(id);
     }
     if(stallIds.has(id)){
+      if(world.journey.riding&&!world.byId.vehicles?.dismount(true))return false;
       races.stop(false);
       return stalls.start(id);
     }
@@ -67,7 +71,8 @@ export const games=world=>{
     },
     offer(journey){
       if(races.active||stalls.active)return null;
-      return bestOffer(bestOffer(races.offer(journey),stalls.offer(journey)),items.offer(journey));
+      const play=obstacle(world)?null:bestOffer(races.offer(journey),stalls.offer(journey));
+      return bestOffer(play,items.offer(journey));
     },
     blips:()=>[...races.blips(),...stalls.blips(),...items.blips()],
     save(){

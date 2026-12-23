@@ -132,6 +132,8 @@ export async function mount(canvas,options){
   }
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.04,310);
   const U=Object.assign(worldUniforms(),preciseUniforms());
+  U.wetness.value=gpu&&options.wet?1:0;
+  U.rain.value=U.wetness.value*.35;
   const loader=gpu?gpu.bitmapLoader:new T.TextureLoader();
   const loadImages=Promise.all(['dusk','day','fragment','sculptures','limestone','visions','botanical','expressions','terrain'].map(n=>loader.loadAsync(media(n+'.webp'))));
   const depth=asset('reliefs.bin').then(r=>r.arrayBuffer()).then(a=>new Uint8Array(a));
@@ -327,7 +329,14 @@ export async function mount(canvas,options){
   let solar=null;
   let dirty=true,pending=0,clock=0,prev=0,first=true,settled=false,fence=null;
   let lost=false,capture=null;
-  canvas.addEventListener('webglcontextlost',()=>{lost=true;capture?.(null);capture=null;cancelAnimationFrame(pending);observer.disconnect();gpuScene?.destroy()},{once:true});
+  let observer;
+  function visibilityChanged(){prev=simTime=0;request()}
+  function stopDrawing(){
+    lost=true;capture?.(null);capture=null;cancelAnimationFrame(pending);
+    observer?.disconnect();document.removeEventListener('visibilitychange',visibilityChanged);
+    gpuScene?.destroy();
+  }
+  canvas.addEventListener('webglcontextlost',stopDrawing,{once:true});
   const project=vector(0,0,0);
   U.night.value=dusk;
   function request(){
@@ -385,6 +394,7 @@ export async function mount(canvas,options){
     social.frame(camera,yaw,tilt,journey);
     U.theater.value=U.mapView.value=U.fan.value=0;
     U.pov.value=1;U.haze.value=.084;
+    U.clearance.value=journey.first?.075:Math.hypot(x-journey.x,z-journey.z)+.04;
     U.viewDepth.value=7.8;
     U.pixels.value=canvas.height*.5*camera.projectionMatrix.elements[5];
     horizon.value=social.current?.tilt??tilt;
@@ -526,6 +536,14 @@ export async function mount(canvas,options){
     }
   }
   function draw(now){
+    // Pipeline and resource creation can throw inside an animation callback,
+    // after mount() has already returned to the app.
+    try{drawFrame(now)}catch(error){
+      if(!gpu||!options.onGpuError)throw error;
+      options.onGpuError(error,renderer.frame);
+    }
+  }
+  function drawFrame(now){
     pending=0;
     if(lost||document.hidden||gpu&&!gpuScene)return;
     if(fence){
@@ -669,7 +687,7 @@ export async function mount(canvas,options){
   const api={
     journey,world,camera,uniforms:U,
     get gpu(){return gpuScene},
-    dispose(){lost=true;capture?.(null);capture=null;cancelAnimationFrame(pending);observer.disconnect();gpuScene?.destroy();renderer.dispose?.()},
+    dispose(){stopDrawing();renderer.dispose?.()},
     command(name,down){
       if(!exploring||frozen&&down)return false;
       simulate();
@@ -853,8 +871,15 @@ export async function mount(canvas,options){
       return selection;
     },
     refresh(){if(reduced)request()},
+    wet(on){
+      U.wetness.value=gpu&&on?1:0;
+      U.rain.value=U.wetness.value*.35;
+      gpuScene?.resetCut();
+      request();
+    },
     tracing(on){
       tracing=on;
+      gpuScene?.resetCut();
       if(on)for(let i=0;i<grids.length;i++){
         if(grids[i]===false){grids[i]=undefined;loading[i]=null}
       }
@@ -907,9 +932,9 @@ export async function mount(canvas,options){
     gpuScene=await createScene({renderer,scene,camera,U,rig,batches,boats,world,
       textures:{day,dusk:sky,visions,botanical},onReady:request});
   }
-  const observer=new ResizeObserver(resize);
+  observer=new ResizeObserver(resize);
   resize();
   observer.observe(canvas);
-  document.addEventListener('visibilitychange',()=>{prev=simTime=0;request()});
+  document.addEventListener('visibilitychange',visibilityChanged);
   return api;
 }

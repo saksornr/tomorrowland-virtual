@@ -2,6 +2,7 @@
 // opponents, rope boundaries, KO/TKO/decision rewards, and saved records.
 import {T,Batch,PI,TAU,sides,sin,cos,clamp,paint,lit,timber,alloy,brass,gold} from './model.js';
 import {lightField,glints} from './lighting.js';
+import {obstacle} from './job-rules.js';
 
 export const ringSpot={x:-12.2,z:8.8,yaw:PI/4};
 // 5.0 m square canvas inside the ropes (~0.625 units across, 0.3125 half).
@@ -177,13 +178,15 @@ export function boxingRing(scene){
   }
   function start(index=tier){
     if(state!=='idle')return false;
-    if(world.player.down>0||world.journey.mode!=='walk')return false;
+    if(world.journey.mode!=='walk'||obstacle(world))return false;
+    world.byId.soakers?.equip('hands');
     tier=clamp(Math.floor(index),0,boxers.length-1);
     const def=currentBoxer();
     const j=world.journey;
     savedYaw=j.yaw;
     j.reset({x:ringSpot.x,z:ringSpot.z+.18,yaw:0});
     j.heading=j.yaw=0;
+    if(!j.first)j.pitch=.36;
     world.player.health=world.player.max;
     you.breath=you.maxBreath;
     you.sparring=true;
@@ -292,9 +295,11 @@ export function boxingRing(scene){
     get round(){return round},
     get rounds(){return currentBoxer().rounds},
     get timer(){return timer},
+    get clock(){return state==='rest'?rest:state==='countdown'?countdown:timer},
     get opponent(){return opp},
     get outTime(){return outTime},
     get spot(){return ringSpot},
+    get halfSize(){return apronHalf},
     get mesh(){return mesh},
     start,forfeit,wake,
     enter(){shown=true;ensureMesh();if(mesh)mesh.visible=true},
@@ -316,7 +321,7 @@ export function boxingRing(scene){
     offer(body){
       if(state!=='idle'||!body?.walking||world.player.down>0)return null;
       const d=Math.hypot(body.x-ringSpot.x,body.z-ringSpot.z);
-      if(d>.85)return null;
+      if(d>.85||obstacle(world))return null;
       const def=currentBoxer();
       return {
         label:`Box ${def.name} (Win +${def.reward})`,

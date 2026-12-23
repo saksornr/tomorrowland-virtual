@@ -7,7 +7,7 @@ import {nearestLight,readTime} from './daylight.js';
 export const routes=['mainstage',...stages.slice(1).map(s=>s.id)];
 export const urlStage=()=>routes.indexOf(location.hash.slice(1).toLowerCase().split('/')[0]);
 export const scenes=cameraList(0).map(c=>c.id);
-export const lighting={sunset:'gold',midnight:'blue',daylight:'day'};
+export const lighting={sunset:'gold',midnight:'blue',daylight:'day',day:'day'};
 export function preset(dusk){
   const stage=urlStage();
   const [place,time,angle,stop]=location.hash.slice(1).toLowerCase().split('/');

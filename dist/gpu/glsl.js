@@ -724,7 +724,7 @@ class Stage{
         return is(type,`bitcast<${typeName(type)}>(${codes()})`);
       }
       case 'dFdx':return is(t,`dpdx(${codes()})`);
-      case 'dFdy':return {type:t,code:`dpdy(${codes()})*upward`};
+      case 'dFdy':return {type:t,code:`dpdy(${codes()})*now_material.moment.z`};
       case 'fwidth':return is(t,`fwidth(${codes()})`);
       case 'texture':case 'texture2D':{
         const [map,uv,bias]=a;
@@ -840,7 +840,7 @@ export function translate({vertex,fragment,defines={},points=false,velocity=fals
   if(points)extra.push(`@location(${next++}) at_point:vec2f`);
   if(velocity)extra.push(`@location(${next++}) clip_now:vec3f`,`@location(${next++}) clip_last:vec3f`);
   const link=`struct Link{@builtin(position) at_:vec4f${links.map(v=>`,@location(${v.location}) ${safe(v.name)}:${typeName(v.type)}`).join('')}${extra.map(x=>','+x).join('')}}`;
-  const common='diagnostic(off,derivative_uniformity);\noverride upward:f32=1.;'; // 1 if row 0 is the bottom, as in WebGL
+  const common='diagnostic(off,derivative_uniformity);';
   vs.used.add('gl_Position');vs.globals.get('gl_Position').code='g_gl_Position';
   const vertexCode=[common,blocks(vs),link,
     `struct In{${inputs.join(',')}}`,
@@ -856,7 +856,7 @@ export function translate({vertex,fragment,defines={},points=false,velocity=fals
     points?`let corner=vec2f(f32(in.corner&1u),f32(in.corner>>1u));
 let radius=max(1.,${vs.used.has('gl_PointSize')?'g_gl_PointSize':'1.'})/now_material.screen.zw;
 clip=vec4f(clip.xy+(corner*2.-1.)*radius*clip.w,clip.zw);`:'',
-    'clip=vec4f((clip.xy+now_material.screen.xy*clip.w)*vec2f(1.,-upward),(clip.z+clip.w)*.5,clip.w);',
+    'clip=vec4f((clip.xy+now_material.screen.xy*clip.w)*vec2f(1.,-now_material.moment.z),(clip.z+clip.w)*.5,clip.w);',
     `return Link(clip${links.map(v=>',v_'+v.name).join('')}${points?',vec2f(corner.x,1.-corner.y)':''}${velocity?',clip_now,clip_last.xyw':''});}`
   ].filter(Boolean).join('\n');
 
@@ -875,7 +875,7 @@ clip=vec4f(clip.xy+(corner*2.-1.)*radius*clip.w,clip.zw);`:'',
   }
   if(depth){outputs.push('@builtin(frag_depth) depth:f32');writes.push(code('gl_FragDepth'))}
   const start=[
-    uses('gl_FragCoord')?`${code('gl_FragCoord')}=vec4f(link.at_.x,select(now_material.screen.w-link.at_.y,link.at_.y,upward>0.),link.at_.zw);`:'',
+    uses('gl_FragCoord')?`${code('gl_FragCoord')}=vec4f(link.at_.x,select(now_material.screen.w-link.at_.y,link.at_.y,now_material.moment.z>0.),link.at_.zw);`:'',
     uses('gl_FrontFacing')?`${code('gl_FrontFacing')}=facing;`:'',
     uses('gl_PointCoord')?`${code('gl_PointCoord')}=${points?'link.at_point':'vec2f(.5)'};`:'',
     uses('gl_FragDepth')?`${code('gl_FragDepth')}=link.at_.z;`:'',

@@ -30,6 +30,7 @@ const config={
   dusk:inRange(storage.get('dusk'),[true,false],true),
   quality:inRange(storage.get('quality'),['auto','0','1','2'],'auto'),
   tracing:inRange(storage.get('tracing'),[true,false],true),
+  wet:inRange(storage.get('wet'),[true,false],false),
   motion:inRange(storage.get('motion'),[true,false],!reducedMedia.matches),
   labels:inRange(storage.get('labels'),[true,false],true),
   ambient:inRange(storage.get('ambient'),[true,false],false),
@@ -392,6 +393,7 @@ function setOption(key,val){
   if(key==='labels'){$('markers').hidden=!val;pins.measure();poster()}
   if(key==='tracing'){view?.tracing(val);traceStatus(val?canvas.dataset.tracing==='on'?'on':'loading':'off')}
   if(key==='quality')view?.quality(val);
+  if(key==='wet')view?.wet?.(val);
   if(key==='sync'){view?.sync(val);lamp(light)}
   if(key==='ambient'){
     ambient();
@@ -562,6 +564,7 @@ function settings(){
       ${still?'<div class="sect"><h3>Gallery view</h3><p>3D graphics are unavailable here. You can still explore the stage views, play music and plan your weekend.</p></div>':
        '<div class="sect"><h3>Graphics quality</h3><div class="segmented" role="group" aria-label="Graphics quality">'+choices.map((v,i)=>'<button data-quality="'+variant[i]+'" aria-pressed="'+(config.quality===variant[i])+'">'+v+'</button>').join('')+'</div><p id="qualityNote">'+descriptions[variant.indexOf(config.quality)]+'</p></div>'}
       ${still?'':toggle('tracing','Ray tracing',rayNotes[config.tracing?canvas.dataset.tracing||'loading':'off'])}
+      ${!still&&canvas.dataset.renderer==='webgpu'?toggle('wet','After the rain','Add puddles and ripples to the island paths. Turn on ray tracing to see reflections.'):''}
       ${still?'':toggle('motion','Motion','Animate the crowd, water and stage effects.')}
       ${still?'':toggle('labels','Stage labels','Show stage names on the island map.')}
       ${still?'':toggle('sync','Music sync','Follow the beat and lighting cues on MainStage.')}
@@ -783,6 +786,7 @@ function bindCanvas(el){
     }});
   el.addEventListener('webglcontextlost',e=>{
     e.preventDefault();
+    if(el!==canvas)return;
     if(autoWebGPU&&gpuFallback)gpuFallback('GPU context lost');
     else gallery();
   });
@@ -1024,7 +1028,12 @@ async function load(allowWebGPU=true){
     if(fellBack||still)return;
     fellBack=true;autoWebGPU=false;gpuFallback=null;
     console.warn('Falling back to WebGL 2:',reason);
+    halt();
+    if(view?.world?.enabled)view.world.save();
+    roamHud?.end();roamHud=null;
     view?.dispose?.();view=null;
+    body.classList.remove('ready');
+    showLoader(true);
     device?.destroy?.();
     replaceCanvas();
     load(false).catch(error=>{console.warn('Using festival gallery',error);gallery()});
@@ -1036,7 +1045,7 @@ async function load(allowWebGPU=true){
   $('roam').hidden=false;
   const [{mount},{roamUI}]=await Promise.all([import('./view.js'),import('./roam-ui.js')]);
   if(still)return;
-  const initial={stage,shot,context,device,dusk:light!=='day',quality:config.quality,tracing:config.tracing,traceStatus,
+  const initial={stage,shot,context,device,dusk:light!=='day',quality:config.quality,tracing:config.tracing,wet:config.wet,traceStatus,
     reduced:!config.motion,player:radio,pins,ready:activate,sync:config.sync};
   initial.progress=storage.get('passport')||{};
   initial.waitForGuest=roaming&&!!(atGate(arrival)||playing(arrival)||savedLead(initial.progress));
@@ -1046,7 +1055,7 @@ async function load(allowWebGPU=true){
   initial.status=body=>roamHud?.status(body);
   initial.nearby=social.update;
   initial.storage=storage;initial.toast=toast;
-  if(fallbackOnError)initial.onGpuError=(err,frame)=>{if(frame<5)fallback(err)};
+  if(fallbackOnError)initial.onGpuError=err=>fallback(err.message||err);
   let world;
   try{
     world=await mount(canvas,initial);
@@ -1054,7 +1063,7 @@ async function load(allowWebGPU=true){
     if(fallbackOnError){fallback(error);return}
     throw error;
   }
-  if(still||fellBack&&device)return;
+  if(still||fellBack&&device){world.dispose();return}
   view=world;
   // Automated checks drive the same API as the controls.
   if(params.has('debug'))globalThis.tmr=world;
@@ -1073,6 +1082,7 @@ async function load(allowWebGPU=true){
   if(facingCrowd)view.faceCrowd(true,true);
   if(initial.quality!==config.quality)view.quality(config.quality);
   if(initial.tracing!==config.tracing)view.tracing(config.tracing);
+  if(initial.wet!==config.wet)view.wet(config.wet);
   if(initial.reduced===config.motion)view.motion(config.motion);
   if(initial.sync!==config.sync)view.sync(config.sync);
   lamp(light);

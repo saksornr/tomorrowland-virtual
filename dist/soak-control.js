@@ -161,6 +161,7 @@ export const soakers=world=>{
   function bounce(b){world.emit('bounce',{x:b.x,y:b.y,z:b.z,weapon:b.weapon,by:b.owner})}
 
   function equip(id){
+    if(id!=='hands'&&world.byId.brawl?.ring?.active)return false;
     if(!owned.has(id))return false;
     if(gun.wanted===id)return true;
     if(gun.wanted!=='hands')spare=gun.wanted;

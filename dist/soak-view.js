@@ -51,7 +51,9 @@ const jetFragment=head+skyShader+`
     vec3 col=liquid(P,N,V,dye.rgb,dye.w,.25,cover);
     // Strands of trapped air run the length of the jet.
     float air=smoothstep(.55,.9,noise(vec2(s*.8,y*5.+11.)));
-    col+=air*mix(vec3(.2),vec3(.06)+lamps*.25,night);
+    float core=(1.-y*y)*(1.-.5*broken);
+    col+=air*mix(vec3(.24),vec3(.12)+lamps*.25,night)+dye.rgb*core*.32;
+    cover=max(cover,.44+.32*core);
     if(info.w>.01){
       vec3 white=mix(vec3(.86,.9,.95),vec3(.3,.32,.42)+lamps*.55,night)*(.72+.28*N.y);
       col=mix(col,white*mix(vec3(1.),dye.rgb,.3),info.w);cover=mix(cover,.95,info.w);

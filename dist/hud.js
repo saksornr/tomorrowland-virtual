@@ -43,12 +43,23 @@ export function readHud(world,out={}){
   out.vehicle=ride?ride.name??ride.spec?.name??'':out.boating?'Launch':'';
   out.speed=ride||out.boating?Math.abs(finite(ride?.speed,finite(j.speed))):0;
   out.top=ride?finite(ride.top??ride.spec?.top,1.9):2.958;
-  const job=byId.jobs?.current,game=byId.games?.current,task=job||game;
+  const ring=byId.brawl?.ring,match=byId.soakers?.match;
+  const job=byId.jobs?.current,game=byId.games?.current??(match?.running?{
+    title:match.title,timer:match.timer,objective:'Blue '+match.score+' · Coral '+match.other,
+    progress:match.score,total:match.total
+  }:ring?.active?{
+    title:ring.opponent?.name??'Boxing',timer:ring.clock,
+    objective:(ring.state==='rest'?'Break before round ':'Round ')+ring.round+' of '+ring.rounds,
+    progress:ring.opponent?.health,total:ring.opponent?.max
+  }:null),task=job||game;
   out.task=job?'job':game?'game':null;
   out.title=task?.title??'';
   out.failed=job?.state==='failed';
   out.objective=(out.failed&&job.reason)||(task?.objective??task?.prompt??'');
   out.timer=Number.isFinite(task?.timer)?task.timer:null;
+  out.elapsed=!!task?.elapsed;
+  out.meter=Number.isFinite(task?.meter)?clamp(task.meter):null;
+  out.timing=out.meter==null?'':task.id;
   out.score=job||game?.score==null?null:game.score;
   out.total=finite(task?.total);
   out.progress=task?.progress==null?null:finite(task.progress);
@@ -144,7 +155,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     waitingTips.push(id);
   }
   function showTip(now){
-    if(!waitingTips.length||now<tipAt||state.down||el.verdict.classList.contains('on'))return;
+    if(!waitingTips.length||now<tipAt||state.down||state.task||el.verdict.classList.contains('on'))return;
     const id=waitingTips.shift(),[keys,touch=keys,pad=keys]=hints[id];
     tip(document.body.classList.contains('gamepad')?pad:matchMedia('(pointer:coarse)').matches?touch:keys);
     tipAt=now+9000;
@@ -195,18 +206,22 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   }
 
   // One tile per tool, or a compact answer to a job's question.
-  function drawTools(w){
+  function drawTools(w,selected){
     const s=w.byId.soakers;
     const all=(Array.isArray(s?.tools)?s.tools:s?.tools?.()??[]).filter(t=>t&&t.owned!==false&&!t.locked);
     if(all.length<2)return false;
-    const key=all.map(t=>t.id+round(20*(t.capacity>0?finite(t.level)/t.capacity:finite(t.level)))).join()+state.tool;
+    const key=all.map(t=>t.id+round(20*(t.capacity>0?finite(t.level)/t.capacity:finite(t.level)))).join()+selected;
     put('strip',key,()=>{
       el.toolStrip.innerHTML=all.map((t,i)=>{
         const slot=t.slot??i+1,level=t.capacity>0?clamp(finite(t.level)/t.capacity):Number.isFinite(t.level)?clamp(t.level):null;
-        return '<button type="button" data-slot="'+slot+'" aria-pressed="'+(t.id===state.tool)+'"><i>'+icon(toolIcon(t),22)+'</i><span></span>'+
+        return '<button type="button" data-slot="'+slot+'" aria-pressed="'+(t.id===selected)+'"><i>'+icon(toolIcon(t),22)+'</i><span></span>'+
           (slot<8?'<kbd>'+slot+'</kbd>':'')+(level==null?'':'<b style="--level:'+level.toFixed(2)+'"></b>')+'</button>';
       }).join('');
-      all.forEach((t,i)=>text(el.toolStrip.children[i].querySelector('span'),t.short??t.name??t.id));
+      all.forEach((t,i)=>{
+        const button=el.toolStrip.children[i];
+        text(button.querySelector('span'),t.short??t.name??t.id);
+        button.setAttribute('aria-label',t.name??t.id);
+      });
     });
     return true;
   }
@@ -269,7 +284,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       else if(!e.stars)announce('Security has given up');
     });
     w.on('tool',e=>{
-      const more=drawTools(w);
+      const more=drawTools(w,e.id);
       if(more)reveal(el.toolStrip,1700);
       reveal(el.tool,3600);
       if(!/hands|fist/.test(e.id||''))suggest('soaker');
@@ -297,7 +312,11 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       else if(e.state==='failed')card('Job failed',e.title??'',e.reason??w.byId.jobs?.current?.reason??e.objective??'','coral',4200);
     });
     w.on('game',e=>{
-      if(/^(start|started)$/.test(e.state)){card('Game on',e.title??w.byId.games?.current?.title??'','','violet',2200);return}
+      if(/^(start|started)$/.test(e.state)){
+        // The ref already announces the bout. Keep the centre clear for the first punch.
+        if(e.id!=='boxing')card('Game on',e.title??w.byId.games?.current?.title??'','','violet',1700);
+        return;
+      }
       if(!/^(done|finish|finished|won|over|end|ended|complete|failed|lost)$/.test(e.state))return;
       add('games');
       const best=e.best!=null&&e.score!=null&&e.best===e.score;
@@ -392,17 +411,22 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     });
     text(task.title,state.title);
     let detail=state.objective;
+    if(state.timing)detail=(document.body.classList.contains('gamepad')?'RT':matchMedia('(pointer:coarse)').matches?'Tap attack':'F')+' · '+detail;
     if(state.failed)detail=(detail?detail+' · ':'')+(document.body.classList.contains('gamepad')?'View':matchMedia('(pointer:coarse)').matches?'Phone':'K')+' to try again';
     text(task.text,detail);
     const key=state.title+detail;
     if(key!==taskKey){taskKey=key;restart(el.objective,'fresh')}
     const tally=state.total>1&&state.progress!=null?count(state.progress)+' / '+count(state.total):
       state.score!=null?(typeof state.score==='number'?count(state.score):String(state.score)):'';
-    const time=state.failed?'':state.timer!=null?countdown(state.timer):'';
+    const time=state.failed?'':state.timer!=null?countdown(state.elapsed?Math.floor(state.timer):state.timer):'';
     text(task.time,time&&tally?time+'  ·  '+tally:time||tally);
     put('taskTime',!!(time||tally),v=>{task.time.hidden=!v});
-    flag(el.objective,'late',!state.failed&&state.timer!=null&&state.timer<=10);
-    const share=state.cargo??(state.total>0&&state.progress!=null?clamp(state.progress/state.total):
+    flag(el.objective,'late',!state.failed&&!state.elapsed&&state.timer!=null&&state.timer<=10);
+    put('timing',state.timing,v=>{
+      if(v)el.objective.dataset.timing=v;
+      else delete el.objective.dataset.timing;
+    });
+    const share=state.meter??state.cargo??(state.total>0&&state.progress!=null?clamp(state.progress/state.total):
       state.progress!=null&&state.progress<=1?clamp(state.progress):null);
     put('taskBar',share!=null&&!state.failed,v=>{task.bar.hidden=!v});
     if(share!=null)put('taskShare',round(share*200)/200,v=>{task.bar.value=v});
@@ -476,6 +500,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     });
     // The tool in hand.
     put('tool',state.tool+state.toolName,()=>{
+      delete shown.waterLevel;
       el.tool.children[0].innerHTML=icon(state.toolIcon,24);
       text(el.tool.querySelector('strong'),state.toolName||'Bare hands');
       $('hit').firstElementChild.innerHTML=icon(state.toolIcon,30);
@@ -485,7 +510,8 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       el.roamHud.dataset.tool=state.tool;
     });
     if(state.wet){
-      put('waterLevel',round(state.water*100),v=>{
+      put('waterLevel',state.waterName+round(state.water*100),()=>{
+        const v=round(state.water*100);
         el.water.style.setProperty('--level',v);
         $('swap').style.setProperty('--level',v);
         text(el.tool.querySelector('span'),v<1?'Empty':(state.waterName?state.waterName+' · ':'')+v+'%');

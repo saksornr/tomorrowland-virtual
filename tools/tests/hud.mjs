@@ -303,7 +303,7 @@ Object.assign(globalThis,{
   world.emit('tool',{id:'bubbles',name:'Bubble Blaster'});
   hud.status(journey);
   assert.equal(getEl('toolStrip').children.length,7,'All 7 tools shown in strip');
-  assert(getEl('toolStrip').innerHTML.includes('data-slot="7"'),'Slot 7 button rendered');
+  assert(getEl('toolStrip').innerHTML.includes('data-slot="7" aria-pressed="true"'),'Slot 7 highlighted immediately');
   assert(getEl('toolStrip').innerHTML.includes('<kbd>7</kbd>'),'Slot 7 shows keycap 7');
   assert(getEl('tool').classList.contains('low'),'Low water flagged');
 
@@ -348,6 +348,14 @@ Object.assign(globalThis,{
   world.emit('game',{id:'slalom',state:'start',title:'Bay Slalom'});
   hud.status(journey);
   assert.equal(getEl('objective').dataset.mood,'violet');
+  game={...game,timer:4.8,elapsed:true};
+  hud.status(journey);
+  assert(!getEl('objective').classList.contains('late'),'Elapsed race times do not warn');
+  assert(getEl('objective').querySelector('time').textContent.includes('0:04'));
+  game={id:'hoops',title:'Hoops',meter:.85,timer:21,objective:'Shoot in the gold zone'};
+  hud.status(journey);
+  assert.equal(getEl('objective').dataset.timing,'hoops');
+  assert.equal(getEl('objective').querySelector('progress').value,.85);
   world.emit('game',{id:'slalom',state:'done',title:'Bay Slalom',score:900,best:900,medal:'gold',reward:80});
   assert.equal(hud.stats.games,1);
   assert.equal(getEl('card').children[0].textContent,'New personal best');
