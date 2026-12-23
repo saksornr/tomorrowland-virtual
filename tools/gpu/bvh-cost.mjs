@@ -1,7 +1,7 @@
 // What a reflection ray costs in trees with two, four and eight children.
 //   node tools/gpu/bvh-cost.mjs [rays]
 import {binary,fold,build,corners,hitTriangle,trace,meshArrays,WIDTH,LEAF} from '../../dist/gpu/bvh.js';
-import {island,readAsset} from './island.mjs';
+import {island,readAsset} from './island.js';
 
 const rays=Number(process.argv[2])||4000;
 const {zones}=await island(readAsset);

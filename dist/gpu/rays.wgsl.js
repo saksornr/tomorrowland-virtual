@@ -87,7 +87,7 @@ fn goldenHour(look:vec3f,cloud:vec3f,cirrus:vec3f,az:f32,altitude:f32,lod:f32)->
   return c;
 }
 fn moonSky(look:vec3f,elevation:f32,hills:vec3f)->vec3f{
-  let up=max(0.,look.y),chord=look.xz/(1.+up);
+  let up=max(0.,look.y);let chord=look.xz/(1.+up);
   let veil=vapor(look.xz*vec2f(4.61,6.4)/(.176+up)+vec2f(-.009,.004)*frame.time.x);
   let opacity=smoothstep(.493,.74,veil);
   var c=mix(vec3f(.065,.112,.253),vec3f(.013,.018,.064),sqrt(smoothstep(.024,.94,up)));
@@ -104,8 +104,8 @@ fn midnight()->f32{
   return max(nightfall(),night()*cue()*(1.-R.moon.w)*(1.-smoothstep(.192,.383,frame.scene.x)));
 }
 fn skyColor(look:vec3f,lod:f32)->vec3f{
-  let az=atan2(look.x,-look.z)*.63661977,el=asin(clamp(look.y,-1.,1.));
-  let t=frame.time.x,roam=R.dusk.w,room=theater(),dark=midnight();
+  let az=atan2(look.x,-look.z)*.63661977;let el=asin(clamp(look.y,-1.,1.));
+  let t=frame.time.x;let roam=R.dusk.w;let room=theater();let dark=midnight();
   var v=.121+el*mix(.83,2.91,R.moon.w);
   v=select(.121*exp((v-.121)/.121),v,v>.121);
   let clouds=smoothstep(.21,.39,v);
@@ -120,7 +120,7 @@ fn skyColor(look:vec3f,lod:f32)->vec3f{
   if(room+roam>.001){
     let arc=az*.72-sign(az)*.44*smoothstep(.885,2.,abs(az));
     let q=vec2f(arc+.52+t*.00069,el*.704+.246);
-    let cloud=dayAt(q,lod),cirrus=duskAt(q+vec2f(.084,-.037),lod);
+    let cloud=dayAt(q,lod);let cirrus=duskAt(q+vec2f(.084,-.037),lod);
     let hazeDay=mix(vec3f(.933,.94,.96),vec3f(.173,.445,.689),smoothstep(-.1,1.,el));
     let glare=1.-sat(dot(look,R.key.xyz));
     let blue=mix(hazeDay,cloud*vec3f(.939,1.,1.04),.69)+vec3f(1.,.916,.746)*(.35*exp(-glare*8.)+1.54*exp(-glare*115.));
@@ -197,7 +197,7 @@ fn leafUV(kind:u32,s:vec2f)->vec2f{
 // Palm fronds and flowers are cards with a cut-out texture.
 fn solidLeaf(tri:u32,uv:vec2f,base:u32)->bool{
   let id=vertexIds(tri,base);
-  let a=verts[id.x],b=verts[id.y],c=verts[id.z];
+  let a=verts[id.x];let b=verts[id.y];let c=verts[id.z];
   let s=(vec2f(vec2u(a.y,a.z)>>vec2u(24u))*(1.-uv.x-uv.y)+vec2f(vec2u(b.y,b.z)>>vec2u(24u))*uv.x+
     vec2f(vec2u(c.y,c.z)>>vec2u(24u))*uv.y)/255.;
   return textureSampleLevel(botanical,smoothly,leafUV((a.x>>20u)&31u,s),1.).a>.431;
@@ -209,30 +209,30 @@ fn walk(o:vec3f,d:vec3f,id:u32,any:bool)->bool{
   let inv=1./safe;
   let order=7u-(select(0u,4u,d.x<0.)|select(0u,2u,d.y<0.)|select(0u,1u,d.z<0.));
   let back=d<vec3f(0.);
-  let slots0=vec4u(0u,1u,2u,3u),slots1=vec4u(4u,5u,6u,7u),bytes=vec4u(0u,8u,16u,24u);
+  let slots0=vec4u(0u,1u,2u,3u);let slots1=vec4u(4u,5u,6u,7u);let bytes=vec4u(0u,8u,16u,24u);
   var sp=0u;
   var at=0u;
   var found=false;
   // The limit only guards against a lost device. Real rays visit about 15.
   for(var guard=0u;guard<700u;guard++){
     let n=5u*(tree.base.x+at);
-    let n0=nodes[n],n1=nodes[n+1u],n2=nodes[n+2u],n3=nodes[n+3u],n4=nodes[n+4u];
+    let n0=nodes[n];let n1=nodes[n+1u];let n2=nodes[n+2u];let n3=nodes[n+3u];let n4=nodes[n+4u];
     let e=vec3i(vec3u(n0.w<<24u,n0.w<<16u,n0.w<<8u))>>vec3u(24u);
     let step=bitcast<vec3f>((e+127)<<vec3u(23u))*inv;
     let start=(bitcast<vec3f>(n0.xyz)-o)*inv;
     // Swap the near and far planes by the direction, not per box.
-    let nx=select(n2.xy,n3.zw,back.x),fx=select(n3.zw,n2.xy,back.x);
-    let ny=select(n2.zw,n4.xy,back.y),fy=select(n4.xy,n2.zw,back.y);
-    let nz=select(n3.xy,n4.zw,back.z),fz=select(n4.zw,n3.xy,back.z);
+    let nx=select(n2.xy,n3.zw,back.x);let fx=select(n3.zw,n2.xy,back.x);
+    let ny=select(n2.zw,n4.xy,back.y);let fy=select(n4.xy,n2.zw,back.y);
+    let nz=select(n3.xy,n4.zw,back.z);let fz=select(n4.zw,n3.xy,back.z);
     let b=vec4u(255u);
     let near0=max(max(vec4f((nx.xxxx>>bytes)&b)*step.x+start.x,vec4f((ny.xxxx>>bytes)&b)*step.y+start.y),max(vec4f((nz.xxxx>>bytes)&b)*step.z+start.z,vec4f(0.)));
     let near1=max(max(vec4f((nx.yyyy>>bytes)&b)*step.x+start.x,vec4f((ny.yyyy>>bytes)&b)*step.y+start.y),max(vec4f((nz.yyyy>>bytes)&b)*step.z+start.z,vec4f(0.)));
     let far0=min(min(vec4f((fx.xxxx>>bytes)&b)*step.x+start.x,vec4f((fy.xxxx>>bytes)&b)*step.y+start.y),min(vec4f((fz.xxxx>>bytes)&b)*step.z+start.z,vec4f(hit.t)));
     let far1=min(min(vec4f((fx.yyyy>>bytes)&b)*step.x+start.x,vec4f((fy.yyyy>>bytes)&b)*step.y+start.y),min(vec4f((fz.yyyy>>bytes)&b)*step.z+start.z,vec4f(hit.t)));
-    let meta0=(n1.zzzz>>bytes)&b,meta1=(n1.wwww>>bytes)&b;
-    let in0=(near0<=far0*1.0000004)&(meta0!=vec4u(0u)),in1=(near1<=far1*1.0000004)&(meta1!=vec4u(0u));
-    let low0=meta0&vec4u(31u),low1=meta1&vec4u(31u);
-    let inner0=in0&(low0>=vec4u(24u)),inner1=in1&(low1>=vec4u(24u));
+    let meta0=(n1.zzzz>>bytes)&b;let meta1=(n1.wwww>>bytes)&b;
+    let in0=(near0<=far0*1.0000004)&(meta0!=vec4u(0u));let in1=(near1<=far1*1.0000004)&(meta1!=vec4u(0u));
+    let low0=meta0&vec4u(31u);let low1=meta1&vec4u(31u);
+    let inner0=in0&(low0>=vec4u(24u));let inner1=in1&(low1>=vec4u(24u));
     let l0=select(vec4u(0u),(meta0>>vec4u(5u))<<low0,in0&(low0<vec4u(24u)));
     let l1=select(vec4u(0u),(meta1>>vec4u(5u))<<low1,in1&(low1<vec4u(24u)));
     let l=l0|l1;
@@ -247,10 +247,10 @@ fn walk(o:vec3f,d:vec3f,id:u32,any:bool)->bool{
       leaf&=~(1u<<j);
       let tri=tree.base.y+n1.y+j;
       let p=cornerAt(tris[3u*tri],tree.frame);
-      let u=cornerAt(tris[3u*tri+1u],tree.frame)-p,v=cornerAt(tris[3u*tri+2u],tree.frame)-p;
+      let u=cornerAt(tris[3u*tri+1u],tree.frame)-p;let v=cornerAt(tris[3u*tri+2u],tree.frame)-p;
       let h=cross(d,v);
       let f=1./dot(u,h);
-      let s=o-p,q=cross(s,u);
+      let s=o-p;let q=cross(s,u);
       let uv=vec2f(dot(s,h),dot(d,q))*f;
       let t=dot(v,q)*f;
       if(uv.x>=0.&&uv.y>=0.&&uv.x+uv.y<=1.&&t>0.&&t<hit.t){
@@ -323,7 +323,7 @@ fn transferOf(x:u32)->vec4f{return vec4f((vec4u(x)>>vec4u(0u,6u,12u,18u))&vec4u(
 // The surface at a hit, with the normal towards the ray.
 fn surfaceOf(h:Hit,p:vec3f,d:vec3f)->Surface{
   let id=vertexIds(h.tri,treeOf(h.tree).base.z);
-  let a=verts[id.x],b=verts[id.y],c=verts[id.z];
+  let a=verts[id.x];let b=verts[id.y];let c=verts[id.z];
   let w=vec3f(1.-h.uv.x-h.uv.y,h.uv);
   var s:Surface;
   s.p=p;
@@ -385,7 +385,7 @@ fn matterOf(s:Surface)->Matter{
 }
 // The arched screens of MainStage.
 fn portal(uv:vec2f,p:vec3f)->vec3f{
-  let t=frame.time.x,thump=R.show.x,energy=R.show.y,phase=R.show.z,playing=R.show.w,dark=night();
+  let t=frame.time.x;let thump=R.show.x;let energy=R.show.y;let phase=R.show.z;let playing=R.show.w;let dark=night();
   let f=phase*.116+t*.09;
   let w=vec2f((uv.x-.5)*.84,uv.y*.83+.061);
   let rays=pow(abs(cos(atan2(w.x,w.y)*12.+.39*sin(f+1.57*floor(abs(p.x)*.34)))),12.);
@@ -428,7 +428,7 @@ fn display(p:vec3f,sequence:f32,accent:vec3f)->vec3f{
 }
 // Fog between two heights along a path, as the scene's materials apply it.
 fn haze(color:vec3f,depth:f32,height:f32,from_y:f32)->vec3f{
-  let room=theater(),dark=night();
+  let room=theater();let dark=night();
   let a=.157*(height-from_y);
   let integral=select((1.-exp(-a))/a,1.-a*.5,abs(a)<.001);
   let density=exp(.157*(1.36+1.44*room-from_y))*integral;
@@ -443,13 +443,13 @@ fn haze(color:vec3f,depth:f32,height:f32,from_y:f32)->vec3f{
 }
 // v points to the viewer. sunlit replaces the baked sun visibility.
 fn shade(s:Surface,m:Matter,v:vec3f,sunlit:f32)->vec3f{
-  let dark=night(),q=cue(),room=theater(),thump=R.show.x,energy=R.show.y,playing=R.show.w,P=s.p,N=s.n;
+  let dark=night();let q=cue();let room=theater();let thump=R.show.x;let energy=R.show.y;let playing=R.show.w;let P=s.p;let N=s.n;
   let leaf=s.kind==3u||isLeaf(s.kind);
   let key=R.key.xyz;
   var ao=mix(.24,1.,pow(max(s.access.x,1e-4),1.14));
   if(isLeaf(s.kind)){ao=mix(ao,1.,.415);}
   let open=sunlit*mix(1.,smoothstep(-.02,.069,key.y),R.key.w);
-  let up=.5+.5*N.y,lambert=dot(N,key),facing=sat(dot(N,v)),rim=pow(1.-facing,3.2);
+  let up=.5+.5*N.y;let lambert=dot(N,key);let facing=sat(dot(N,v));let rim=pow(1.-facing,3.2);
   let skyLight=mix(vec3f(.345,.259,.214),vec3f(.644,.747,.86),up);
   var sun=vec3f(.928,.717,.463)*(max(lambert,0.)*(.42+.58*ao))*open;
   if(leaf){sun+=vec3f(.28,.24,.12)*max(0.,-lambert)*open;}
@@ -514,22 +514,22 @@ fn shade(s:Surface,m:Matter,v:vec3f,sunlit:f32)->vec3f{
 // Microfacet helpers shared by the ray and filter passes.
 export const lobe=/* wgsl */`
 fn basis(n:vec3f)->mat3x3f{
-  let s=select(-1.,1.,n.z>=0.),a=-1./(s+n.z),b=n.x*n.y*a;
+  let s=select(-1.,1.,n.z>=0.);let a=-1./(s+n.z);let b=n.x*n.y*a;
   return mat3x3f(vec3f(1.+s*n.x*n.x*a,s*b,-s*n.x),vec3f(b,s+n.y*n.y*a,-n.y),n);
 }
 // Visible normals through spherical caps (Dupuy and Benyoub 2023).
 fn visibleNormal(u:vec2f,v:vec3f,alpha:f32)->vec3f{
   let w=normalize(vec3f(alpha*v.xy,v.z));
-  let phi=2.*PI*u.x,z=(1.-u.y)*(1.+w.z)-w.z;
+  let phi=2.*PI*u.x;let z=(1.-u.y)*(1.+w.z)-w.z;
   let s=sqrt(sat(1.-z*z));
   let h=vec3f(s*cos(phi),s*sin(phi),z)+w;
   return normalize(vec3f(alpha*h.xy,max(h.z,1e-6)));
 }
-fn distribution(nh:f32,alpha:f32)->f32{let a=alpha*alpha,f=nh*nh*(a-1.)+1.;return a/(PI*f*f);}
+fn distribution(nh:f32,alpha:f32)->f32{let a=alpha*alpha;let f=nh*nh*(a-1.)+1.;return a/(PI*f*f);}
 fn masking(nv:f32,alpha:f32)->f32{let a=alpha*alpha;return 2.*nv/(nv+sqrt(a+(1.-a)*nv*nv));}
 // The lobe of a pixel for a given direction, times the cosine.
 fn response(n:vec3f,v:vec3f,l:vec3f,alpha:f32)->f32{
-  let nl=dot(n,l),nv=max(dot(n,v),.001);
+  let nl=dot(n,l);let nv=max(dot(n,v),.001);
   if(nl<=0.){return 0.;}
   return distribution(sat(dot(n,normalize(l+v))),alpha)*masking(nv,alpha)*masking(nl,alpha)/(4.*nv);
 }
@@ -547,7 +547,7 @@ fn wantsRay(q:Pixel,accept:f32)->bool{return q.kind>0u&&accept>.01&&q.rough<${RO
 const pixel=/* wgsl */`
 // Read the G-buffer. The sea may be drawn as a backdrop without depth.
 fn pixelAt(px:vec2u)->Pixel{
-  let g=textureLoad(normals,px,0),depth=textureLoad(depths,px,0);
+  let g=textureLoad(normals,px,0);let depth=textureLoad(depths,px,0);
   let sight=sightAt((vec2f(px)+.5)*frame.size.zw);
   var q:Pixel;
   q.kind=u32(g.a*3.+.5);q.n=decodeNormal(g.xy);q.rough=max(g.b,.03);
@@ -627,7 +627,7 @@ export const panoramaWGSL=common+skyWGSL+/* wgsl */`
 @compute @workgroup_size(8,8) fn bake(@builtin(global_invocation_id) id:vec3u){
   let size=vec2f(textureDimensions(target0));
   let uv=(vec2f(id.xy)+.5)/size;
-  let az=(uv.x-.5)*2.*PI,el=(1.-uv.y)*(1.-uv.y)*.5*PI;
+  let az=(uv.x-.5)*2.*PI;let el=(1.-uv.y)*(1.-uv.y)*.5*PI;
   textureStore(target0,id.xy,vec4f(linear(skyColor(vec3f(sin(az)*cos(el),sin(el),-cos(az)*cos(el)),1.5)),1.));
 }
 `;
@@ -667,7 +667,7 @@ struct Seen{found:bool,uv:vec2f,t:f32,clear:f32}
 // the search through the island can begin where this one ends.
 fn march(o:vec3f,d:vec3f,z:f32,strict:bool)->Seen{
   let J=frame.jitteredViewProjection;
-  let c0=J*vec4f(o,1.),cd=J*vec4f(d,0.);
+  let c0=J*vec4f(o,1.);let cd=J*vec4f(d,0.);
   var reach=R.more.z;
   if(cd.w<0.){reach=min(reach,.98*(c0.w-1.5*frame.eye.w)/-cd.w);}
   var out=Seen(false,vec2f(0.),0.,0.);
@@ -692,7 +692,7 @@ fn march(o:vec3f,d:vec3f,z:f32,strict:bool)->Seen{
   var last=s;
   for(var i=0;i<56;i++){
     if(s>=end){last=end;break;}
-    let at=a+dir*s,size=f32(1u<<u32(level));
+    let at=a+dir*s;let size=f32(1u<<u32(level));
     let cell=floor(at.xy/size);
     let front=textureLoad(pyramid,vec2i(cell),level).x;
     let e=((cell+ahead)*size+nudge-a.xy)*inv;
@@ -710,8 +710,8 @@ fn march(o:vec3f,d:vec3f,z:f32,strict:bool)->Seen{
     // The finest cell covers four pixels. Decide with the exact one.
     let q=a+dir*s;
     let px=vec2u(clamp(q.xy*2.,vec2f(0.),frame.size.xy-1.));
-    let zs=linearZ(textureLoad(depths,px,0)),zr=linearZ(min(q.z,.9999999));
-    let behind=zr-zs,slack=.0006+.0007*zs;
+    let zs=linearZ(textureLoad(depths,px,0));let zr=linearZ(min(q.z,.9999999));
+    let behind=zr-zs;let slack=.0006+.0007*zs;
     if(behind<-slack){s=leave;continue;}
     let g=textureLoad(normals,px,0);
     let kind=u32(g.a*3.+.5);
@@ -917,7 +917,7 @@ const TAPS=8u;
   for(var k=0u;k<=TAPS;k++){
     var at=me;
     if(k>0u){
-      let a=2.*PI*(f32(k)*.38196601+spin),r=radius*sqrt((f32(k)-.35)/f32(TAPS));
+      let a=2.*PI*(f32(k)*.38196601+spin);let r=radius*sqrt((f32(k)-.35)/f32(TAPS));
       at=me+vec2i(round(vec2f(cos(a),sin(a))*max(r,1.)));
       if(any(at<vec2i(0))||any(at>=size)){continue;}
     }
@@ -966,7 +966,7 @@ struct Old{color:vec4f,age:f32,weight:f32}
 fn recall(uv:vec2f,z:f32,q:Pixel,loose:f32)->Old{
   var out=Old(vec4f(0.),0.,0.);
   if(any(uv<vec2f(0.))||any(uv>vec2f(1.))){return out;}
-  let at=uv*R.size.xy-.5,base=floor(at),f=at-base;
+  let at=uv*R.size.xy-.5;let base=floor(at);let f=at-base;
   for(var k=0u;k<4u;k++){
     let o=vec2f(f32(k&1u),f32(k>>1u));
     let p=vec2i(base+o);
@@ -977,7 +977,7 @@ fn recall(uv:vec2f,z:f32,q:Pixel,loose:f32)->Old{
     let n=decodeNormal(vec2f(f32(g.y&1023u),f32((g.y>>10u)&1023u))/1023.);
     if(abs(old-z)>(.01+.03*z)*loose||dot(n,q.n)<select(.88,.7,q.kind==2u)){continue;}
     if(abs(f32((g.y>>20u)&31u)/31.-q.rough)>.14){continue;}
-    let b=mix(1.-f,f,o),w=b.x*b.y;
+    let b=mix(1.-f,f,o);let w=b.x*b.y;
     out.color+=textureLoad(history,p,0)*w;out.age+=f32(g.y>>25u)*w;out.weight+=w;
   }
   if(out.weight>.02){out.color/=out.weight;out.age/=out.weight;}else{out.weight=0.;}
@@ -989,7 +989,7 @@ fn screenOf(p:vec3f)->vec3f{
   return vec3f(.5+.5*c.x/c.w,.5-.5*c.y/c.w,c.w);
 }
 @compute @workgroup_size(8,8) fn main(@builtin(global_invocation_id) id:vec3u){
-  let size=vec2i(R.size.xy),me=vec2i(id.xy);
+  let size=vec2i(R.size.xy);let me=vec2i(id.xy);
   if(any(me>=size)){return;}
   let px=pixelOf(id.xy);
   let now=textureLoad(current,me,0);
@@ -1024,9 +1024,9 @@ fn screenOf(p:vec3f)->vec3f{
       let image=screenOf(q.p-q.v*now.a);
       let there=recall(image.xy+moved-still.xy,still.z,q,4.);
       if(there.weight>0.){
-        let a=toY(squeeze(there.color.rgb)),b=toY(squeeze(surface.color.rgb));
+        let a=toY(squeeze(there.color.rgb));let b=toY(squeeze(surface.color.rgb));
         let scale=sigma+.01;
-        let da=length((a-m1)/scale),db=select(length((b-m1)/scale),1e6,surface.weight==0.);
+        let da=length((a-m1)/scale);let db=select(length((b-m1)/scale),1e6,surface.weight==0.);
         let trust=select(smoothstep(.42,.2,q.rough),1.,surface.weight==0.);
         // Where both agree with the picture, prefer the physical one.
         let k=trust*smoothstep(.0,1.,(db+.8)/(da+.3));
@@ -1076,7 +1076,7 @@ export const filterWGSL=common+skyWGSL+lobe+/* wgsl */`
 @group(1) @binding(5) var colorOut:texture_storage_2d<rgba16float,write>;
 `+pixel+estimate+/* wgsl */`
 @compute @workgroup_size(8,8) fn main(@builtin(global_invocation_id) id:vec3u){
-  let size=vec2i(R.size.xy),me=vec2i(id.xy);
+  let size=vec2i(R.size.xy);let me=vec2i(id.xy);
   if(any(me>=size)){return;}
   let own=textureLoad(colorIn,me,0);
   let q=pixelAt(pixelOf(id.xy));
@@ -1095,7 +1095,7 @@ export const filterWGSL=common+skyWGSL+lobe+/* wgsl */`
     let mine=luminance(own.rgb)/(1.+luminance(own.rgb));
     let calm=mix(3.,14.,sat(age/16.));
     for(var k=0u;k<8u;k++){
-      let a=2.*PI*(f32(k)*.38196601+spin),r=radius*sqrt((f32(k)+.6)/8.);
+      let a=2.*PI*(f32(k)*.38196601+spin);let r=radius*sqrt((f32(k)+.6)/8.);
       let at=me+vec2i(round(vec2f(cos(a),sin(a))*max(r,1.)));
       if(any(at<vec2i(0))||any(at>=size)){continue;}
       let c=textureLoad(colorIn,at,0);
@@ -1130,7 +1130,7 @@ export const enlargeWGSL=common+skyWGSL+lobe+/* wgsl */`
     return;
   }
   // Rays start at the first pixel of each block, so that is where they sit.
-  let at=vec2f(id.xy)/f32(R.full.z),base=floor(at),f=at-base;
+  let at=vec2f(id.xy)/f32(R.full.z);let base=floor(at);let f=at-base;
   var sum=vec3f(0.);
   var total=0.;
   var nearest=vec4f(0.,0.,0.,-1.);

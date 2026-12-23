@@ -420,6 +420,11 @@ export async function createRays(device,{width,height,quality=1,uniforms=null}){
     setMoving(list){moving=list||[]},
     compose:composite,
     get output(){return size.output},
+    get texture(){return textures.at(-1)},
+    // For other passes over the same trees, such as the test page.
+    get land(){return {trees,layouts:[shared,island],buffers:[...forest.stores.map(s=>s.buffer),moverBuffer],
+      groups:sky=>[group('shared',shared,sky),group('island'+forest.version,island,[...forest.stores.map(s=>s.buffer),moverBuffer])],
+      block:blockBuffer,samplers:[smoothly,tiled],panorama:panoramaView,write:(o,traced)=>describe(o,traced)}},
     get scale(){return size.scale},
     destroy(){
       closed=true;current++;jobs.destroy();forest.destroy();timer?.destroy();
@@ -443,7 +448,7 @@ function layouts(device){
   const c=(label,...list)=>make(label,COMPUTE,list);
   return {
     shared:make('shared',every(),[uniform,uniform,smooth,smooth,image,image,image,image,image,image]),
-    island:make('island',COMPUTE|FRAGMENT,[read,read,read,read,uniform]),
+    island:make('island',every(),[read,read,read,read,uniform]),
     own:{
       pyramid:c('pyramid',depth,near,near,near,near),
       coarse:c('coarse',exact,near,near,near),
