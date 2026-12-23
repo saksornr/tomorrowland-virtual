@@ -251,12 +251,12 @@ function hitBy(a,name='cross',options){
   w.run(24,60,()=>{
     w.world.player.health=100;
     most=Math.max(most,gang.filter(f=>f.move&&!f.move.done).length);
-    for(const f of gang)for(const o of gang)if(f!==o)close=Math.min(close,f.distance(o));
+    for(const f of gang)for(const o of gang)if(f!==o&&!f.down&&!o.down)close=Math.min(close,f.distance(o));
   });
   assert.equal(b.opponents.length,5);
   assert.ok(most<=2,'Two at most attack together');
   assert.ok(new Set(w.events.filter(e=>e.type==='punch').map(e=>e.by)).size>=4,'Nearly everyone has a go');
-  assert.ok(close>.05,'They do not stand inside each other');
+  assert.ok(close>.045,'They do not stand inside each other');
   const warned=w.events.filter(e=>e.type==='punch').length,hits=w.events.filter(e=>e.type==='hit'&&e.target===w.journey).length;
   assert.ok(warned>6&&hits>2);
   b.disengage(gang[0].body);

@@ -108,6 +108,8 @@ export class Fighter{
     let best=null,close=Infinity;
     for(const f of scene.near(this,def.reach+.06)){
       if(f===this||f.down||f.safe>0||Math.abs(f.y-this.y)>.08)continue;
+      // Friends pull their punches. A wild swing still goes astray.
+      if(!def.smash&&this.hostile&&f.hostile&&f.target===this.target)continue;
       const dx=f.x-this.x,dz=f.z-this.z,ahead=-dx*s-dz*c,side=Math.abs(dx*c-dz*s);
       if(ahead<-.01||ahead>def.reach+.012||side>.062+.05*Number(!!def.smash))continue;
       const score=ahead+side*.6-(f===this.target?.03:0);

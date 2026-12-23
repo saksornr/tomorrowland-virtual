@@ -444,9 +444,11 @@ export const brawl=world=>{
         const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
         if(d>=.098||Math.abs(a.y-b.y)>.1)continue;
         const x=d>.001?dx/d:1,z=d>.001?dz/d:0,gap=.098-d;
-        const share=a.you?.25:.5;
-        field.advance(a.body,-x*gap*share,-z*gap*share);
-        field.advance(b.body,x*gap*(1-share),z*gap*(1-share));
+        // The visitor gives way less. Whoever has a wall behind them stays,
+        // and the other one moves all the way.
+        const first=gap*(a.you?.25:.5),done=field.advance(a.body,-x*first,-z*first);
+        const rest=gap-done,more=field.advance(b.body,x*rest,z*rest);
+        if(more<rest*.6)field.advance(a.body,-x*(rest-more),-z*(rest-more));
       }
     }
   }
@@ -464,6 +466,8 @@ export const brawl=world=>{
     crowd.update(dt);
     ring.update(dt);
     separate();
+    // In a tight group one pass pushes people into the next person.
+    if(fighters.length>3)separate();
   }
   function sit(f){
     const {stance}=f;

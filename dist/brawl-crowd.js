@@ -101,6 +101,8 @@ export class Crowd{
     if(f.down){p.fell=true;return}
     if(f.pause>0)return;
     const d=scene.world.distance(puppet);
+    // Far away and out of the picture nobody has to walk home.
+    if(d>3.6&&p.mood!=='fight'&&p.time>1.5&&!puppet.seen&&world.distance(home)>3){this.restore(p);return}
     switch(p.mood){
       case 'startled':
         // The first reaction plays out. Then they make up their mind.
