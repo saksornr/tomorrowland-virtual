@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Reflections</title>
+<style>body{margin:0;background:#111}canvas{display:block;image-rendering:pixelated}</style>
+<canvas id="view"></canvas>
+<script type="module">
+import {start} from './rays-page.js';
+start(document.getElementById('view'),Object.fromEntries(new URLSearchParams(location.search)))
+  .then(h=>{globalThis.harness=h},e=>{globalThis.failure=String(e.stack||e);console.error(e)});
+</script>
