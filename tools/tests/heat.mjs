@@ -263,6 +263,57 @@ const suites={
       assert(!g.system.custody.active);
     }
   },
+  // Four and five stars bring a drone, roadblocks and the chief.
+  units(){
+    const g=start({at:[-6.4,3.9]});
+    g.system.add(6,'test');
+    assert.equal(g.system.stars,5);
+    const loop=[[-8.6,2],[-4.8,2.7],[0,1],[4.6,2.7],[9,2.4],[5,3.6],[3.2,7.2],[0,9],[-3.2,6.4],[-6.6,4.4]];
+    let leg=0,lit=0,blocks=0;
+    g.run(70,60,()=>{
+      const b=g.journey,[x,z]=loop[leg];
+      if(g.system.custody.active)g.system.custody.reset();
+      if(Math.hypot(x-b.x,z-b.z)<.5)leg=(leg+1)%loop.length;
+      b.yaw=Math.atan2(b.x-x,b.z-z);b.move(0,1,true);
+      lit+=g.system.drone.sees;blocks=Math.max(blocks,g.system.blocks.length);
+      for(const d of g.system.blocks)assert(field.valid(d.x,d.z));
+      g.check();
+    });
+    assert(g.system.guards.some(q=>q.chief),'The chief turns up');
+    assert(lit>240,'The searchlight finds a runner');
+    assert(blocks>0,'A path is blocked');
+    // A good splash grounds the drone.
+    g.world.emit('soak',{target:'drone',amount:.7,x:0,y:0,z:0});
+    g.run(3,30);
+    assert(!g.system.drone.sees);
+    g.system.leave();
+    assert.equal(g.world.puppets.list.size,0);
+  },
+  // Jet skis hold a stopped boat, and the tent is the way home.
+  sea(){
+    const g=start();
+    g.journey.board(4,20.5,0);
+    g.system.add(2.2,'test');
+    g.run(40,30,g.check);
+    assert.equal(g.count('busted'),1);
+    assert.equal(g.journey.mode,'walk');
+    assert(Math.hypot(g.journey.x-2.6,g.journey.z-12)<1);
+    g.run(30,30);
+    assert.equal(g.system.seaCrews.length,0,'The patrol goes home');
+  },
+  // On the lighthouse island, guards arrive over the pier.
+  island(){
+    const g=start();
+    const p=field.nearest(19.5,-5.6,1);
+    g.journey.reset({x:p.x,z:p.z,yaw:0},3);
+    g.system.add(2.2,'test');
+    let landed=0;
+    g.run(80,30,()=>{g.check();landed=Math.max(landed,g.system.guards.filter(q=>q.landed).length)});
+    assert(landed>0,'A landing party');
+    assert.equal(g.count('busted'),1);
+    g.run(40,30);
+    assert.equal(g.system.guards.filter(q=>q.landed).length,0);
+  },
   damage(){
     for(const saved of [{heat:'x'},{heat:{stars:99,time:-3,escapes:'a'}},{heat:null}]){
       const g=start({saved});

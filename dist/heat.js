@@ -8,6 +8,8 @@ import {securityTent,tentCollision} from './heat-camp.js';
 import {signs as bubbles} from './heat-signs.js';
 import {witnesses} from './heat-witness.js';
 import {seaPatrol} from './heat-sea.js';
+import {skyWatch} from './heat-air.js';
+import {roadblocks} from './heat-road.js';
 import {Gesture} from './heat-poses.js';
 import {line} from './heat-lines.js';
 
@@ -18,7 +20,7 @@ const names={5:'The whole team',4:'All units',3:'Backup',2:'Security',1:'Securit
 
 export const heat=world=>{
   const {journey,field}=world;
-  let nav,squad,custody,signs,seen,sea,tent=null;
+  let nav,squad,custody,signs,seen,sea,sky,roads,tent=null;
   let level=0,stars=0,cool=0,peak=0,chaseTime=0,quality=1,unseen=0,talk=0,fled=false,sorry=0,sampled=0,
     disguise=0,parked=0,outfit='',blending=null,cover=0,blend=1,hint=false,dragged=0;
   let records={stars:0,time:0,escapes:0,busts:0};
@@ -34,7 +36,7 @@ export const heat=world=>{
     nav=pursuit(field,{around:(...a)=>world.guests?.around(...a)});
     signs=bubbles(world);
     squad=recruitSquad(world,nav,{signs,hooks:{
-      sees:()=>sea.sees,area:()=>area,sorry:()=>sorry>0,custody:()=>custody.active,dark,
+      sees:()=>sea.sees||sky.sees,area:()=>area,sorry:()=>sorry>0,custody:()=>custody.active,dark,
       lying:g=>!!g.puppet.orientation||g.puppet.down>0
     }});
     custody=arrests(world,squad,nav,{signs,me,stars:()=>stars,done:reason=>{
@@ -42,6 +44,7 @@ export const heat=world=>{
       drop(reason);
     }});
     sea=seaPatrol(world,squad,nav,{signs,custody});
+    sky=skyWatch(world,squad);roads=roadblocks(world,squad,nav);
     seen=witnesses(world,squad,{signs,report:r=>{
       squad.tip(r.x,r.z);
       apply(r.amount,r.kind);
@@ -233,7 +236,7 @@ export const heat=world=>{
     mingle(dt);
     seen.update(dt);
     custody.update(dt);
-    sea.update(dt,{stars,cover});
+    sea.update(dt,{stars,cover});sky.update(dt,{stars,cover});roads.update(dt,{stars});
     squad.update(dt,{stars,cover,quality,busy:custody.active});
     if(!custody.active){converse(dt);search(dt)}
     seize(dt);
@@ -274,14 +277,14 @@ export const heat=world=>{
     },
     leave(){
       for(const f of off.splice(0))f();
-      custody.reset();drop('left');seen.clear();squad.disband();sea.clear();nav.clear();signs.hide();
+      custody.reset();drop('left');seen.clear();squad.disband();sea.clear();sky.clear();roads.clear();nav.clear();signs.hide();
       memory.clear();me.set(null);me.layers.length=0;disguise=dragged=0;
       if(journey.act===performed)journey.act=previousAct;
       if(tent)tent.visible=false;
       world.pace=undefined;
     },
     update,
-    frame(camera,q){quality=q;signs.frame(camera)},
+    frame(camera,q){quality=q;signs.frame(camera);sky?.frame(camera,q)},
     command(name,down){
       if(!custody.active)return false;
       // Whoever is held can only wriggle.
@@ -312,6 +315,8 @@ export const heat=world=>{
       for(const g of squad.guards)if(g.responding||g.mode==='hold')
         list.push({x:g.x,z:g.z,color:g.chief?'#ffb02e':g.sees?'#ff5a66':'#4aa8ff',size:g.chief?8:6,label:g.chief?'Head of security':'Security',
           cone:g.out?null:{heading:g.puppet.heading,range:3.1*mix(1,.15,cover),angle:g.sees?1.9:1.45}});
+      if(sky.drone.active)list.push({x:sky.drone.x,z:sky.drone.z,color:sky.sees?'#ff5a66':'#e9f4ff',size:5,label:'Drone'});
+      for(const b of roads.live)if(!b.fall&&b.crew)list.push({x:b.x,z:b.z,color:'#ff9b2f',size:5,label:'Roadblock'});
       for(const c of sea.crews)if(!c.leaving)list.push({x:c.x,z:c.z,color:c.sees?'#ff5a66':'#4aa8ff',size:7,label:'Sea patrol'});
       return list;
     },
@@ -327,7 +332,7 @@ export const heat=world=>{
     get state(){return stars?(squad.seen||unseen<1.1?'wanted':'searching'):seen?.active?'reported':'calm'},
     get searchArea(){return area},get cooling(){return cool},get blending(){return stars?blending:null},
     get guards(){return squad?.guards??[]},get records(){return records},
-    get custody(){return custody},get pursuit(){return nav},get squad(){return squad},get seaCrews(){return sea?.crews??[]},get witnesses(){return seen},
+    get custody(){return custody},get pursuit(){return nav},get squad(){return squad},get seaCrews(){return sea?.crews??[]},get drone(){return sky?.drone??null},get blocks(){return roads?.live??[]},get witnesses(){return seen},
     route:(a,b)=>nav?.route(a,b)??null,steer:(p,dt,o)=>nav?.steer(p,dt,o),
     sightline:(...a)=>sightline(field,...a),line
   };
@@ -335,6 +340,11 @@ export const heat=world=>{
   // If it was a witness, the call ends there.
   function accident(type,e){
     if(e.by&&e.by!=='player'&&e.by!==journey)return;
+    const {drone}=sky;
+    if(type==='soak'&&drone.active&&(e.target==='drone'||e.target===drone||e.y!=null&&Math.hypot(e.x-drone.x,e.y-drone.y,e.z-drone.z)<.14)){
+      if(sky.splash(e.amount??.2))world.toast('The drone went home to dry off');
+      return;
+    }
     if(seen.disturb(type,e))return;
     const boat=sea.of(e.target);
     if(boat){
