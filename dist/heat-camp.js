@@ -4,9 +4,9 @@ import {T,Batch,PI,sides,sin,cos,mix,random,paint,lit,timber,alloy,brass,black,l
 import {glints,lightField} from './lighting.js';
 import {lettering} from './heat-kit.js';
 
-export const camp={x:2.72,z:12.06,yaw:PI*.5};
+export const camp={x:-2.72,z:12.06,yaw:-PI*.5};
 // Where the visitor stands during the paperwork and where they walk out.
-export const desk={x:2.62,z:12.06},exit={x:1.42,z:12.0};
+export const desk={x:-2.62,z:12.06},exit={x:-1.42,z:12.0};
 const steel=alloy(0xaab4ba),navy=0x1c2b46,cream=0xf3e9d3,red=0xb93a3a,plastic=paint(0x14181d);
 
 function pistol(q,a,b){

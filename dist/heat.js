@@ -10,6 +10,7 @@ import {witnesses} from './heat-witness.js';
 import {seaPatrol} from './heat-sea.js';
 import {skyWatch} from './heat-air.js';
 import {roadblocks} from './heat-road.js';
+import {task} from './heat-force.js';
 import {Gesture} from './heat-poses.js';
 import {line} from './heat-lines.js';
 
@@ -20,7 +21,7 @@ const names={5:'The whole team',4:'All units',3:'Backup',2:'Security',1:'Securit
 
 export const heat=world=>{
   const {journey,field}=world;
-  let nav,squad,custody,signs,seen,sea,sky,roads,tent=null;
+  let nav,squad,custody,signs,seen,sea,sky,roads,force,tent=null;
   let level=0,stars=0,cool=0,peak=0,chaseTime=0,quality=1,unseen=0,talk=0,fled=false,sorry=0,sampled=0,
     disguise=0,parked=0,outfit='',blending=null,cover=0,blend=1,hint=false,dragged=0;
   let records={stars:0,time:0,escapes:0,busts:0};
@@ -37,14 +38,15 @@ export const heat=world=>{
     signs=bubbles(world);
     squad=recruitSquad(world,nav,{signs,hooks:{
       sees:()=>sea.sees||sky.sees,area:()=>area,sorry:()=>sorry>0,custody:()=>custody.active,dark,
-      lying:g=>!!g.puppet.orientation||g.puppet.down>0
+      lying:g=>g.puppet.down>0,
+      dismiss:g=>{force.disarm(g);world.byId.brawl?.dismiss?.(g.puppet)}
     }});
     custody=arrests(world,squad,nav,{signs,me,stars:()=>stars,done:reason=>{
       records.busts++;
       drop(reason);
     }});
     sea=seaPatrol(world,squad,nav,{signs,custody});
-    sky=skyWatch(world,squad);roads=roadblocks(world,squad,nav);
+    sky=skyWatch(world,squad);roads=roadblocks(world,squad,nav);force=task(world,squad,nav,{custody});
     seen=witnesses(world,squad,{signs,report:r=>{
       squad.tip(r.x,r.z);
       apply(r.amount,r.kind);
@@ -89,7 +91,11 @@ export const heat=world=>{
     memory.set(kind,{count,time:world.time});
     let amount=weights[severity]*(1+.2*Math.min(count,4));
     const guard=squad.of(e.victim)||squad.of(e.target);
-    if(guard)amount=Math.max(amount*1.35,.7);
+    if(guard){
+      // A punch and the fall it causes are one offence.
+      amount=Math.max(amount*1.35,.7)*(squad.clock-(guard.offended??-9)<1.5?.3:1);
+      guard.offended=squad.clock;
+    }
     if(stars&&squad.seen){apply(amount,kind);return}
     const g=guard||squad.witness(x,z,severity>1?1.15:1);
     if(g){
@@ -177,7 +183,7 @@ export const heat=world=>{
       if(d<.24)near++;
       if(d<least){least=d;taker=g}
     }
-    const down=world.player.down>0,limit=down?.12:.088;
+    const down=world.player.down>0&&world.player.health>0,limit=down?.12:.088;
     if(!taker||least>limit||journey.air>.045)return;
     if(down||squad.target.speed<.3||near>2){
       if(custody.start(taker)){sorry=0;for(const g of squad.guards)if(g!==taker&&g.chasing&&squad.gap(g,journey)<.4)custody.hold(g)}
@@ -236,7 +242,7 @@ export const heat=world=>{
     mingle(dt);
     seen.update(dt);
     custody.update(dt);
-    sea.update(dt,{stars,cover});sky.update(dt,{stars,cover});roads.update(dt,{stars});
+    sea.update(dt,{stars,cover});sky.update(dt,{stars,cover});roads.update(dt,{stars});force.update(dt,{stars});
     squad.update(dt,{stars,cover,quality,busy:custody.active});
     if(!custody.active){converse(dt);search(dt)}
     seize(dt);
@@ -272,12 +278,14 @@ export const heat=world=>{
         if(journey.mode==='boat')journey.speed=Math.max(journey.speed,1.9);
       }));
       for(const type of ['soak','hit','knockout','bump'])off.push(world.on(type,e=>accident(type,e)));
+      // A night in the first aid tent settles the account as well.
+      off.push(world.on('recovered',()=>{if(stars)drop('recovered')}));
       for(const [type,range] of [['punch',1.1],['crash',1.8],['burst',1.1],['knockout',1.5]])
         off.push(world.on(type,e=>{if(e.x!=null)squad.hear(e.x,e.z,range)}));
     },
     leave(){
       for(const f of off.splice(0))f();
-      custody.reset();drop('left');seen.clear();squad.disband();sea.clear();sky.clear();roads.clear();nav.clear();signs.hide();
+      custody.reset();drop('left');seen.clear();force.clear();squad.disband();sea.clear();sky.clear();roads.clear();nav.clear();signs.hide();
       memory.clear();me.set(null);me.layers.length=0;disguise=dragged=0;
       if(journey.act===performed)journey.act=previousAct;
       if(tent)tent.visible=false;
@@ -332,7 +340,7 @@ export const heat=world=>{
     get state(){return stars?(squad.seen||unseen<1.1?'wanted':'searching'):seen?.active?'reported':'calm'},
     get searchArea(){return area},get cooling(){return cool},get blending(){return stars?blending:null},
     get guards(){return squad?.guards??[]},get records(){return records},
-    get custody(){return custody},get pursuit(){return nav},get squad(){return squad},get seaCrews(){return sea?.crews??[]},get drone(){return sky?.drone??null},get blocks(){return roads?.live??[]},get witnesses(){return seen},
+    get custody(){return custody},get pursuit(){return nav},get squad(){return squad},get roads(){return roads},get seaCrews(){return sea?.crews??[]},get carts(){return force?.carts??[]},get drone(){return sky?.drone??null},get blocks(){return roads?.live??[]},get witnesses(){return seen},
     route:(a,b)=>nav?.route(a,b)??null,steer:(p,dt,o)=>nav?.steer(p,dt,o),
     sightline:(...a)=>sightline(field,...a),line
   };
@@ -354,8 +362,9 @@ export const heat=world=>{
     let g=squad.of(e.target);
     if(!g&&!e.target&&type==='soak'&&e.x!=null)g=squad.closest(squad.guards,e,g=>squad.gap(g,e)<.08);
     if(!g)return;
+    if(type!=='soak')squad.struck=squad.clock;
     if(type==='knockout'){
-      if(squad.knock(g,0,!!world.byId.brawl?.fighter))crime({kind:'guard',severity:2,x:g.x,z:g.z,victim:g.puppet});
+      if(squad.knock(g,g.puppet.down>0))crime({kind:'guard',severity:2,x:g.x,z:g.z,victim:g.puppet});
     }else if(type==='bump'){
       if((e.speed??1)>.3&&squad.knock(g))crime({kind:'guard',severity:2,x:g.x,z:g.z,victim:g.puppet});
     }else if(type==='soak'){

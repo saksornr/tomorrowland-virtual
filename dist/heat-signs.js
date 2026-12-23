@@ -40,7 +40,7 @@ function panel(U,map,cell){
       void main(){
         vec4 c=texture2D(map,cell.xy+at*cell.zw);
         float a=c.a*opacity;
-        vec3 color=c.rgb/max(.02,c.a);
+        vec3 color=c.rgb;
         if(ring>=0.){
           vec2 p=at-.5;
           float r=length(p),turn=fract(atan(p.x,p.y)*.15915494+1.);

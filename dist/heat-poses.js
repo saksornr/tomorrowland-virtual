@@ -36,9 +36,9 @@ function lean(bones,rx,ry=0,rz=0){
 // s is -1 for the left arm and 1 for the right. Positive spread is outward.
 function arm(s,raise,spread,inward,bend,roll=0,wrist=.08,cock=0,twist=0){
   const a=s<0?3:9;
-  joint(a,raise,-s*inward,s*spread);
-  joint(a+1,bend,-s*roll,0);
-  joint(a+2,wrist,-s*twist,s*cock);
+  joint(a,raise,s*inward,s*spread);
+  joint(a+1,bend,s*roll,0);
+  joint(a+2,wrist,s*twist,s*cock);
 }
 const nod=(rx,ry=0,rz=0)=>lean([2],rx,ry,rz);
 const bow=(rx,ry=0,rz=0)=>lean(torso,rx,ry,rz);
@@ -81,7 +81,7 @@ const gestures={
     bow(-.78-.045*breath);nod(.5+.09*breath);
     arm(-1,1.0,.1,.08,.18,0,.4);arm(1,1.0,.1,.08,.18,0,.4);
   },
-  salute(t){arm(1,1.02,.88,.3,2.18,.4,.12);nod(.02)},
+  salute(t){arm(1,1.12,1.02,.12,2.2,.42,-.1,0);nod(.02)},
   shrug(t){
     const up=clamp(sin(t*2.6)*1.6);
     arm(-1,.32,.3+.12*up,-.2,1.28+.2*up,-.9,.45);arm(1,.32,.3+.12*up,-.2,1.28+.2*up,-.9,.45);nod(.04,0,.12*up);
@@ -93,7 +93,7 @@ const gestures={
   },
   drenched(t){
     bow(-.2);nod(-.1+.05*sin(t*21));
-    arm(-1,1.15,.3,.5,1.5+.12*sin(t*12),.4);arm(1,1.05,.3,.5,1.62+.12*cos(t*12),.4);
+    arm(-1,1.15,.3,.5,1.72+.12*sin(t*12),.4);arm(1,1.05,.3,.5,1.84+.12*cos(t*12),.4);
   },
   sprawl(t){arm(-1,2.4,.5,0,.4);arm(1,1.1,1.1,0,.6);nod(.18*sin(t*3))},
   // Sitting up after a tumble, wondering where the cap went.

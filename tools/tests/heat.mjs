@@ -78,7 +78,7 @@ const suites={
     g.run(75,60,i=>{
       g.check();
       if(when==null&&g.count('busted'))when=i/60;
-      longest=Math.max(longest,Math.hypot(g.journey.x-2.72,g.journey.z-12.06));
+      longest=Math.max(longest,Math.hypot(g.journey.x+2.72,g.journey.z-12.06));
     });
     assert(when&&when<32,'Caught after '+when);
     assert.equal(g.system.stars,0);
@@ -297,7 +297,7 @@ const suites={
     g.run(40,30,g.check);
     assert.equal(g.count('busted'),1);
     assert.equal(g.journey.mode,'walk');
-    assert(Math.hypot(g.journey.x-2.6,g.journey.z-12)<1);
+    assert(Math.hypot(g.journey.x+2.6,g.journey.z-12)<1);
     g.run(30,30);
     assert.equal(g.system.seaCrews.length,0,'The patrol goes home');
   },

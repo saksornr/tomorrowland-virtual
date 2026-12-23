@@ -32,6 +32,9 @@ const posts=[
 ];
 const walk=.196,brisk=.31,sprint=[0,.45,.575,.6,.618,.632];
 
+// Blink, smile and brow.
+const stern=[.05,.02,-.4],spent=[.3,.5,.3],hit=[.6,.12,.5];
+
 class Guard{
   constructor(squad,index,post,chief=false){
     this.squad=squad;this.index=index;this.post=post;this.chief=chief;
@@ -44,7 +47,7 @@ class Guard{
     this.mode='post';this.time=0;this.wait=2+squad.rand(0,5);this.leg=0;
     this.sees=false;this.look=squad.rand(0,.12);this.spotted=0;this.breath=0;this.cool=0;
     this.slow=0;this.spot=null;this.role=0;this.greeted=0;this.idle=0;this.snag=0;
-    this.fighter=null;
+    this.fighting=false;
   }
   get x(){return this.puppet.x}
   get y(){return this.puppet.y}
@@ -68,10 +71,14 @@ export function squad(world,nav,{signs,hooks}){
   const live={x:0,y:0,z:0,vx:0,vz:0,time:-99},shared={x:0,y:0,z:0,vx:0,vz:0,time:-99};
   const target={x:journey.x,y:journey.y,z:journey.z,vx:0,vz:0,speed:0,foot:true,ashore:true,land:true};
   let clock=0,seen=false,seenFor=0,unseen=0,plan=0,chatter=0,quality=1,stars=0,cover=0,shore=null,landCheck=0;
-  let searchFrom={x:0,z:0},pulse=0;
-  const api={guards,live,shared,target,world,nav,rand,
-    get seen(){return seen},get unseen(){return unseen},get clock(){return clock}};
-  api.world=world;api.rand=(a,b)=>rand(a,b);
+  // Written over and over, so nothing is allocated while they run.
+  const point={x:0,z:0},moves={pace:0,target:null,arrive:.02,spacing:undefined};
+  function steer(g,dt,pace,target=null,arrive=.02,spacing=undefined){
+    moves.pace=pace;moves.target=target;moves.arrive=arrive;moves.spacing=spacing;
+    return nav.steer(g.puppet,dt,moves);
+  }
+  const api={guards,live,shared,target,world,nav,rand:(a,b)=>rand(a,b),
+    get seen(){return seen},get unseen(){return unseen},get clock(){return clock},get stars(){return stars}};
 
   function add(post,chief=false){
     const g=new Guard(api,chief?90:guards.length,post,chief);
@@ -200,7 +207,6 @@ export function squad(world,nav,{signs,hooks}){
   // A report puts everybody on the same page about one place.
   function tip(x,z,y=field.floor(x,z)){
     for(const p of [live,shared]){p.x=x;p.y=y;p.z=z;p.vx=p.vz=0;p.time=clock}
-    searchFrom={x,z};
   }
   const knows=g=>g.sees||hooks.sees?.()?live:live.time-shared.time>.4&&gap(g,closestSeer(g)||g)<.8&&closestSeer(g)?live:shared;
   function closestSeer(g){return closest(guards,g,x=>x.sees&&x!==g)}
@@ -297,7 +303,7 @@ export function squad(world,nav,{signs,hooks}){
 
   // ---- Moving about
   function goTo(g,p,pace,dt,arrive=.06){
-    const left=nav.steer(g.puppet,dt,{pace,target:p,arrive});
+    const left=steer(g,dt,pace,p,arrive);
     const s=nav.state(g.puppet);
     if(s?.stuck>2.6&&!viewed(g.x,g.z)||s?.stuck>7){
       const at=nav.somewhere(g.x,g.z,.12,.5,rand)||field.nearest(p.x,p.z,.5);
@@ -322,7 +328,7 @@ export function squad(world,nav,{signs,hooks}){
       close(g,dt,pace,d);
       return;
     }
-    if(g.role===0||g.chief||d<.8){nav.steer(puppet,dt,{pace,arrive:.02});shake(g);return}
+    if(g.role===0||g.chief||d<.8){steer(g,dt,pace);shake(g);return}
     // Flank: a point beside the predicted path, or well ahead on it.
     g.think=(g.think||0)-dt;
     if(!g.spot||g.think<=0){
@@ -335,7 +341,7 @@ export function squad(world,nav,{signs,hooks}){
       if(g.time<1.2&&g.role===1)g.say('flank',1.7);
     }
     if(g.spot&&gap(g,g.spot)>.22)goTo(g,g.spot,pace,dt,.1);
-    else nav.steer(puppet,dt,{pace,arrive:.02});
+    else steer(g,dt,pace);
     shake(g);
   }
   // Free somebody who has run into a corner of the scenery.
@@ -361,14 +367,15 @@ export function squad(world,nav,{signs,hooks}){
       }
       g.gesture.set(d<.3?'reach':null);
       if(d<.17){still(g,dt);puppet.face(target,dt,12)}
-      else nav.steer(puppet,dt,{pace,target,arrive:.15,spacing:.07});
+      else steer(g,dt,pace,target,.15,.07);
       return;
     }
     const lunge=g.lunge>0;
     if(lunge){g.lunge-=dt;if(g.lunge<=0){g.cool=.9+rand(0,.5);g.gesture.set(null)}}
     else if(d<.21&&g.cool<=0&&!g.fighting){g.lunge=.42;g.gesture.set('reach')}
     const lead=clamp(d/.7,0,.42);
-    const at={x:target.x+target.vx*lead,z:target.z+target.vz*lead};
+    const at=point;
+    at.x=target.x+target.vx*lead;at.z=target.z+target.vz*lead;
     if(g.role>0&&target.speed<.12&&d>.16){
       // Close in from different sides instead of queueing.
       const a=Math.atan2(g.x-target.x,g.z-target.z)+(g.role%2?.5:-.5);
@@ -376,7 +383,7 @@ export function squad(world,nav,{signs,hooks}){
     }
     const stop=.062;
     if(d<stop){still(g,dt);puppet.face(target,dt,12)}
-    else nav.steer(puppet,dt,{pace:pace*(lunge?1.2:1)*(target.speed<.1?.8:1),target:nav.straightWalk(g.x,g.z,at.x,at.z)?at:target,arrive:.03,spacing:.07});
+    else steer(g,dt,pace*(lunge?1.2:1)*(target.speed<.1?.8:1),nav.straightWalk(g.x,g.z,at.x,at.z)?at:target,.03,.07);
     g.breath-=dt*.5;
   }
   function lineShore(g,dt,pace){
@@ -427,7 +434,8 @@ export function squad(world,nav,{signs,hooks}){
       // Reinforcements leave as soon as nobody is looking.
       if(!viewed(g.x,g.z)||g.time>(g.landed?9:25)){g.gone=true;return}
       const p=g.spot||=nav.somewhere(g.x,g.z,1.5,3.5,rand);
-      if(p&&goTo(g,p,walk,dt)<.1)g.spot=null;
+      if(!p)still(g,dt);
+      else if(goTo(g,p,walk,dt)<.1)g.spot=null;
       return;
     }
     const goal=g.leg&&post.to?post.to:post;
@@ -460,6 +468,14 @@ export function squad(world,nav,{signs,hooks}){
   function step(g,dt){
     const {puppet,gesture}=g;
     g.time+=dt;g.slow=Math.max(0,g.slow-dt);g.snag=Math.max(0,g.snag-dt);
+    // The brawl system throws people over and walks whoever is in a fight.
+    if(puppet.down>0&&g.mode!=='down')knock(g,true);
+    g.fighting=!!puppet.fighter?.hostile&&g.mode!=='down';
+    if(g.fighting){
+      g.gesture.set(null);g.lunge=0;gesture.update(dt,2);
+      if(g.mode==='post'||g.mode==='return')g.set(stars?'chase':'return');
+      return;
+    }
     switch(g.mode){
       case 'post':case 'return':g.breath=0;atPost(g,dt);break;
       case 'curious':{
@@ -484,7 +500,7 @@ export function squad(world,nav,{signs,hooks}){
         if(unseen>3&&d<.4){g.set('search');break}
         if(g.time<.3)g.say('approach',2,true);
         if(d<.31&&g.sees&&target.foot){g.set('talk');break}
-        nav.steer(puppet,dt,{pace:d>1.3?.46:d>.6?brisk*1.12:brisk*.86,target:d<1.6?{x:know.x,z:know.z}:null,arrive:.26});
+        steer(g,dt,d>1.3?.46:d>.6?brisk*1.12:brisk*.86,d<1.6?know:null,.26);
         gesture.set(d<.75&&g.sees?'halt':null);
         shake(g);
         break;
@@ -520,7 +536,7 @@ export function squad(world,nav,{signs,hooks}){
         if(!g.tumbles)gesture.set(g.time<1.9?'sprawl':'dazed');
         if(!lying){
           g.slow=2;g.tumbles=false;
-          g.set(g.after||(stars?'chase':'return'));g.after=null;g.fainted=false;
+          g.set(g.after||(stars?'chase':'return'));g.after=null;
         }
         break;
       }
@@ -540,12 +556,12 @@ export function squad(world,nav,{signs,hooks}){
     g.gear.torch.visible=needs&&!g.shout;
     if(needs&&!g.shout&&g.mode==='search'&&(gesture.now===null||gesture.now==='look'))gesture.set('torch');
     puppet.grip=needs||g.chief?.92:gesture.now==='halt'?.04:gesture.now==='reach'?.2:.36;
-    puppet.expression=g.mode==='chase'||g.mode==='talk'?[.05,.02,-.4]:g.mode==='puffed'?[.3,.5,.3]:g.mode==='down'||g.mode==='wet'?[.6,.12,.5]:null;
+    puppet.expression=g.mode==='chase'||g.mode==='talk'?stern:g.mode==='puffed'?spent:g.mode==='down'||g.mode==='wet'?hit:null;
     gesture.update(dt,g.mode==='chase'?1.6:1);
   }
 
   // ---- Accidents. Another system may already animate the fall.
-  function knock(g,seconds=0,tumbles=false){
+  function knock(g,tumbles=false){
     if(g.mode==='down')return false;
     nav.release(g.puppet);
     g.after=g.responding?null:'return';
@@ -570,7 +586,7 @@ export function squad(world,nav,{signs,hooks}){
   }
 
   function update(dt,order){
-    clock+=dt;chatter-=dt;pulse-=dt;
+    clock+=dt;chatter-=dt;
     stars=order.stars;cover=order.cover;quality=order.quality;
     watch(dt);senses(dt);
     if(stars||order.busy){
@@ -598,6 +614,5 @@ export function squad(world,nav,{signs,hooks}){
     return far;
   }
   return Object.assign(api,{muster,disband,add,remove,update,witness,hear,tip,knock,soak,react,standDown,release,assign,
-    relocate,backstage,closest,of:p=>byPuppet.get(p)||p?.guard||null,
-    get stars(){return stars},wrap,gap});
+    relocate,backstage,closest,of:p=>byPuppet.get(p)||p?.guard||null,wrap,gap});
 }
