@@ -1,1 +1,1 @@
-export const soakers=world=>({id:'soakers'});
+export {soakers} from './soak-control.js';

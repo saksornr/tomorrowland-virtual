@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
+import {posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {cameraList,days,stages,sets} from '../dist/data.js';
 import {Radio,transport} from '../dist/radio.js';
@@ -52,7 +53,10 @@ const galleryCount=views.length*2+2;
 assert.equal(pictures.filter(f=>f.startsWith('assets/gallery/')).length,galleryCount);
 for(const name of files.filter(f=>!f.startsWith('vendor/')&&f.endsWith('.js'))){
   const code=read(name).toString();
-  for(const m of code.matchAll(/(?:from |import\()['"]\.\/([^'"]+)/g))assert(files.includes(m[1]),m[1]);
+  for(const m of code.matchAll(/(?:from |import\()['"](\.\.?\/[^'"]+)/g)){
+    const path=posix.join(posix.dirname(name),m[1]);
+    assert(files.includes(path),name+' imports '+path);
+  }
 }
 
 const radio=new Radio();

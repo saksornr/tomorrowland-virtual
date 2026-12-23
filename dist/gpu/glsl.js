@@ -839,7 +839,7 @@ export function translate({vertex,fragment,defines={},points=false,velocity=fals
   const extra=[];
   if(points)extra.push(`@location(${next++}) at_point:vec2f`);
   if(velocity)extra.push(`@location(${next++}) clip_now:vec3f`,`@location(${next++}) clip_last:vec3f`);
-  const link=`struct Link{@builtin(position) at:vec4f${links.map(v=>`,@location(${v.location}) ${safe(v.name)}:${typeName(v.type)}`).join('')}${extra.map(x=>','+x).join('')}}`;
+  const link=`struct Link{@builtin(position) at_:vec4f${links.map(v=>`,@location(${v.location}) ${safe(v.name)}:${typeName(v.type)}`).join('')}${extra.map(x=>','+x).join('')}}`;
   const common='diagnostic(off,derivative_uniformity);\noverride upward:f32=1.;'; // 1 if row 0 is the bottom, as in WebGL
   vs.used.add('gl_Position');vs.globals.get('gl_Position').code='g_gl_Position';
   const vertexCode=[common,blocks(vs),link,
@@ -875,10 +875,10 @@ clip=vec4f(clip.xy+(corner*2.-1.)*radius*clip.w,clip.zw);`:'',
   }
   if(depth){outputs.push('@builtin(frag_depth) depth:f32');writes.push(code('gl_FragDepth'))}
   const start=[
-    uses('gl_FragCoord')?`${code('gl_FragCoord')}=vec4f(link.at.x,select(now_material.screen.w-link.at.y,link.at.y,upward>0.),link.at.zw);`:'',
+    uses('gl_FragCoord')?`${code('gl_FragCoord')}=vec4f(link.at_.x,select(now_material.screen.w-link.at_.y,link.at_.y,upward>0.),link.at_.zw);`:'',
     uses('gl_FrontFacing')?`${code('gl_FrontFacing')}=facing;`:'',
     uses('gl_PointCoord')?`${code('gl_PointCoord')}=${points?'link.at_point':'vec2f(.5)'};`:'',
-    uses('gl_FragDepth')?`${code('gl_FragDepth')}=link.at.z;`:'',
+    uses('gl_FragDepth')?`${code('gl_FragDepth')}=link.at_.z;`:'',
     ...links.map(v=>`v_${v.name}=link.${safe(v.name)};`)
   ].join('');
   const fragmentText=[common,blocks(fs),link,
@@ -891,7 +891,7 @@ clip=vec4f(clip.xy+(corner*2.-1.)*radius*clip.w,clip.zw);`:'',
     `@fragment fn fs(link:Link${uses('gl_FrontFacing')?',@builtin(front_facing) facing:bool':''})${outputs.length?'->Out':''}{`,
     start,fs.resetGlobals(),'main_();',
     palette&&uses('gl_FragColor')&&!finished?`{let c=clamp(${code('gl_FragColor')}.xyz,vec3f(0.),vec3f(4.));${code('gl_FragColor')}=vec4f(c*${palette==='add'?'(c+.36)':'c'},${code('gl_FragColor')}.w);}`:'',
-    cutout&&uses('gl_FragColor')?`let grain=fract(52.9829189*fract(dot(floor(link.at.xy)+5.588238*now_material.moment.x,vec2f(.06711056,.00583715))));
+    cutout&&uses('gl_FragColor')?`let grain=fract(52.9829189*fract(dot(floor(link.at_.xy)+5.588238*now_material.moment.x,vec2f(.06711056,.00583715))));
 if(${code('gl_FragColor')}.a<=grain*.998+.001){discard;}
 ${code('gl_FragColor')}.a=1.;`:'',
     outputs.length?`return Out(${writes.join(',')});`:'','}'

@@ -78,13 +78,13 @@ const toolFragment=head+brdf+solarShader+skyShader+`
     float fine=noise(q*3.1)-.5,smudge=noise(q*.37)-.5;
     float relief=0.;
     vec3 glow=vec3(0.);
-    if(kind==27.){rough=.27+.13*smudge+.05*fine;base*=.96+.09*smudge;relief=.000004*fine}
+    if(kind==27.){rough=.27+.13*smudge+.05*fine;base*=.96+.09*smudge;relief=.000004*fine;}
     else if(kind==22.){
       rough=.78;
       vec2 cell=fract(q*2.2)-.5;
       relief=-.00005*smoothstep(.1,.36,length(cell));
       base*=.86+.3*(1.-smoothstep(.16,.42,length(cell)));
-    }else if(kind==2.){metal=1.;rough=.3+.18*smudge+.07*fine;relief=.000005*fine}
+    }else if(kind==2.){metal=1.;rough=.3+.18*smudge+.07*fine;relief=.000005*fine;}
     else if(kind==1.){
       // Lamps with a number light up in turn with the pressure.
       float on=props.z<.5?1.:step(props.z*.125-.07,pressure);

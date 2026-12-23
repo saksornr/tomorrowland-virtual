@@ -2,7 +2,7 @@
 // package manager or network requests. The deployed app stays unchanged.
 import {readFileSync,readdirSync,statSync,writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {resolve} from 'node:path';
+import {resolve,posix} from 'node:path';
 import './check.mjs';
 
 const output=resolve(process.argv[2]||'TMR-Lands.html');
@@ -42,8 +42,8 @@ function visit(file){
   const code=file==='media.js'?'export const media=('+offlineMedia.toString()+')();':source(file);
   const pieces=[];
   let start=0;
-  for(const match of code.matchAll(/['"]\.\/([a-zA-Z0-9_/-]+\.js)['"]/g)){
-    pieces.push(code.slice(start,match.index+1),visit(match[1]));
+  for(const match of code.matchAll(/['"](\.\.?\/[a-zA-Z0-9_./-]+\.js)['"]/g)){
+    pieces.push(code.slice(start,match.index+1),visit(posix.join(posix.dirname(file),match[1])));
     start=match.index+match[0].length-1;
   }
   pieces.push(code.slice(start));

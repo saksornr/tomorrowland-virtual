@@ -1,0 +1,15 @@
+import {host,png,start} from './host.mjs';
+const [,,scene='props',place='props',quality='1',light='gold',rain='0',spp='48',tag='']=process.argv;
+const h=await start({},{scene,quality,width:480,height:270},host);
+if(h.problems.length)console.log(h.problems.join('\n').slice(0,2000));
+if(place==='stage')h.state.room=1;
+h.look(...h.places[place]);h.setLight(light);h.state.rain=+rain;
+await h.step();
+await h.reference(+spp);
+const name=`q-${scene}-${place}-${light}${quality}${tag}`;
+console.log('1:',await h.compare());
+for(let i=0;i<7;i++)await h.step();console.log('8:',await h.compare());
+for(let i=0;i<24;i++)await h.step();console.log('32:',await h.compare(),'flicker',await h.flicker());
+png(name+'-color.png',await h.picture(0));png(name+'-refl.png',await h.picture(1));png(name+'-truth.png',await h.picture(2));
+if(h.problems.length)console.log(h.problems.join('\n').slice(0,2000));
+process.exit(0);
