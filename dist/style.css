@@ -483,10 +483,10 @@ body.reduced :not(#loading),body.reduced :before,body.reduced :after{transition-
 #passport{color:var(--gold);font-variant-numeric:tabular-nums}
 #roamTools{position:absolute;bottom:var(--bottom);right:var(--gutter)}
 #roamTools [aria-pressed=true]{background:var(--amber);color:#171224}
-#leap,body:not([data-travel=walk]) :is(#leap,#dance){display:none}
+body:not([data-travel=walk]) #dance{display:none}
+#dial{position:absolute;left:var(--gutter);bottom:var(--bottom);width:clamp(126px,11.7cqw,180px);aspect-ratio:1}
 #radar{
-  position:absolute;left:var(--gutter);bottom:var(--bottom);width:clamp(126px,11.7cqw,180px);
-  aspect-ratio:1;border-radius:50%;padding:4px;border-color:#fff6;overflow:hidden;
+  width:100%;height:100%;border-radius:50%;padding:4px;border-color:#fff6;overflow:hidden;
   box-shadow:0 4px 22px #0009,inset 0 0 0 2px #090b1c73;
 }
 #radarMap{width:100%;display:block;border-radius:50%;opacity:.96}
@@ -511,11 +511,6 @@ body[data-travel=light] #eyes{display:none}
 #trial div{display:grid;gap:2px}
 #split{font-size:16px;font-weight:690}
 #gate{font-size:12px;color:var(--gold);font-weight:590}
-#freeTips:not(:empty){
-  position:absolute;top:calc(var(--top) + 81px);left:50%;translate:-50% 0;max-width:80cqw;width:max-content;
-  text-shadow:0 1px 3px #111;font-size:13px;font-weight:560;border-radius:24px;border:1px solid var(--hair);
-  padding:9px 17px;background:#0e1323b8;backdrop-filter:blur(12px);pointer-events:none;text-align:center;
-}
 [data-view=roam] #toast{bottom:calc(var(--bottom) + 72px);max-width:calc(100cqw - 2 * var(--gutter));white-space:normal;width:max-content;text-align:center}
 [data-view=roam] #radio{
   top:var(--top);bottom:auto;left:50%;translate:-50% 0;padding:5px 11px 5px 6px;min-height:0;gap:13px;border-radius:38px;
@@ -603,12 +598,9 @@ body[data-travel=light] #eyes{display:none}
     background:#060c205e;box-shadow:0 3px 14px #01031447;
   }
   #interact kbd{display:none}
-  #radar{bottom:auto;top:calc(var(--top) + 74px);width:114px}
+  #dial{bottom:auto;top:calc(var(--top) + 74px);width:114px}
   #location{bottom:auto;top:calc(var(--top) + 196px);left:var(--gutter)}
   #trial{left:calc(var(--gutter) + 126px)}
-  [data-travel=walk] #leap{display:flex}
-  #roamTools{display:grid;grid-template-columns:repeat(3,max-content);gap:9px}
-  #leap{grid-column:3;grid-row:2;width:54px;height:54px;background:var(--amber);color:#21202a}
 }
 @container game (max-width:1070px) and (min-width:761px){
   nav button{padding-inline:11px;font-size:14px}
@@ -636,7 +628,7 @@ body[data-travel=light] #eyes{display:none}
   .roam-head{gap:6px}
   .roam-head .capsule{padding:0 11px;gap:6px;font-size:13px}
   #passport svg{width:17px}
-  #radar{top:calc(var(--top) + 54px);bottom:auto;width:90px}
+  #dial{top:calc(var(--top) + 54px);bottom:auto;width:90px}
   #location{top:calc(var(--top) + 151px);bottom:auto;left:var(--gutter);max-width:154px}
   #district{font-size:14px}
   #route{font-size:11px}
@@ -651,13 +643,11 @@ body[data-travel=light] #eyes{display:none}
   [data-view=roam] #radio :is(#next,#prev){display:none}
   [data-view=roam] #radio #toggle{width:34px;height:34px}
   [data-view=roam] #pop[data-open=tune]{bottom:calc(var(--bottom) + 58px);top:auto}
-  #freeTips:not(:empty){top:calc(var(--top) + 58px);max-width:calc(100cqw - 139px);left:auto;right:var(--gutter);translate:none;font-size:12px;line-height:1.4;padding:9px 13px}
   #interact{bottom:calc(var(--bottom) + 177px);font-size:14px}
   [data-view=roam] #toast{bottom:calc(var(--bottom) + 226px);font-size:13px}
   [data-view=roam].ready:not(.clean,.still,[data-panel]) #walkPad{bottom:calc(var(--bottom) + 60px);width:99px}
   #roamTools{display:grid;grid-template-columns:repeat(2,max-content);gap:8px}
   #roamTools .circle{width:42px;height:42px}
-  #roamTools #leap{grid-column:2;grid-row:1;width:49px;height:49px}
   #pop[data-open=camera]{max-height:calc(100cqh - var(--top) - var(--bottom) - 179px)}
 }
 @container game (max-height:570px) and (orientation:landscape){
@@ -665,14 +655,12 @@ body[data-travel=light] #eyes{display:none}
   nav:has(#roam:not([hidden])) button{font-size:12px;padding-inline:9px;gap:5px}
   .brand span{display:none}
   #roamTools{grid-template-columns:repeat(3,max-content);gap:7px}
-  #roamTools #leap{grid-column:3;grid-row:2}
   [data-view=roam] #radio{top:var(--top);bottom:auto;left:50%;translate:-50% 0}
   [data-view=roam] #pop[data-open=tune]{top:calc(var(--top) + 57px);bottom:auto}
   #location{top:calc(var(--top) + 135px);max-width:172px}
   #trial{left:calc(var(--gutter) + 84px);top:calc(var(--top) + 50px)}
-  #radar{width:77px;top:calc(var(--top) + 52px)}
+  #dial{width:77px;top:calc(var(--top) + 52px)}
   [data-view=roam].ready:not(.clean,.still,[data-panel]) #walkPad{bottom:var(--bottom);width:88px}
-  #freeTips:not(:empty){max-width:61cqw;right:50%;translate:50% 0;top:calc(var(--top) + 52px);font-size:11px;padding:6px 10px}
   #interact{bottom:var(--bottom)}
   [data-view=roam] #toast{bottom:calc(var(--bottom) + 49px)}
   #pop[data-open=camera]{max-height:calc(100cqh - var(--top) - var(--bottom) - 59px)}

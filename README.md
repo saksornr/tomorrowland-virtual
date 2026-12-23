@@ -64,6 +64,18 @@ Choose **Free Roam** or press **R** to start. Open the festival passport with **
 - In **Island album**, select a photo to travel to its location. Use the camera button, **P** or press the right stick during each activity. Capture hands in the air at MainStage, the fountain jets, the Sky Wheel ride, a launch doing at least 20 km/h, the lighthouse signal and a rest in the hammock. All six unlock **Save souvenir print** in the album. The print adapts to the orientation of your shots.
 - Choose **Light desk** in the passport, select it in the MainStage camera menu or press **6** at MainStage. Operate the rig from the elevated mixing position. Play any cues live or select **Loop** to record a four-bar sequence with Island Radio. Each cue repeats on the same beat. A single beat can hold one color, a wave and fireworks together. Pause the radio to pause the sequence. Select **Loop** again to clear it. A loop needs Motion enabled. Press **5** to rejoin the audience.
 
+### Free Roam as a sandbox
+
+The island reacts to what you do. Press **K** or tap the phone to see jobs, games with your best results, vehicles, the shop and your stats. It also has shortcuts to the map, the album and the sound settings.
+
+- **Jobs and games.** Gold diamonds on the map are jobs and violet stars are games. The objective, its timer and your progress appear at the top, and a marker shows the way. After a failed job, the phone lets you try again.
+- **Fist fights.** Punch with **F** or the left mouse button. Hold **Q** to block, or press it while moving to dodge. The left arc around the radar is your health and the right one your stamina.
+- **Water.** Pick a water toy with **Z**, the mouse wheel or **1–6**. Hold **F** or the left button to spray or throw, and **X** or the right button to aim. The panel on the right shows the tank and the pressure. Pump with **R**, and hold it at a blue drop on the map to refill.
+- **Vehicles.** Cyan squares are vehicles. Get in or out with **E**. **Space** is the handbrake and **H** the horn. Jet skis wait at the water.
+- **Security.** Trouble brings up to five stars. The stars blink while security is searching. Keep out of sight and away from the search area on the radar until they go out. Getting caught costs a fine.
+
+The passport map shows the same markers. Use the buttons below it to choose which kinds appear on the map and the radar. Select any place on the map to pin it. First-time tips explain each activity when you first meet it, and **Phone settings** can show them again.
+
 | Light desk | Keyboard | Standard gamepad |
 | --- | --- | --- |
 | Open from MainStage Attendee POV | 6 | Menu |
@@ -77,25 +89,34 @@ Choose **Free Roam** or press **R** to start. Open the festival passport with **
 | Action | Keyboard and mouse | Standard gamepad in Free Roam |
 | --- | --- | --- |
 | Walk or steer | W A S D | Left stick |
-| Look around | Drag, arrow keys or double-click for mouse look | Right stick |
-| Sprint or accelerate | Hold Shift while moving | RT or press left stick |
-| Reverse the launch | S | LT |
+| Look around | Click to capture the mouse, drag or use the arrow keys | Right stick |
+| Sprint | Hold Shift while moving | Press left stick |
 | Jump | Space | A |
+| Punch, spray or throw | F or left button while the mouse is captured | RT |
+| Aim | X or right button | LT |
+| Block, or dodge while moving | Q | LB |
+| Change tool | Z, mouse wheel while captured or 1–6 | D-pad left and right |
+| Pump, or refill at a water point | R | D-pad down |
 | Use, board, dock or leave a ride | E | X |
+| Drive, or steer the launch | W A S D | RT, LT and left stick |
+| Handbrake | Space while driving | A while driving |
+| Horn | H while driving | Press left stick while driving |
+| Phone | K | View |
 | Switch between follow and first person | C | Y |
 | Dance or raise hands in a crowd | G | RB |
-| Talk in first person | T or click a guest | D-pad right |
-| Festival friends | J | D-pad left |
+| Talk in first person | T or click a guest | D-pad right near a guest |
+| Festival friends | J | Friends in the phone |
 | Choose a reply | Number keys or click | D-pad, then A |
 | End a dance or step back | Escape | B |
 | Open the passport | M | Menu, then D-pad and A |
 | Enable island sounds | V | D-pad up |
 | Take a clean PNG photo | P | Press right stick |
-| Hide or restore controls | H | View |
-| Reset | Home or 0 | LB |
-| Go back | Escape | B |
+| Hide or restore controls | H on foot | Hide HUD in the phone |
+| Reset the view | Home or 0 | LB while driving |
+| Full screen outside Free Roam | F | |
+| Go back, or leave Free Roam | Escape | B |
 
-On touchscreens, use the left stick to move and drag elsewhere to look. Push the stick to the edge to run. Tap the compass to open the passport. The gold button changes with the activity. In Attendee POV you can also slide two fingers to walk.
+On touchscreens, use the left stick to move and drag elsewhere to look. Push the stick to the edge to run. Tap the radar to open the passport. The gold button changes with the activity. The buttons under your right thumb punch or spray, aim, block, change tool, pump and jump. Hold the largest one and slide to steer the jet. In a vehicle they become the handbrake and the horn. The three dots open the dance, camera, photo and sound buttons. In Attendee POV you can also slide two fingers to walk.
 
 ## CJ and the festival crew
 
@@ -166,9 +187,9 @@ Character detail loads independently. A slow or failed download leaves a lighter
 ## Cameras, lighting and audio
 
 - Drag to orbit, scroll or pinch to zoom. Shift-drag or use two fingers to pan. Select a venue on the map or switch from the venue menu. The address keeps the selected stage, lighting preset and camera.
-- In an orbit view, use the arrow keys to rotate, W A S D to pan and + and − to zoom. F requests full screen. Space toggles the current player outside Free Roam.
+- In an orbit view, use the arrow keys to rotate, W A S D to pan and + and − to zoom. F requests full screen outside Free Roam. Space toggles the current player outside Free Roam.
 - Open the lighting menu at a stage or in Free Roam. Select a preset or drag **Festival time** to a particular minute. Play advances four festival minutes per second for a six-minute day. Links containing `time-HHMM` hold a time and `cycle-HHMM` start a running clock.
-- Turn on **Island sounds** with the speaker button in Free Roam or Attendee POV. The V key also works at the light desk. Listen for changes in footfall, crowd noise, boat speed and nearby music. Island Radio takes over the music while playing. Its volume slider controls both.
+- Turn on **Island sounds** with the speaker button in Free Roam or Attendee POV. The V key also works at the light desk. Listen for changes in footfall, crowd noise, boat speed and nearby music. In Free Roam you also hear fights, water, vehicles, security and jobs. Island Radio takes over the music while playing. Its volume slider controls both.
 - Start Island Radio to hear a different synthesized track for each venue. With Music sync and Motion enabled, the MainStage sunset show follows the arrangement and switches to blue during the drops. Midnight holds the blue show. The audio clock drives the cue sheet, including after seeking.
 - Filter Lineup by day or venue and use the heart to save a set. My Plan marks overlapping picks. The planner, passport, outfit, best time and preferences use browser storage when available. Clearing site data removes them.
 - Each photo saves a clean PNG. For a challenge shot, the album also keeps a smaller copy in browser storage when available. Retaking a shot replaces its album copy. Switching browsers or moving an offline file may start a new collection.
@@ -202,8 +223,9 @@ The renderer is hybrid. WebGL 2 rasterizes the primary surfaces, then shaders tr
 - `skeleton.js` and `choreography.js` combine a 19-joint rig, captured motion, facial poses and two-link inverse kinematics to place the feet and aim the hands. `palms.js` shades the hands seen at eye level.
 - `encounter.js` handles picking, close camera framing and invitations. `social.js`, `conversation.js` and `cast.js` manage responses and memory. `speech.js` streams one guest bank at a time and samples the face track from the audio clock. `acting.js` and `duet.js` layer reactions and synchronized movement onto the player and their partner.
 - `fountain.js` simulates arcing jets, droplets and impact rings at the Sun Fountain. `desk.js` builds the control surface. `show.js` records cue combinations and follows the playback clock across seeks and track changes.
-- `journey.js`, `routes.js`, `terrain.js`, `navigation.js`, `directions.js` and `coastal.js` handle motion, collision, routes, rides and the race. `soundscape.js` and `stage-audio.js` position the sound sources around the listener.
+- `journey.js`, `routes.js`, `terrain.js`, `navigation.js`, `directions.js` and `coastal.js` handle motion, collision, routes, rides and the race. `soundscape.js` and `stage-audio.js` position the sound sources around the listener. `effects-audio.js` synthesizes the Free Roam effects for the same mix.
 - `journal.js` checks the activity at exposure time, stores the six photos locally and lays out the souvenir.
+- `actions.js` turns keys, mouse, touch and controller input into named actions. `hud.js`, `phone.js`, `roam-ui.js` and `hud.css` draw the Free Roam display, the phone and the maps.
 - `app.js`, `view.js`, `preview.js`, `controls.js`, `data.js`, `radio.js` and `schedule.js` contain navigation, preset lenses, user input, audio and planning. The game assets load from the site itself. The optional streaming players connect to their providers on demand. The About link opens the official photographs on request.
 
 The timetable and player are in `timetable.js`, `schedule.js`, `concert.js`, `stream.js` and `audio-stream.js`. Recording IDs, source labels and timing live in `videos.js`, `recordings.js`, `mixes.js` and `set-clock.js`. Run `node tools/concert.mjs` for the schedule, source and clock checks.
