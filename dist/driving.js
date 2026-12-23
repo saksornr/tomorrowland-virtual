@@ -64,9 +64,9 @@ export class Vehicle{
     this.surface=0;
     this.air=0;
     this.wheelie=0;
-    // Written by step(), read and cleared by whoever listens.
+    // Written by simulate(), read and cleared by whoever listens.
     this.impact=0;this.impactX=this.impactZ=0;
-    this.landing=0;this.flight=0;this.turned=0;this.flipped=0;this.top=0;
+    this.landing=0;this.flight=0;this.turned=0;this.flipped=0;this.apex=0;
     this.stuck=0;
     // lift asks for a wheelie, trick for spins and flips in the air.
     this.controls={throttle:0,steer:0,brake:0,handbrake:false,boost:false,lift:false,trick:false};
@@ -270,7 +270,7 @@ export class Vehicle{
     }
     return false;
   }
-  step(dt){
+  simulate(dt){
     const n=Math.max(1,Math.ceil(dt*118));
     for(let i=0;i<n;i++){
       if(this.spec.sea)this.sail(dt/n);
@@ -464,7 +464,7 @@ export class Vehicle{
       this.air+=dt;
       this.turned+=this.yawRate*dt;
       this.flipped+=this.pitchRate*dt;
-      this.top=Math.max(this.top,this.y);
+      this.apex=Math.max(this.apex,this.y);
       this.grounded=this.air<.05;
       return;
     }
@@ -486,7 +486,7 @@ export class Vehicle{
   // Read and clear what happened since the last call.
   flightReport(out){
     out.air=this.flight;out.spin=this.turned;out.flip=this.flipped;out.landing=this.landing;
-    if(this.flight||this.grounded&&!this.air)this.turned=this.flipped=this.top=0;
+    if(this.flight||this.grounded&&!this.air)this.turned=this.flipped=this.apex=0;
     this.flight=this.landing=0;
     return out;
   }
