@@ -1,4 +1,10 @@
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+// A Thai or Cyrillic layout reports its own letters. Fall back to the
+// position of the key so that W A S D and the shortcuts keep working.
+export function keyOf(e){
+  const key=e.key.toLowerCase();
+  return key.length===1&&key>'~'&&/^Key[A-Z]$/.test(e.code||'')?e.code[3].toLowerCase():key;
+}
 const xy=e=>({x:e.clientX,y:e.clientY});
 function pair(points){
   const [a,b]=points.values();
@@ -8,7 +14,8 @@ export function gestures(el,{renderer,stage,visit,interacted,clean,tap,hover}){
   const points=new Map();
   let start,dragged=false,pan=false;
   el.addEventListener('pointerdown',e=>{
-    if(e.button>2||!renderer())return;
+    // A captured mouse looks around without a button and fires with one.
+    if(e.button>2||!renderer()||document.pointerLockElement)return;
     const p=xy(e);
     if(!points.size){
       start=p;dragged=false;pan=e.shiftKey||e.button!==0;
@@ -214,7 +221,7 @@ export function firstPersonControls(pad,active,renderer,free){
     pad.addEventListener(name,e=>{if(e.pointerId===pointer)stop()});
   }
   window.addEventListener('keyup',e=>{
-    if(held.delete(e.key.toLowerCase())&&free()&&active())move(0);
+    if(held.delete(keyOf(e))&&free()&&active())move(0);
   });
   window.addEventListener('mousemove',e=>{
     if(!document.pointerLockElement||!active())return;

@@ -1,1 +1,560 @@
-export function sandboxHud(){return {start(){},end(){},status(){}}}
+// What Free Roam tells the player: health, water, money, security, jobs and
+// speed. Elements appear when their value matters and fade out after that.
+// Everything is read from the systems in docs/sandbox.md, and any of them
+// can be missing.
+import {clamp} from './model.js';
+import {icon} from './icons.js';
+import {phoneUI} from './phone.js';
+
+const $=id=>document.getElementById(id);
+const finite=(v,otherwise=0)=>Number.isFinite(v)?v:otherwise;
+const round=Math.round;
+export const count=n=>round(finite(n)).toLocaleString('en-US');
+export const kmh=speed=>round(Math.abs(finite(speed))*28.8);
+export function countdown(seconds){
+  const s=Math.max(0,Math.ceil(finite(seconds)-1e-6));
+  return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+}
+export const isPlayer=(world,p)=>p!=null&&(p===world.player||p===world.journey||p==='player');
+export const toolIcon=(tool={})=>/hands|fist|none/.test(tool.id+' '+tool.kind)?'fist':
+  /balloon/.test(tool.id+' '+tool.kind)?'balloon':/cannon|hose/.test(tool.id)?'hose':'soaker';
+
+// Read every system into one plain, reused object.
+export function readHud(world,out={}){
+  const {journey:j,player:p,byId}=world;
+  out.cash=finite(world.cash);
+  out.health=clamp(finite(p?.health,100)/(p?.max||100));
+  const breath=byId.brawl?.stamina??p?.stamina,full=byId.brawl?.maxStamina??p?.maxStamina;
+  out.stamina=Number.isFinite(breath)?clamp(breath/(full||(breath>1?100:1))):null;
+  out.down=finite(p?.down)>0;
+  const heat=byId.heat;
+  out.stars=clamp(round(finite(heat?.stars)),0,5);
+  out.searching=out.stars>0&&(heat.seen===false||/search|lost|hid/.test(heat.state||''));
+  const t=byId.soakers?.current;
+  const wet=!!t&&(t.capacity>0||toolIcon(t)!=='fist'&&Number.isFinite(t.level));
+  out.tool=t?.id??'hands';out.toolName=t?.name??'';out.toolIcon=t?toolIcon(t):'fist';
+  out.wet=wet;
+  out.water=wet?clamp(t.capacity>0?finite(t.level)/t.capacity:finite(t.level)):0;
+  out.pressure=wet&&Number.isFinite(t.pressure)?clamp(t.pressure):null;
+  out.waterName=wet&&typeof t.water==='string'?t.water:'';
+  const ride=j.mode==='ride'?byId.vehicles?.current??j.ride??{}:null;
+  out.riding=!!ride;
+  out.boating=j.mode==='boat';
+  out.vehicle=ride?ride.name??ride.spec?.name??'':out.boating?'Launch':'';
+  out.speed=ride||out.boating?Math.abs(finite(ride?.speed,finite(j.speed))):0;
+  out.top=ride?finite(ride.top??ride.spec?.top,1.9):2.958;
+  const job=byId.jobs?.current,game=byId.games?.current,task=job||game;
+  out.task=job?'job':game?'game':null;
+  out.title=task?.title??'';
+  out.failed=job?.state==='failed';
+  out.objective=(out.failed&&job.reason)||(task?.objective??task?.prompt??'');
+  out.timer=Number.isFinite(task?.timer)?task.timer:null;
+  out.score=job||game?.score==null?null:game.score;
+  out.total=finite(task?.total);
+  out.progress=task?.progress==null?null:finite(task.progress);
+  out.cargo=Number.isFinite(job?.cargo)?clamp(job.cargo):null;
+  out.options=job?.options?.length?job.options:null;
+  out.target=out.failed?null:task?.target??null;
+  out.aim=finite(world.lens?.aim);
+  const combo=byId.brawl?.combo;
+  out.combo=finite(combo?.count??combo);
+  return out;
+}
+
+// Where a world position lands on a canvas of w by h pixels. Behind the
+// camera, the result points to the closest side.
+export function project(camera,x,y,z,w,h,out={}){
+  const v=camera.matrixWorldInverse.elements,p=camera.projectionMatrix.elements;
+  const ex=v[0]*x+v[4]*y+v[8]*z+v[12],ey=v[1]*x+v[5]*y+v[9]*z+v[13],ez=v[2]*x+v[6]*y+v[10]*z+v[14];
+  out.ahead=ez<-.01;
+  const d=out.ahead?-ez:1;
+  const u=out.ahead?p[0]*ex/d-p[8]:Math.sign(ex||1)*4,t=out.ahead?p[5]*ey/d-p[9]:-1.6;
+  out.x=(u*.5+.5)*w;out.y=(.5-t*.5)*h;
+  out.inside=out.ahead&&Math.abs(u)<.9&&t>-.76&&t<.78;
+  return out;
+}
+
+const awards={
+  busted:['Escorted out',e=>e.fine?'Fine paid: '+count(e.fine):'Security walked you off the grounds'],
+  down:['Knocked out',()=>'Catch your breath. You’ll be up in a moment']
+};
+// Shown once each, when they first make sense: keyboard, touch, controller.
+const hints={
+  welcome:['Click to capture the mouse · K opens your phone','Tap the phone for jobs, games and vehicles','View button opens your phone'],
+  fists:['F or left click to punch · Q to block or dodge','Tap the fist to punch · Hold the shield to block','RT to punch · LB to block or dodge'],
+  soaker:['Hold F or left click to spray · X or right click to aim · R to pump','Hold to spray and slide to steer · Tap the crosshair to aim','RT to spray · LT to aim · D-pad down to pump'],
+  dry:['Running dry. Hold R at a blue drop on the map to refill','Running dry. Hold the drop button at a blue drop on the map','Running dry. Hold D-pad down at a blue drop on the map'],
+  heat:['Security is after you. Break their line of sight until the stars go out'],
+  ride:['W and S to drive · Space for the handbrake · H for the horn · E to get out','Push the stick to drive · Use the gold button to get out','RT and LT to drive · A for the handbrake · Left stick for the horn'],
+  job:['Follow the gold marker · K opens the phone to give up or try again','Follow the gold marker · Open the phone to give up or try again','Follow the gold marker · View opens the phone'],
+  sound:['V turns on the island sounds','Open More actions and tap the speaker for island sounds','D-pad up turns on the island sounds']
+};
+const counters=['punches','knockouts','soaked','balloons','crimes','busted','evaded','crashes','stunts','air','topSpeed','earned','spent','drives','jobs','games'];
+
+export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint=()=>{},setObjective=()=>{},tip=()=>{}}){
+  const state={},shown={},timers=new Map(),spot={};
+  const seen=new Set(Array.isArray(storage?.get('hints'))?storage.get('hints').filter(id=>Object.hasOwn(hints,id)):[]);
+  const stats=Object.fromEntries(counters.map(k=>[k,0]));
+  const saved=storage?.get('tally');
+  for(const k of counters)if(saved&&Number.isFinite(saved[k])&&saved[k]>0)stats[k]=saved[k];
+  const el={};
+  for(const id of ['lowHealth','hurt','reticle','beacon','vitals','healthArc','staminaArc','objective','callout','stars','cash','tool',
+    'water','pressure','speedo','speedArc','toolStrip','spoken','card','verdict','bulletin','alarm','options','radar','roamHud','moreTools'])el[id]=$(id);
+  const task={mark:el.objective.children[0],title:el.objective.querySelector('strong'),text:el.objective.querySelector('span'),
+    time:el.objective.querySelector('time'),bar:el.objective.querySelector('progress')};
+  let bound=null,active=false,last=0,purse=null,delta=0,deltaTimer,entered=0,combo=0,comboAt=0,health=1,tookFrom=null;
+  let lastTarget=null,targetAt=0,scanAt=0,hitAt=0,onTarget=false,savedAt=0,tipAt=0,taskKey='',wedge=0,struck=0;
+  const waitingTips=[],news=[],lines=[];
+  let newsTimer=0,lineTimer=0,cardTimer=0;
+
+  // Touch the page only when a value really changes.
+  const put=(key,value,apply)=>{if(shown[key]!==value){shown[key]=value;apply(value)}};
+  const text=(node,value)=>{if(node&&node.textContent!==value)node.textContent=value};
+  const flag=(node,name,on)=>put(node.id+'.'+name,!!on,v=>node.classList.toggle(name,v));
+  function reveal(node,ms=3600){
+    clearTimeout(timers.get(node));timers.delete(node);
+    node.classList.add('on');
+    if(Number.isFinite(ms))timers.set(node,setTimeout(()=>conceal(node),ms));
+  }
+  function conceal(node){
+    clearTimeout(timers.get(node));timers.delete(node);
+    node.classList.remove('on');
+  }
+  // Start a CSS animation again from the beginning.
+  function restart(node,name){
+    node.classList.remove(name);
+    void node.offsetWidth;
+    node.classList.add(name);
+  }
+  // Screen readers hear one short message at a time.
+  function announce(message,urgent=false){
+    if(!message)return;
+    if(urgent){el.alarm.textContent='';el.alarm.textContent=message;return}
+    if(news.at(-1)!==message)news.push(message);
+    if(news.length>4)news.shift();
+    if(newsTimer)return;
+    const next=()=>{
+      newsTimer=news.length?setTimeout(next,1300):0;
+      if(news.length)el.bulletin.textContent=news.shift();
+    };
+    next();
+  }
+  function suggest(id){
+    if(seen.has(id)||waitingTips.includes(id))return;
+    waitingTips.push(id);
+  }
+  function showTip(now){
+    if(!waitingTips.length||now<tipAt||state.down||el.verdict.classList.contains('on'))return;
+    const id=waitingTips.shift(),[keys,touch=keys,pad=keys]=hints[id];
+    tip(document.body.classList.contains('gamepad')?pad:matchMedia('(pointer:coarse)').matches?touch:keys);
+    tipAt=now+9000;
+    seen.add(id);storage?.set('hints',[...seen]);
+  }
+
+  // Centre stage: a card for results, a dark screen when the player loses.
+  function card(kicker,title,detail,mood='gold',ms=3800){
+    const [k,t,d]=el.card.children;
+    text(k,kicker);text(t,title);text(d,detail);
+    el.card.dataset.mood=mood;
+    clearTimeout(cardTimer);
+    restart(el.card,'on');
+    cardTimer=setTimeout(()=>el.card.classList.remove('on'),ms);
+    announce([kicker,title,detail].filter(Boolean).join('. '),mood==='coral');
+  }
+  function verdict(kind,e,ms){
+    const [title,detail]=awards[kind],[t,d]=el.verdict.children;
+    text(t,title);text(d,detail(e));
+    el.verdict.dataset.kind=kind;
+    el.card.classList.remove('on');
+    reveal(el.verdict,ms);
+    announce(title+'. '+detail(e),true);
+  }
+  function callout(title,detail='',ms=1900){
+    el.callout.innerHTML='<strong></strong><span></span>';
+    text(el.callout.children[0],title);text(el.callout.children[1],detail);
+    restart(el.callout,'on');
+    clearTimeout(timers.get(el.callout));
+    timers.set(el.callout,setTimeout(()=>el.callout.classList.remove('on'),ms));
+  }
+  // Subtitles take turns. A new urgent line never waits behind more than two.
+  function say(e){
+    if(!e.text)return;
+    lines.push(e);
+    if(lines.length>3)lines.splice(0,lines.length-3);
+    if(!lineTimer)speak();
+  }
+  function speak(){
+    const e=lines.shift();
+    if(!e){lineTimer=0;el.spoken.classList.remove('on');return}
+    const [name,words]=el.spoken.children;
+    text(name,e.name??(typeof e.who==='string'?e.who:e.who?.name)??'');
+    text(words,e.text);
+    el.spoken.classList.toggle('radio',!!e.radio);
+    el.spoken.classList.add('on');
+    lineTimer=setTimeout(speak,1000*clamp(finite(e.seconds,1.4+e.text.length*.052),1.2,9));
+  }
+
+  // One tile per tool, or a compact answer to a job's question.
+  function drawTools(w){
+    const s=w.byId.soakers;
+    const all=(Array.isArray(s?.tools)?s.tools:s?.tools?.()??[]).filter(t=>t&&t.owned!==false&&!t.locked);
+    if(all.length<2)return false;
+    const key=all.map(t=>t.id+round(20*(t.capacity>0?finite(t.level)/t.capacity:finite(t.level)))).join()+state.tool;
+    put('strip',key,()=>{
+      el.toolStrip.innerHTML=all.map((t,i)=>{
+        const slot=t.slot??i+1,level=t.capacity>0?clamp(finite(t.level)/t.capacity):Number.isFinite(t.level)?clamp(t.level):null;
+        return '<button type="button" data-slot="'+slot+'" aria-pressed="'+(t.id===state.tool)+'"><i>'+icon(toolIcon(t),22)+'</i><span></span>'+
+          (slot<7?'<kbd>'+slot+'</kbd>':'')+(level==null?'':'<b style="--level:'+level.toFixed(2)+'"></b>')+'</button>';
+      }).join('');
+      all.forEach((t,i)=>text(el.toolStrip.children[i].querySelector('span'),t.short??t.name??t.id));
+    });
+    return true;
+  }
+  function choose(i){
+    const list=state.options;
+    if(!list||!list[i])return false;
+    world()?.byId.jobs?.choose?.(i);
+    return true;
+  }
+
+  function hurtFrom(w,x,z){
+    const j=w.journey,dx=x-j.x,dz=z-j.z;
+    if(dx*dx+dz*dz<1e-6)return;
+    const s=Math.sin(j.yaw),c=Math.cos(j.yaw);
+    const mark=el.hurt.children[wedge++%el.hurt.children.length];
+    mark.style.setProperty('--turn',Math.atan2(dx*c-dz*s,-dx*s-dz*c).toFixed(3)+'rad');
+    restart(mark,'on');
+    clearTimeout(timers.get(mark));
+    timers.set(mark,setTimeout(()=>mark.classList.remove('on'),950));
+  }
+  function bind(w){
+    if(bound===w)return;
+    bound=w;
+    const by=e=>isPlayer(w,e.by),at=e=>isPlayer(w,e.target);
+    const add=(k,n=1)=>{stats[k]+=n};
+    w.on('cash',e=>{
+      delta+=e.amount;
+      if(e.amount>0)add('earned',e.amount);else add('spent',-e.amount);
+      const [,,change]=el.cash.children;
+      text(change,(delta>0?'+':'−')+count(Math.abs(delta)));
+      change.className=delta>0?'plus':'minus';
+      restart(change,'pop');
+      clearTimeout(deltaTimer);
+      deltaTimer=setTimeout(()=>{delta=0;purse=null;text(el.cash.children[1],count(w.cash));change.className=''},1700);
+      reveal(el.cash,4600);
+      announce((e.amount>0?'Earned ':'Paid ')+count(Math.abs(e.amount))+(e.reason?' · '+e.reason:'')+'. Balance '+count(w.cash));
+    });
+    w.on('hit',e=>{
+      if(at(e)){tookFrom=e;struck=performance.now();suggest('fists')}
+      else if(by(e)){
+        add('punches');hitAt=performance.now();
+        const now=performance.now();
+        combo=now-comboAt<2300?combo+1:1;comboAt=now;
+        const n=Math.max(combo,finite(w.byId.brawl?.combo?.count??w.byId.brawl?.combo));
+        if(n>2)callout(n+' hits','Combo',1500);
+      }
+    });
+    w.on('knockout',e=>{
+      if(by(e)&&!at(e)){add('knockouts');callout('Down they go','',1500)}
+    });
+    w.on('soak',e=>{if(e.by==null||by(e)){hitAt=performance.now();if(e.target)add('soaked')}});
+    w.on('burst',()=>add('balloons'));
+    w.on('crime',()=>add('crimes'));
+    w.on('down',e=>{verdict('down',e,Infinity);el.verdict.dataset.cause=e.cause??''});
+    w.on('recovered',()=>{if(el.verdict.dataset.kind==='down')conceal(el.verdict)});
+    w.on('busted',e=>{add('busted');verdict('busted',e,3400)});
+    w.on('evaded',()=>{add('evaded');card('Security','You lost them','Stay out of trouble for a while','mint',3000)});
+    w.on('heat',e=>{
+      if(e.stars>finite(e.previous)){suggest('heat');announce('Security level '+e.stars+' of 5',true)}
+      else if(!e.stars)announce('Security has given up');
+    });
+    w.on('tool',e=>{
+      const more=drawTools(w);
+      if(more)reveal(el.toolStrip,1700);
+      reveal(el.tool,3600);
+      if(!/hands|fist/.test(e.id||''))suggest('soaker');
+      announce(e.name||'');
+    });
+    for(const type of ['refill','dry'])w.on(type,()=>reveal(el.tool,2600));
+    w.on('mount',()=>{add('drives');suggest('ride')});
+    w.on('crash',e=>{if(w.journey.riding&&(e.vehicle==null||e.vehicle===w.journey.ride))add('crashes')});
+    w.on('stunt',e=>{
+      add('stunts');
+      stats.air=Math.max(stats.air,finite(e.air));
+      const parts=[];
+      if(e.air>.05)parts.push(e.air.toFixed(1)+' s in the air');
+      // Radians, unless the number can only be degrees.
+      const spin=Math.abs(finite(e.spin)),degrees=round((spin>13?spin:spin*180/Math.PI)/90)*90;
+      if(degrees>=180)parts.push(degrees+'° spin');
+      callout(e.title??(degrees>=360?'Full spin':e.air>1?'Big air':'Clean landing'),
+        parts.concat(e.score?'+'+count(e.score):[]).join(' · '),2400);
+    });
+    w.on('job',e=>{
+      const pay=e.reward?'+'+count(typeof e.reward==='object'?e.reward.cash??0:e.reward):'';
+      if(e.state==='started'){card('Job',e.title??'',e.objective??'','gold',3200);suggest('job')}
+      else if(e.state==='step')announce(e.objective??'');
+      else if(e.state==='done'){add('jobs');card('Job complete',e.title??'',pay,'gold',4600)}
+      else if(e.state==='failed')card('Job failed',e.title??'',e.reason??w.byId.jobs?.current?.reason??e.objective??'','coral',4200);
+    });
+    w.on('game',e=>{
+      if(/^(start|started)$/.test(e.state)){card('Game on',e.title??w.byId.games?.current?.title??'','','violet',2200);return}
+      if(!/^(done|finish|finished|won|over|end|ended|complete|failed|lost)$/.test(e.state))return;
+      add('games');
+      const best=e.best!=null&&e.score!=null&&e.best===e.score;
+      card(best?'New personal best':/fail|lost/.test(e.state)?'So close':'Final score',e.title??w.byId.games?.current?.title??'',
+        [e.score!=null?'Score '+(typeof e.score==='number'?count(e.score):e.score):'',e.medal?e.medal[0].toUpperCase()+e.medal.slice(1)+' medal':'',
+          e.reward?'+'+count(e.reward):''].filter(Boolean).join(' · '),/fail|lost/.test(e.state)?'coral':'violet',4400);
+    });
+    w.on('collect',e=>{
+      callout((e.kind?e.kind[0].toUpperCase()+e.kind.slice(1):'Found')+(e.total?' '+e.count+' / '+e.total:''),e.count===e.total&&e.total?'All found':'Collected',2400);
+      announce((e.kind||'Item')+' '+(e.count??'')+(e.total?' of '+e.total:'')+' found');
+    });
+    w.on('buy',e=>{callout('Yours now',e.title??{outfit:'New outfit',paint:'Fresh paint',upgrade:'Upgrade fitted',property:'A place of your own'}[e.kind]??'',2400)});
+    w.on('say',say);
+  }
+
+  // A crosshair turns gold on a person. The systems may name their target.
+  const nearby=[];
+  function scan(w,camera,W,H){
+    const s=w.byId.soakers,b=w.byId.brawl;
+    if(s?.target!==undefined)return !!s.target;
+    if(b?.target)return true;
+    const j=w.journey,test=(x,y,z)=>{
+      project(camera,x,y+.13,z,W,H,spot);
+      return spot.ahead&&Math.hypot(spot.x-W/2,spot.y-H/2)<26+60/(1+4*Math.hypot(x-j.x,z-j.z));
+    };
+    for(const p of w.puppets?.list??[])if(p.visible&&Math.hypot(p.x-j.x,p.z-j.z)<3.4&&test(p.x,p.y,p.z))return true;
+    nearby.length=0;
+    const guests=w.guests?.around?.(j.x-1.1*Math.sin(j.yaw),j.z-1.1*Math.cos(j.yaw),1.3,j.y,nearby)??[];
+    for(const p of guests)if(test(p.x,finite(p.y,j.y),p.z))return true;
+    return false;
+  }
+  function drawAim(w,now){
+    const j=w.journey,first=!!j.first&&j.walking,firing=!!w.held?.attack;
+    const on=!state.down&&(state.aim>.3||state.wet&&(first||firing))&&(j.walking||state.riding&&state.aim>.3);
+    flag(el.reticle,'on',on);
+    if(!on)return;
+    const camera=renderer?.()?.camera,W=el.roamHud.clientWidth,H=el.roamHud.clientHeight;
+    if(camera&&now-scanAt>85){scanAt=now;onTarget=scan(w,camera,W,H)}
+    flag(el.reticle,'target',onTarget);
+    flag(el.reticle,'struck',now-hitAt<150);
+    flag(el.reticle,'dry',state.wet&&state.water<.005);
+    flag(el.reticle,'bare',!state.wet);
+    const spread=7+9*(1-clamp(state.aim))+Math.min(7,9*j.speed)+(firing?4:0)+26*finite(w.lens.kick);
+    put('spread',round(spread),v=>el.reticle.style.setProperty('--spread',v+'px'));
+    put('ring',round(100*state.water),v=>el.reticle.style.setProperty('--level',v));
+  }
+  // The goal floats in the world while it is in view. Otherwise an arrow on
+  // an ellipse around the centre points to it, clear of the corners.
+  const goal={};
+  function drawGoal(w,now){
+    const t=state.target,j=w.journey,camera=renderer?.()?.camera;
+    const far=t?Math.hypot(t.x-j.x,t.z-j.z):0;
+    const on=!!t&&!!camera&&Number.isFinite(t.x)&&Number.isFinite(t.z)&&far>.3;
+    flag(el.beacon,'on',on);
+    if(!on)return;
+    const W=el.roamHud.clientWidth,H=el.roamHud.clientHeight;
+    const y=Number.isFinite(t.y)?t.y:Math.max(w.field?.floor?.(t.x,t.z)??0,.02);
+    project(camera,t.x,y+.33,t.z,W,H,goal);
+    const cx=W/2,cy=H*.47,rx=Math.min(W*.37,430),ry=Math.min(H*.25,240);
+    let x=goal.x,Y=goal.y,turn=0;
+    // Keep the floating marker out from under the header and the controls.
+    const inside=goal.inside&&(((x-cx)/(W*.44))**2+((Y-cy)/(H*.33))**2<1);
+    if(!inside){
+      const a=Math.atan2((Y-cy)/ry,(x-cx)/rx);
+      x=cx+rx*Math.cos(a);Y=cy+ry*Math.sin(a);
+      turn=Math.atan2(Y-cy,x-cx)+Math.PI/2;
+    }
+    flag(el.beacon,'edge',!inside);
+    el.beacon.style.transform='translate('+x.toFixed(1)+'px,'+Y.toFixed(1)+'px)';
+    put('goalTurn',turn.toFixed(2),v=>el.beacon.style.setProperty('--turn',v+'rad'));
+    put('goalFar',round(far*8/(far>6?5:1))*(far>6?5:1),v=>text(el.beacon.children[1],v+' m'));
+  }
+  // The route to the goal on the radar. Follow a moving one at a slow pace,
+  // because a new destination costs a search of the whole island.
+  function route(now){
+    const t=state.target;
+    if(!t){if(lastTarget){lastTarget=null;setObjective(null)}return}
+    if(!Number.isFinite(t.x)||!Number.isFinite(t.z))return;
+    if(lastTarget&&(Math.hypot(t.x-lastTarget.x,t.z-lastTarget.z)<.4||
+      now-targetAt<2500&&lastTarget.title===state.title&&Math.hypot(t.x-lastTarget.x,t.z-lastTarget.z)<3))return;
+    lastTarget={x:t.x,z:t.z,title:state.title};targetAt=now;
+    setObjective({x:t.x,z:t.z,name:state.title});
+  }
+
+  function drawTask(w){
+    const on=!!state.task;
+    put('task',on,v=>{el.objective.hidden=!v});
+    if(!on){taskKey='';return}
+    put('taskKind',state.task+state.failed,()=>{
+      el.objective.dataset.mood=state.failed?'coral':state.task==='job'?'gold':'violet';
+      task.mark.innerHTML=icon(state.task==='job'?'jobs':'games',21);
+    });
+    text(task.title,state.title);
+    let detail=state.objective;
+    if(state.failed)detail=(detail?detail+' · ':'')+(document.body.classList.contains('gamepad')?'View':matchMedia('(pointer:coarse)').matches?'Phone':'K')+' to try again';
+    text(task.text,detail);
+    const key=state.title+detail;
+    if(key!==taskKey){taskKey=key;restart(el.objective,'fresh')}
+    const tally=state.total>1&&state.progress!=null?count(state.progress)+' / '+count(state.total):
+      state.score!=null?(typeof state.score==='number'?count(state.score):String(state.score)):'';
+    const time=state.failed?'':state.timer!=null?countdown(state.timer):'';
+    text(task.time,time&&tally?time+'  ·  '+tally:time||tally);
+    put('taskTime',!!(time||tally),v=>{task.time.hidden=!v});
+    flag(el.objective,'late',!state.failed&&state.timer!=null&&state.timer<=10);
+    const share=state.cargo??(state.total>0&&state.progress!=null?clamp(state.progress/state.total):
+      state.progress!=null&&state.progress<=1?clamp(state.progress):null);
+    put('taskBar',share!=null&&!state.failed,v=>{task.bar.hidden=!v});
+    if(share!=null)put('taskShare',round(share*200)/200,v=>{task.bar.value=v});
+    flag(el.objective,'cargo',state.cargo!=null);
+  }
+  function drawOptions(){
+    const list=state.options;
+    put('options',list?list.map(o=>o.label??o).join('|'):'',v=>{
+      el.options.hidden=!v;
+      el.options.replaceChildren(...(list||[]).slice(0,4).map((o,i)=>{
+        const b=document.createElement('button');
+        b.type='button';b.className='surface';b.innerHTML='<kbd>'+(i+1)+'</kbd><span></span>';
+        text(b.lastElementChild,o.label??String(o));
+        b.onclick=()=>choose(i);
+        return b;
+      }));
+      if(v)announce('Choose: '+list.map((o,i)=>(i+1)+', '+(o.label??o)).join('. '));
+    });
+  }
+
+  function status(j){
+    const w=world();
+    if(!active||!w)return;
+    bind(w);
+    const now=performance.now(),dt=Math.min(.2,(now-last)/1000||0);
+    last=now;
+    readHud(w,state);
+    const first=!entered;
+    if(first){entered=now;tipAt=now+8600;purse=null;health=state.health}
+    // Health and breath circle the radar.
+    put('health',round(state.health*100),v=>{
+      el.healthArc.style.setProperty('--level',v);
+      el.vitals.setAttribute('aria-label','Health '+v+' percent');
+      el.vitals.dataset.state=v<=25?'low':v<=55?'worn':'';
+      if(v<=25&&health>.25)announce('Health low',true);
+      el.lowHealth.style.setProperty('--fear',clamp((38-v)/38).toFixed(2));
+    });
+    if(state.health<health-.004){
+      const e=now-struck<400?tookFrom:null,from=e?.by??e;
+      if(from&&Number.isFinite(from.x)&&!isPlayer(w,from))hurtFrom(w,from.x,from.z);
+      else if(e&&Number.isFinite(e.x))hurtFrom(w,e.x,e.z);
+      restart(el.vitals,'jolt');
+    }
+    health=state.health;
+    put('breath',state.stamina==null?-1:round(state.stamina*100),v=>{
+      el.staminaArc.style.setProperty('--level',Math.max(0,v));
+      el.vitals.classList.toggle('breathless',v<0);
+    });
+    // Money rolls towards the new balance.
+    if(purse==null)purse=state.cash;
+    if(purse!==state.cash){
+      purse+=(state.cash-purse)*(w.reduced?1:1-Math.exp(-7.5*dt));
+      if(Math.abs(state.cash-purse)<1)purse=state.cash;
+    }
+    put('cash',round(purse),v=>text(el.cash.children[1],count(v)));
+    if(first&&state.cash)reveal(el.cash,5200);
+    // Security. The stars blink once nobody has eyes on the player.
+    put('stars',state.stars*2+Number(state.searching),()=>{
+      const was=shown.level??0;shown.level=state.stars;
+      [...el.stars.children].forEach((s,i)=>{
+        if(s.tagName==='SMALL')return;
+        s.classList.toggle('lit',i<state.stars);
+        s.classList.toggle('new',i>=was&&i<state.stars);
+      });
+      el.stars.dataset.hunt=!state.stars?'':state.searching?'search':'chase';
+      el.radar.dataset.hunt=el.stars.dataset.hunt;
+      text(el.stars.querySelector('small'),state.searching?'Searching':'');
+      el.stars.setAttribute('aria-label',state.stars?'Security level '+state.stars+' of 5'+(state.searching?', searching for you':''):'No security alert');
+      if(state.stars)reveal(el.stars,Infinity);
+      else if(was)reveal(el.stars,1400);
+    });
+    // The tool in hand.
+    put('tool',state.tool+state.toolName,()=>{
+      el.tool.children[0].innerHTML=icon(state.toolIcon,24);
+      text(el.tool.querySelector('strong'),state.toolName||'Bare hands');
+      $('hit').firstElementChild.innerHTML=icon(state.toolIcon,30);
+      $('hit').setAttribute('aria-label',state.wet?'Spray or throw':'Punch');
+      flag(el.tool,'wet',state.wet);
+      flag(el.roamHud,'wet',state.wet);
+      el.roamHud.dataset.tool=state.tool;
+    });
+    if(state.wet){
+      put('waterLevel',round(state.water*100),v=>{
+        el.water.style.setProperty('--level',v);
+        $('swap').style.setProperty('--level',v);
+        text(el.tool.querySelector('span'),v<1?'Empty':(state.waterName?state.waterName+' · ':'')+v+'%');
+        flag(el.tool,'low',v<20);
+        flag(el.roamHud,'full',v>97);
+      });
+      put('pressureLevel',state.pressure==null?-1:round(state.pressure*50)*2,v=>{
+        el.pressure.hidden=v<0;
+        el.pressure.style.setProperty('--level',Math.max(0,v));
+      });
+      if(w.held?.attack||state.aim>.3||w.held?.reload)reveal(el.tool,2600);
+      if(state.water<.14)suggest('dry');
+    }else text(el.tool.querySelector('span'),'');
+    // Speed.
+    const moving=state.riding||state.boating&&!j.trial;
+    put('ride',moving,v=>{el.speedo.hidden=!v});
+    flag(el.roamHud,'riding',state.riding);
+    if(moving){
+      put('kmh',kmh(state.speed),v=>text(el.speedo.querySelector('b'),String(v)));
+      put('dial',round(100*clamp(state.speed/Math.max(.2,state.top))),v=>el.speedArc.style.setProperty('--level',v));
+      put('vehicle',state.vehicle,v=>text(el.speedo.querySelector('span'),v));
+      stats.topSpeed=Math.max(stats.topSpeed,kmh(state.speed));
+      flag(el.roamHud,'cruising',state.riding&&state.speed>.16);
+    }
+    flag(el.roamHud,'floored',state.down);
+    drawTask(w);
+    drawOptions();
+    drawAim(w,now);
+    drawGoal(w,now);
+    route(now);
+    // Combat and tutorials.
+    if(now-comboAt>2300)combo=0;
+    if(now-entered>9000&&j.walking)suggest('welcome');
+    if(now-entered>45000&&w.sounds&&!w.sounds.listening)suggest('sound');
+    showTip(now);
+    if(now-savedAt>20000){savedAt=now;storage?.set('tally',stats)}
+  }
+  function start(links){
+    if(links)phone.connect(links);
+    active=true;entered=0;last=0;
+    el.stars.innerHTML=Array(5).fill('<i>'+icon('star',20)+'</i>').join('')+'<small></small>';
+    for(const key in shown)delete shown[key];
+  }
+  function end(){
+    if(!active)return;
+    active=false;
+    for(const [node,timer] of timers){clearTimeout(timer);node.classList.remove('on')}
+    timers.clear();
+    clearTimeout(lineTimer);clearTimeout(cardTimer);clearTimeout(newsTimer);
+    lineTimer=newsTimer=0;lines.length=news.length=waitingTips.length=0;
+    for(const id of ['spoken','card','reticle','beacon'])el[id].classList.remove('on');
+    el.objective.hidden=el.speedo.hidden=el.options.hidden=true;
+    delete el.radar.dataset.hunt;
+    if(lastTarget){lastTarget=null;setObjective(null)}
+    storage?.set('tally',stats);
+  }
+  window.addEventListener('pagehide',()=>{if(active)storage?.set('tally',stats)});
+
+  // Touch screens swap the action buttons for the camera and other extras.
+  function extras(open){
+    el.roamHud.classList.toggle('more',open);
+    el.moreTools.setAttribute('aria-expanded',String(open));
+    el.moreTools.setAttribute('aria-label',open?'Fewer actions':'More actions');
+    el.moreTools.innerHTML=icon(open?'close':'more');
+  }
+  el.moreTools.onclick=()=>extras(!el.roamHud.classList.contains('more'));
+  $('roamTools').addEventListener('click',()=>{if(el.roamHud.classList.contains('more'))extras(false)});
+
+  const phone=phoneUI({world,tab,dismiss,toast,pin:setWaypoint,stats,
+    relearn(){seen.clear();storage?.set('hints',[]);entered=performance.now();tipAt=entered+1500}});
+  return {start,end,status,choose,phone:phone.open,back:phone.back,move:phone.move,focus:phone.focus,state,stats};
+}

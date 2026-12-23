@@ -6,21 +6,24 @@ function axes(x,y,curve){
   const gain=Math.pow(Math.min(1,(norm-.17)/.79),curve)/norm;
   return [x*gain,y*gain];
 }
-export function sticks(pad,boat){
+// drive  the triggers are a throttle and a brake, afloat or on wheels
+// mode   'walk' in Free Roam, where the triggers aim and attack, or
+//        'ride', where the left stick sounds the horn
+export function sticks(pad,drive=false,mode=''){
   const [x,y]=axes(pad.axes[0],pad.axes[1],1.18);
   const [r,t]=axes(pad.axes[2],pad.axes[3],1.53);
   const throttle=pad.buttons[7].value-pad.buttons[6].value;
-  const drive=boat&&Math.abs(throttle)>.059;
-  const z=drive?throttle:-y;
+  const z=drive&&Math.abs(throttle)>.059?throttle:-y;
   if(!x&&!z&&!r&&!t)return null;
-  return {x,z,yaw:-r,pitch:t,sprint:pad.buttons[10].pressed||throttle>.31};
+  return {x,z,yaw:-r,pitch:t,sprint:mode!=='ride'&&pad.buttons[10].pressed||mode!=='walk'&&throttle>.31};
 }
 
 // Wait for the browser to expose a controller. Use only the standard
 // mapping and relinquish all axes on blur, disconnection or menu entry.
-export function gamepad({move,active,boat,press}){
+// sample(pad) sees every poll, for the triggers and for buttons that are held.
+export function gamepad({move,active,mode,press,sample}){
   if(!navigator.getGamepads)return;
-  let frame,previous=0,using=false;
+  let frame,previous=0,using=false,sprint=false;
   const body=document.body;
   function mark(value){
     if(value===using)return;
@@ -42,15 +45,21 @@ export function gamepad({move,active,boat,press}){
     for(let i=0;i<16;i++)if(pad.buttons[i].pressed)buttons|=1<<i;
     const changes=buttons&~previous;
     previous=buttons;
-    if(!document.hasFocus()||document.hidden){move(null);return}
-    const state=active()?sticks(pad,boat()):null;
+    if(!document.hasFocus()||document.hidden){move(null);sample(null);return}
+    const way=mode(),driving=way==='boat'||way==='ride';
+    const state=active()?sticks(pad,driving,way):null;
+    // One press of the left stick sprints until the stick comes to rest.
+    if(!state||driving||Math.hypot(state.x,state.z)<.2)sprint=false;
+    else if(state.sprint)sprint=true;
+    if(sprint)state.sprint=true;
     if(changes||state)mark(true);
     move(state);
     if(changes)for(let i=0;i<16;i++)if(changes&(1<<i))press(i);
+    if(sample(pad))mark(true);
   }
   function stop(){
     if(frame)cancelAnimationFrame(frame);
-    previous=0;frame=null;move(null);clear();
+    previous=0;frame=null;sprint=false;move(null);sample(null);clear();
   }
   function start(){if(!frame&&!document.hidden)frame=requestAnimationFrame(poll)}
   window.addEventListener('gamepadconnected',start);

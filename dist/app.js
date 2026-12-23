@@ -12,7 +12,7 @@ import {schedule} from './schedule.js';
 import {catalogue,videoChoices} from './recordings.js';
 import {sets} from './timetable.js';
 import {concert,featured,setArtwork,setSlug,recordingLink} from './concert.js';
-import {gestures,markerLayout,mapTap,firstPersonControls} from './controls.js';
+import {gestures,markerLayout,mapTap,firstPersonControls,keyOf} from './controls.js';
 import {gamepad} from './gamepad.js';
 import {actions} from './actions.js';
 import {displayTime,minuteOf,nearestLight,readTime,timeLink} from './daylight.js';
@@ -32,7 +32,8 @@ const config={
   motion:inRange(storage.get('motion'),[true,false],!reducedMedia.matches),
   labels:inRange(storage.get('labels'),[true,false],true),
   ambient:inRange(storage.get('ambient'),[true,false],false),
-  sync:inRange(storage.get('sync'),[true,false],true)
+  sync:inRange(storage.get('sync'),[true,false],true),
+  rumble:inRange(storage.get('rumble'),[true,false],true)
 };
 const stageIcons=['sun','leaf','wave','petal','gem'];
 const requested=preset(config.dusk);
@@ -43,6 +44,24 @@ const canExplore=()=>!still&&(!view||!!view.journey);
 const closeView=()=>shot===POV||shot===DESK;
 const walking=firstPersonControls($('walkPad'),
   ()=>(closeView()||roaming)&&view&&!still&&!social?.active()&&panel.hidden&&pop.hidden,()=>view,()=>roaming);
+// Free Roam actions: tools, vehicles and the phone. Conversations, menus
+// and the other views keep their own keys.
+const playing3d=()=>roaming&&!still&&!!view?.world&&!social.active()&&panel.hidden&&pop.hidden;
+const phoneOpen=()=>body.dataset.panel==='phone';
+const roamKeys=actions({canvas,world:()=>view?.world,active:playing3d,view:()=>view,
+  // A pause already ends what the systems saw as held.
+  command:(name,down)=>!!view&&(down||!!view.world?.held[name])&&view.command(name,down),
+  phone:()=>phoneOpen()?dismiss():tab('phone'),
+  guest:()=>!$('nearby').hidden&&!$('talk').hidden,
+  choose:i=>!!roamHud?.hud.choose(i),
+  rumble:()=>config.rumble});
+function halt(){walking.stop();roamKeys.stop()}
+// What the phone can change or start outside the island.
+const phoneLinks={
+  option(key,value){if(value!==undefined)setOption(key,value);return config[key]},
+  photo:()=>photograph(),hide:()=>clean(true),
+  time:()=>displayTime(view?.minute??minuteOf(light))
+};
 let walkHintTimer,walkHintSeen=false;
 function hideWalkHint(){
   clearTimeout(walkHintTimer);
@@ -56,7 +75,7 @@ function showWalkHint(){
   walkHintTimer=setTimeout(hideWalkHint,4800);
 }
 function showCamera(){
-  walking.stop();hideWalkHint();
+  halt();hideWalkHint();
   if(!closeView()&&doc.pointerLockElement)doc.exitPointerLock();
   press($('cheer'),false);
   controls.show(!still&&shot===DESK);
@@ -139,7 +158,7 @@ social=socialUI({
   world:()=>view,storage,radio,surroundings,toast,trap,photo:photograph,
   unmute:()=>setVolume(mutedVolume),
   before(){
-    hideWalkHint();hideToast();walking.stop();press($('cheer'),false);
+    hideWalkHint();hideToast();halt();press($('cheer'),false);
     view?.cheer(false);
     canvas.style.cursor='';
   },
@@ -176,7 +195,7 @@ const shows=radio.show=concert({
   catalogue:videos,radio,book,toast,
   refresh:playback,
   prepare(){
-    walking.stop();hideWalkHint();
+    halt();hideWalkHint();
     if(!shows.current)pick=null;
     syncSetLink();
     pins.measure();poster();view?.refresh();
@@ -422,7 +441,7 @@ function explore(update=true,from=-1,first=eyesOnly,mode=light){
     }
     toast('Free Roam needs the 3D island');return;
   }
-  dismiss();closeMenu();walking.stop();clean(false);
+  dismiss();closeMenu();halt();clean(false);
   if(update&&!roaming)history.pushState({},'','#roam');
   // Keep only the requested venue or stop while the navigation mesh loads.
   // Resolving it here would import the whole renderer before the poster.
@@ -434,16 +453,16 @@ function explore(update=true,from=-1,first=eyesOnly,mode=light){
   surroundings.focus(true);
   body.dataset.camera=first?'eyes':'follow';
   canvas.style.cursor='';
-  canvas.setAttribute('aria-label','Explore the island. Use WASD to walk, Shift to sprint, E to interact, C for first person and M for destinations.');
+  canvas.setAttribute('aria-label','Explore the island. Use WASD to walk, Shift to sprint, E to interact, F to use your hands or tool, R to refill, C for first person, K for the phone and M for destinations. Escape returns to the map.');
   doc.title='TMR Lands — Free Roam';
-  roamHud?.start(from,first);
+  roamHud?.start(from,first,phoneLinks);
   lamp(mode);
   if(update)shareView();
 }
 function visit(i=-1,update=true,pov=0,mode=config.dusk?'gold':'day',fromField=false,reverse=false){
   social.reset();
   const wasRoaming=roaming;
-  if(wasRoaming){walking.stop();roamHud?.end()}
+  if(wasRoaming){halt();roamHud?.end()}
   roaming=false;
   returnToField=fromField;
   $('back').innerHTML=icon(fromField?'boot':'map')+(fromField?'Return':'Map');
@@ -581,17 +600,18 @@ function dismiss(){
   tabs('map');
   lastFocus?.focus({preventScroll:true});
   lastFocus=null;
+  roamKeys.resume();
 }
 function tab(name,focusSet){
   const artists=name==='artists',all=name==='allSets'||artists;
   if(all)name='lineup';
-  walking.stop();hideWalkHint();hideToast();closeMenu();
+  halt();hideWalkHint();hideToast();closeMenu();
   if(name==='map'||!all&&body.dataset.panel===name){dismiss();return}
-  if(doc.pointerLockElement)doc.exitPointerLock();
-  if(roaming)view?.pause(true);
+  if(roaming){roamKeys.yield();view?.pause(true)}
+  else if(doc.pointerLockElement)doc.exitPointerLock();
   const st=name==='lineup'&&stage>=0&&!all?stages[stage]:null;
-  const title=name==='album'?'Island album':name==='destinations'?'Festival passport':st?st.name:name==='plan'?'My Plan':name==='guide'?'Settings':'Lineup';
-  const graphic=name==='album'?'camera':name==='destinations'?'passport':st?stageIcons[stage]:name==='guide'?'settings':name;
+  const title=name==='phone'?'Phone':name==='album'?'Island album':name==='destinations'?'Festival passport':st?st.name:name==='plan'?'My Plan':name==='guide'?'Settings':'Lineup';
+  const graphic=name==='album'?'camera':name==='phone'?'phone':name==='destinations'?'passport':st?stageIcons[stage]:name==='guide'?'settings':name;
   if(panel.hidden)lastFocus=doc.activeElement;
   panel.setAttribute('aria-label',title);
   panel.style.setProperty('--accent',st?.hue||'var(--gold)');
@@ -599,6 +619,7 @@ function tab(name,focusSet){
   body.dataset.panel=name;
   if(name==='destinations')roamHud.destinations(panel);
   else if(name==='album')roamHud.memories(panel);
+  else if(name==='phone')roamHud.hud.phone(panel);
   else if(name==='guide')settings();
   else book.setup(name,st?stage:-1,focusSet,artists);
   clicks('dismiss',dismiss);
@@ -606,6 +627,7 @@ function tab(name,focusSet){
   tabs(name==='guide'?null:name);
   if(name==='destinations'&&body.classList.contains('gamepad'))$('course').focus({preventScroll:true});
   else if(name==='album'&&body.classList.contains('gamepad'))$('passportBack').focus({preventScroll:true});
+  else if(name==='phone')roamHud.hud.focus();
   else panel.focus({preventScroll:true});
 }
 function closeMenu(focus=false){
@@ -619,7 +641,7 @@ function closeMenu(focus=false){
   }
 }
 function menu(key,title,markup){
-  walking.stop();hideWalkHint();hideToast();
+  halt();hideWalkHint();hideToast();
   if(pop.dataset.open===key){closeMenu(true);return false}
   dismiss();closeMenu();
   menuFocus=$(key);menuFocus.setAttribute('aria-expanded','true');
@@ -696,6 +718,7 @@ clicks('home',()=>{back();body.classList.remove('explored')});
 clicks('back',back);
 clicks('clean',()=>clean(true));
 clicks('cinema',()=>clean(true));
+clicks('phoneButton',()=>tab('phone'));
 function toggleSounds(){
   setOption('ambient',!config.ambient);
   toast(config.ambient?radio.volume===0?'Volume muted in Island Radio':'Island sounds on':'Island sounds off');
@@ -720,13 +743,14 @@ clicks('cheer',()=>{
 });
 clicks('roam',()=>explore(true));
 clicks('exitRoam',()=>visit(-1,true,0,light));
+let lockSeen=false;
 canvas.addEventListener('dblclick',()=>{
-  if(still||!view||social.active()||(!roaming&&shot!==POV)||!canvas.requestPointerLock||matchMedia('(pointer:coarse)').matches)return;
+  if(still||!view||doc.pointerLockElement||social.active()||(!roaming&&shot!==POV)||!canvas.requestPointerLock||matchMedia('(pointer:coarse)').matches)return;
   try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
 });
 doc.addEventListener('pointerlockchange',()=>{
-  if(doc.pointerLockElement)toast('Mouse look on · Esc to release');
-  else walking.stop();
+  if(!doc.pointerLockElement)halt();
+  else if(!lockSeen){lockSeen=true;toast('Mouse look on · Esc to release')}
 });
 clicks('restore',()=>clean(false));
 clicks('north',()=>{explored();view?.north()});
@@ -755,17 +779,14 @@ function trap(e,area){
     e.preventDefault();list[e.shiftKey?list.length-1:0].focus();
   }
 }
-// Free Roam actions: tools, vehicles and the phone. Conversations, menus
-// and the other views keep their own keys.
-const playing3d=()=>roaming&&!still&&!!view?.world&&!social.active()&&panel.hidden&&pop.hidden;
-const roamKeys=actions({canvas,world:()=>view?.world,command:(name,down)=>view?.command(name,down),active:playing3d,hud:()=>roamHud,toast});
 doc.addEventListener('keyup',e=>roamKeys.up(e));
 doc.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return;
   if(social.key(e))return;
-  const key=e.key.toLowerCase();
+  const key=keyOf(e);
   if(key==='escape'){
     if(!pop.hidden)closeMenu(true);
+    else if(phoneOpen()&&roamHud.hud.back())return;
     else if(!panel.hidden)dismiss();
     else if(body.classList.contains('clean'))clean(false);
     else if(roaming)visit(-1,true,0,light);
@@ -774,6 +795,12 @@ doc.addEventListener('keydown',e=>{
     return;
   }
   if(!pop.hidden)return trap(e,pop);
+  if(phoneOpen()){
+    if(key==='k'&&!e.repeat)dismiss();
+    else if(roamHud.hud.move(key))e.preventDefault();
+    else trap(e,panel);
+    return;
+  }
   if(!panel.hidden)return trap(e,panel);
   if(e.target.matches('input,select,a'))return;
   if(playing3d()&&roamKeys.down(e)){e.preventDefault();return}
@@ -798,16 +825,12 @@ doc.addEventListener('keydown',e=>{
   }
   if(key===' '&&e.target.matches('button:focus-visible'))return;
   if(roaming&&view?.journey&&roamHud.command(key,e.repeat)){e.preventDefault();return}
-  if(key==='r'&&!e.repeat&&canExplore()){
-    if(roaming)visit(-1,true,0,light);
-    else explore(true,stage);
-    return;
-  }
+  if(key==='r'&&!e.repeat&&!roaming&&canExplore()){explore(true,stage);return}
   if(key===' '){
     e.preventDefault();if(!e.repeat)play();return;
   }
   if(key==='h'&&!e.repeat){clean(!body.classList.contains('clean'));return}
-  if(key==='f'&&!e.repeat&&!$('full').hidden){$('full').click();return}
+  if(key==='f'&&!e.repeat&&!roaming&&!$('full').hidden){$('full').click();return}
   if(stage>=0&&/^[1-9]$/.test(key)&&cameraList(stage)[Number(key)-1]){camera(Number(key)-1);return}
   if(walking.press(key)){e.preventDefault();explored();return}
   const commands={
@@ -820,12 +843,24 @@ doc.addEventListener('keydown',e=>{
   if(Object.hasOwn(commands,key)){e.preventDefault();explored();commands[key]()}
 });
 gestures(canvas,{renderer:()=>social.active()?null:view,stage:()=>roaming?-2:stage,interacted:explored,visit,clean,
-  tap:social.tap,hover:social.pick});
+  hover:social.pick,
+  // A guest under the pointer comes first. Anywhere else in Free Roam
+  // captures the mouse, ready to look around and use the current tool.
+  tap(p,type){
+    if(roaming&&type==='mouse'&&!social.pick(p))roamKeys.capture();
+    else social.tap(p,type);
+  }});
 function padPress(key){
   if(still||!view)return;
-  if(social.pad(key))return;
+  if(roamKeys.pad(key)||social.pad(key))return;
   if(!pop.hidden||!panel.hidden){
     const area=pop.hidden?panel:pop;
+    if(phoneOpen()&&area===panel){
+      if(key===8||key===9||key===1&&!roamHud.hud.back())dismiss();
+      else if(key===0&&panel.contains(doc.activeElement))doc.activeElement.click();
+      else if(key>11)roamHud.hud.move(['arrowup','arrowdown','arrowleft','arrowright'][key-12]);
+      return;
+    }
     if(key===1&&area===panel&&body.dataset.panel==='album'){tab('destinations');return}
     if(key===1||key===9){pop.hidden?dismiss():closeMenu(true);return}
     const options=[...area.querySelectorAll('button:not(:disabled),a[href]')].filter(b=>b.getClientRects().length);
@@ -854,7 +889,6 @@ function padPress(key){
   }else if(key===8)clean(!body.classList.contains('clean'));
   else if(key===11)photograph();
   else if(roaming){
-    if(roamKeys.pad(key))return;
     const id={0:'leap',2:'interact',3:'eyes',5:'dance',9:'passport',12:'islandSounds'}[key];
     if(key===4)view.reset();
     else if(id)$(id).click();
@@ -874,8 +908,8 @@ function padPress(key){
 }
 gamepad({
   active:()=>!still&&view&&!social.active()&&panel.hidden&&pop.hidden&&(roaming||closeView()),
-  boat:()=>view?.journey?.mode==='boat'&&roaming,
-  move:walking.gamepad,press:padPress
+  mode:()=>roaming?view?.journey?.mode:'',
+  move:walking.gamepad,press:padPress,sample:roamKeys.sample
 });
 function followLocation(){
   syncSetLink();social.reset();
@@ -972,7 +1006,7 @@ function gallery(){
   if(still)return;
   social.reset();
   controls.show(false);
-  walking.stop();hideWalkHint();
+  halt();hideWalkHint();
   radio.listen();
   surroundings.focus(false);
   $('roam').hidden=true;
@@ -982,7 +1016,7 @@ function gallery(){
     history.replaceState({},'',location.pathname+location.search);
     doc.title='TMR Lands — Festival Island';
   }
-  if(['destinations','album'].includes(body.dataset.panel))dismiss();
+  if(['destinations','album','phone'].includes(body.dataset.panel))dismiss();
   returnToField=false;
   still=true;body.classList.add('still');body.classList.remove('ready');
   if(pop.dataset.open==='theme')closeMenu();
