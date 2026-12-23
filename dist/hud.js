@@ -204,7 +204,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       el.toolStrip.innerHTML=all.map((t,i)=>{
         const slot=t.slot??i+1,level=t.capacity>0?clamp(finite(t.level)/t.capacity):Number.isFinite(t.level)?clamp(t.level):null;
         return '<button type="button" data-slot="'+slot+'" aria-pressed="'+(t.id===state.tool)+'"><i>'+icon(toolIcon(t),22)+'</i><span></span>'+
-          (slot<7?'<kbd>'+slot+'</kbd>':'')+(level==null?'':'<b style="--level:'+level.toFixed(2)+'"></b>')+'</button>';
+          (slot<8?'<kbd>'+slot+'</kbd>':'')+(level==null?'':'<b style="--level:'+level.toFixed(2)+'"></b>')+'</button>';
       }).join('');
       all.forEach((t,i)=>text(el.toolStrip.children[i].querySelector('span'),t.short??t.name??t.id));
     });

@@ -16,7 +16,7 @@ import {line} from './heat-lines.js';
 
 // Level added by crimes of severity 0 to 3, seconds to lose security and
 // the reward for doing it, by stars.
-const weights=[.18,.56,1.02,1.62],patience=[0,9,15,22,30,38],rewards=[0,0,0,60,110,180];
+const weights=[.12,.32,1.0,1.22],patience=[0,9,15,22,30,38],rewards=[0,0,0,60,110,180];
 const names={5:'The whole team',4:'All units',3:'Backup',2:'Security',1:'Security'};
 
 export const heat=world=>{
@@ -67,7 +67,7 @@ export const heat=world=>{
   // amount in stars. The higher the level, the more it takes.
   function apply(amount,reason=''){
     if(!(amount>0)||custody.active)return level;
-    level=clamp(level+amount/(1+.2*Math.floor(level)),0,5);
+    level=clamp(level+amount/(1+.75*Math.floor(level)),0,5);
     if(stars||level>=.999)cool=0;
     api.reason=reason;
     change();
@@ -86,10 +86,12 @@ export const heat=world=>{
     if(!world.enabled||custody.active||journey.trial)return;
     const severity=Math.round(clamp(e.severity??1,0,3)),kind=e.kind||'mischief';
     const x=e.x??journey.x,z=e.z??journey.z;
-    // The same trick twice in a minute annoys people more.
-    const past=memory.get(kind),count=past&&world.time-past.time<50?past.count+1:0;
+    // The same trick repeated builds heat gently, and rapid follow-up hits
+    // during an active chase are softened so fighting escalates at a fair pace.
+    const past=memory.get(kind),gap=past?world.time-past.time:Infinity;
+    const count=gap<50?past.count+1:0;
     memory.set(kind,{count,time:world.time});
-    let amount=weights[severity]*(1+.2*Math.min(count,4));
+    let amount=weights[severity]*(1+.08*Math.min(count,3))*(stars&&gap<2.2?.5:1);
     const guard=squad.of(e.victim)||squad.of(e.target);
     if(guard){
       // A punch and the fall it causes are one offence.

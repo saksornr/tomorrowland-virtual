@@ -12,8 +12,10 @@ function axes(x,y,curve){
 export function sticks(pad,drive=false,mode=''){
   const [x,y]=axes(pad.axes[0],pad.axes[1],1.18);
   const [r,t]=axes(pad.axes[2],pad.axes[3],1.53);
-  const throttle=pad.buttons[7].value-pad.buttons[6].value;
-  const z=drive&&Math.abs(throttle)>.059?throttle:-y;
+  const rt=pad.buttons[7]?.value||0,lt=pad.buttons[6]?.value||0;
+  const throttle=rt-lt;
+  // When either trigger is pressed while driving, triggers own throttle so RT+LT cancels out.
+  const z=drive&&(rt>.059||lt>.059)?throttle:-y;
   if(!x&&!z&&!r&&!t)return null;
   return {x,z,yaw:-r,pitch:t,sprint:mode!=='ride'&&pad.buttons[10].pressed||mode!=='walk'&&throttle>.31};
 }
@@ -29,7 +31,8 @@ export function gamepad({move,active,mode,press,sample}){
     if(value===using)return;
     using=value;
     body.classList.toggle('gamepad',value);
-    document.querySelector('#interact kbd').textContent=value?'X':'E';
+    const kbd=document.querySelector('#interact kbd');
+    if(kbd)kbd.textContent=value?'X':'E';
   }
   const clear=()=>mark(false);
   function poll(){

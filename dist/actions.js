@@ -12,7 +12,7 @@ const strong={hit:[.72,.4,150],block:[.22,.36,70],knockout:[.9,.6,260],down:[1,.
   bump:[.34,.3,90],stunt:[.3,.55,150],burst:[.1,.42,80],busted:[.6,.6,420],splash:[.4,.3,190]};
 
 export function buttonName(key,code='',riding=false){
-  const digit=/^Digit[1-6]$/.test(code)?code[5]:/^[1-6]$/.test(key)?key:'';
+  const digit=/^Digit[1-7]$/.test(code)?code[5]:/^[1-7]$/.test(key)?key:'';
   if(digit)return 'slot'+digit;
   if(riding&&key===' ')return 'handbrake';
   if(riding&&key==='h')return 'horn';
@@ -27,7 +27,7 @@ export function buttonName(key,code='',riding=false){
 // choose(i)           answers a question from a job, if there is one
 // rumble()            the setting
 export function actions({canvas,world,command,active,view=()=>null,phone=()=>{},guest=()=>false,choose=()=>false,rumble=()=>true}){
-  const holders=new Map(),codes=new Map(),padHeld=new Map();
+  const holders=new Map(),codes=new Map(),padHeld=new Map(),rearm=new Set();
   let wheel=0,rolled=0,turned=-1e3,pad=null,listening=null,aiming=false,wasLocked=false;
   const el=()=>typeof canvas==='function'?canvas():canvas;
   const locked=()=>document.pointerLockElement===el();
@@ -59,7 +59,7 @@ export function actions({canvas,world,command,active,view=()=>null,phone=()=>{},
       if(!by.size)command(name,false);
     }
     if(!kind||kind==='key')codes.clear();
-    if(!kind||kind==='pad')padHeld.clear();
+    if(!kind||kind==='pad'){padHeld.clear();rearm.clear()}
     if(!kind||kind==='touch'){
       aiming=false;look=null;
       $('steady')?.setAttribute('aria-pressed','false');
@@ -192,13 +192,21 @@ export function actions({canvas,world,command,active,view=()=>null,phone=()=>{},
       release(name,'pad:'+i);
     }
     // The triggers are analogue. Separate levels for pressing and letting
-    // go keep a resting finger from stuttering.
+    // go keep a resting finger from stuttering. Triggers held while driving
+    // must be released before they attack or aim on foot.
     const foot=!!world()?.journey.walking;
     let used=false;
     for(const [i,name] of [[7,'attack'],[6,'aim']]){
       const value=pad.buttons[i]?.value||0,on=padHeld.has(i);
-      if(!on&&foot&&value>.34){padHeld.set(i,name);press(name,'pad:'+i);used=true}
-      else if(on&&(!foot||value<.17)){padHeld.delete(i);release(name,'pad:'+i)}
+      if(!foot){
+        if(on){padHeld.delete(i);release(name,'pad:'+i)}
+        if(value>.17)rearm.add(i);
+        else rearm.delete(i);
+        continue;
+      }
+      if(rearm.has(i)){if(value<.17)rearm.delete(i);continue}
+      if(!on&&value>.34){padHeld.set(i,name);press(name,'pad:'+i);used=true}
+      else if(on&&value<.17){padHeld.delete(i);release(name,'pad:'+i)}
     }
     return used;
   }

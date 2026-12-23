@@ -116,9 +116,10 @@ export function skyWatch(world,squad){
         gl_FragColor=vec4(finish(vec3(.17,.19,.22)),(.13+.26*blades)*smoothstep(.06,.16,r)*(1.-smoothstep(.9,1.,r)));}`});
     for(const s of sides)for(const e of sides){const m=new T.Mesh(disc,blur);m.position.set(s*.062,.024,e*.058);m.renderOrder=4;body.add(m)}
     const cone=beam(U,0xffffff,.5),light=pool(U);
+    const groundPool=light(field,0,0,.01,0,white);
     model.add(body,cone);
-    model.userData={body,cone,light};
-    world.parent.add(model,light(field,0,0,.01,0,white));
+    model.userData={body,cone,light,pool:groundPool};
+    world.parent.add(model,groundPool);
   }
   const reach=.36;
   function update(dt,{stars,cover}){
@@ -170,7 +171,7 @@ export function skyWatch(world,squad){
   function frame(camera,quality){
     if(!world.renderer)return;
     if(!d.active){
-      if(model){model.visible=false;model.userData.pool.visible=false}
+      if(model){model.visible=false;if(model.userData.pool)model.userData.pool.visible=false}
     }else{
       if(!model)build();
       const {body,cone,light}=model.userData;
@@ -179,8 +180,8 @@ export function skyWatch(world,squad){
       const y=field.floor(d.spot.x,d.spot.z)||journey.y;
       dir.set(d.spot.x-d.x,y-d.y,d.spot.z-d.z);
       const length=dir.length();
-      cone.quaternion.setFromUnitVectors(up,dir.divideScalar(length));
-      cone.scale.set(reach,length,reach);
+      if(length>1e-4)cone.quaternion.setFromUnitVectors(up,dir.divideScalar(length));
+      cone.scale.set(reach,Math.max(1e-4,length),reach);
       cone.material.uniforms.color.value.copy(d.sees?red:white);
       const spot=light(field,d.spot.x,d.spot.z,reach*1.03,y,d.sees?red:white);
       spot.visible=true;model.userData.pool=spot;
@@ -193,7 +194,7 @@ export function skyWatch(world,squad){
     let n=0;
     const limit=[2,3,5][quality];
     for(const g of squad.guards){
-      if(!g.gear.torch.visible||!g.puppet.slot||g.puppet.depth>7||n>=limit)continue;
+      if(!g.gear?.torch?.visible||!g.puppet.slot?.actor?.mesh||g.puppet.depth>7||n>=limit)continue;
       const lamp=lamps[n]??=(()=>{const m=beam(U,0xffeec4,.36);m.scale.set(.2,1,.2);world.parent.add(m);return m})();
       // The hand bone carries the lamp. Read its last pose.
       const m=g.puppet.slot.pose[11],mesh=g.puppet.slot.actor.mesh,h=g.puppet.look.height;

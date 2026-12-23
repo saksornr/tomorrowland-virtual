@@ -166,16 +166,18 @@ const suites={
       assert.equal(g.world.guests.away.size,0,'The guest is back');
     }
   },
-  // The same offence again and again, in front of a guard.
+  // The same offence again and again, in front of a guard: climbs fairly
+  // instead of spiking to 4-5 stars in ~15 seconds.
   escalation(){
     const g=start({at:[.2,11.3]});
     const stars=[];
-    for(let i=0;i<9;i++){
+    for(let i=0;i<22;i++){
       g.world.emit('crime',{kind:'splash',severity:2,x:g.journey.x,z:g.journey.z});
       g.run(1.2,60,()=>{if(g.system.custody.active)g.system.custody.reset()});
       stars.push(g.system.stars);
     }
     assert(stars[0]>=1&&stars.at(-1)>=4,'Stars '+stars);
+    assert(stars[11]<=3,'Should not hit 4-5 stars within ~14s: '+stars);
     assert(stars.every((s,i)=>!i||s>=stars[i-1]));
     assert(g.system.guards.length>7);
     assert(g.system.guards.filter(q=>q.responding).length>=5);
@@ -183,6 +185,22 @@ const suites={
     assert.equal(g.world.puppets.list.size,0);
     assert.equal(g.system.guards.length,0);
     assert.equal(g.world.pace,undefined);
+  },
+  // Nonstop fist fighting against guests builds stars steadily rather than
+  // hitting 4-5 stars in ~15 seconds.
+  fightingPace(){
+    const g=start({at:[.2,11.3]});
+    let at15=0,peak=0;
+    for(let i=0;i<40;i++){
+      const sev=i%5===4?2:1;
+      g.world.emit('crime',{kind:'assault',severity:sev,x:g.journey.x,z:g.journey.z});
+      g.run(1,60,()=>{if(g.system.custody.active)g.system.custody.reset()});
+      if(i===14)at15=g.system.stars;
+      peak=Math.max(peak,g.system.stars);
+    }
+    assert(at15>=1&&at15<=3,'At 15s of guest fighting stars='+at15+' (want 1-3)');
+    assert(peak>=3,'Sustained 40s fighting reaches at least 3 stars, got '+peak);
+    g.system.leave();
   },
   // A runner on the plaza keeps ahead for a while and is never lost to a
   // guard who stands still or walks through a wall.

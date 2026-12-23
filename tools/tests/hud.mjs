@@ -1,0 +1,452 @@
+// Free Roam HUD and phone UI with a lightweight headless DOM stub: verifies
+// pure helpers, readHud state snapshots, live updates (cash, stars, tool strip,
+// speedo, prompts, jobs, games, combat, subtitles, projection) and phone pages.
+import {assert,createWorld,T} from './harness.mjs';
+import {count,kmh,countdown,isPlayer,toolIcon,readHud,project,sandboxHud} from '../../dist/hud.js';
+import {phoneUI,neighbour} from '../../dist/phone.js';
+
+// Minimal DOM stub supporting classList, dataset, style vars, querySelector,
+// children, replaceChildren, innerHTML parsing for simple tags, and timers.
+class Style{
+  constructor(){this.vars=new Map()}
+  setProperty(k,v){this.vars.set(k,String(v))}
+  getPropertyValue(k){return this.vars.get(k)??''}
+}
+class El{
+  constructor(tag='div',id=''){
+    this.tagName=tag.toUpperCase();this.id=id;this.children=[];this.parentElement=null;
+    this.attrs=new Map();this.dataset={};this.style=new Style();this.textContent='';
+    this._html='';this.hidden=false;this.disabled=false;this.value=0;this.scrollTop=0;
+    this.clientWidth=1280;this.clientHeight=720;this.offsetWidth=0;this.onclick=null;this.isConnected=true;
+    const names=new Set();
+    this.classList={
+      add:(...ns)=>ns.forEach(n=>names.add(n)),
+      remove:(...ns)=>ns.forEach(n=>names.delete(n)),
+      contains:n=>names.has(n),
+      toggle:(n,on=!names.has(n))=>{if(on)names.add(n);else names.delete(n);return on}
+    };
+    this.listeners=new Map();
+  }
+  get className(){return [...Array.from(this._cls())].join(' ')}
+  set className(v){
+    for(const n of this._cls())this.classList.remove(n);
+    for(const n of String(v).split(/\s+/).filter(Boolean))this.classList.add(n);
+  }
+  _cls(){
+    const list=[];
+    for(const k of ['on','lit','new','wet','low','full','riding','cruising','floored','more',
+      'breathless','jolt','fresh','late','cargo','plus','minus','pop','target','struck','dry',
+      'bare','edge','radio','failed','entry','phone','scroller','home','jobs','games','vehicles',
+      'shop','stats','friends','settings','primary','travel','app','chip','setting','nowPlaying',
+      'saved-empty','headline','wallet','story','apps','tally','phoneTop','dismiss'])
+      if(this.classList.contains(k))list.push(k);
+    return list;
+  }
+  set innerHTML(html){
+    this._html=String(html);this.children=[];
+    // Parse simple tag skeletons enough for hud.js/phone.js selectors.
+    const stack=[this];
+    const re=/<\/?([a-z0-9-]+)([^>]*)>|([^<]+)/gi;
+    let m;
+    while((m=re.exec(this._html))){
+      if(m[3]){
+        if(stack.length>1)stack.at(-1).textContent+=m[3];
+        else this.textContent+=m[3];
+        continue;
+      }
+      const raw=m[0],tag=m[1].toLowerCase(),attrs=m[2]||'';
+      if(tag==='svg'||tag==='path'||tag==='circle'||tag==='line'||tag==='polyline'||tag==='polygon'||tag==='rect')continue;
+      if(raw.startsWith('</')){if(stack.length>1)stack.pop();continue}
+      const el=new El(tag);
+      const attrRe=/([a-z0-9:-]+)(?:="([^"]*)")?/gi;
+      let a;
+      while((a=attrRe.exec(attrs))){
+        const k=a[1],v=a[2]??'';
+        if(k==='id')el.id=v;
+        else if(k==='class')el.className=v;
+        else if(k.startsWith('data-')){
+          const dk=k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase());
+          el.dataset[dk]=v;
+        }else el.attrs.set(k,v);
+      }
+      stack.at(-1).append(el);
+      if(!raw.endsWith('/>')&&!['br','hr','img','input','progress'].includes(tag))stack.push(el);
+    }
+  }
+  get innerHTML(){return this._html}
+  get firstChild(){return this.children[0]??null}
+  get firstElementChild(){return this.children[0]??null}
+  get lastElementChild(){return this.children.at(-1)??null}
+  append(...nodes){
+    for(const n of nodes){n.parentElement=this;this.children.push(n)}
+  }
+  replaceChildren(...nodes){this.children=[];this.append(...nodes)}
+  setAttribute(k,v){
+    this.attrs.set(k,String(v));
+    if(k==='id')this.id=String(v);
+    if(k==='class')this.className=String(v);
+    if(k.startsWith('data-'))this.dataset[k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=String(v);
+  }
+  getAttribute(k){return this.attrs.get(k)??null}
+  addEventListener(type,fn){
+    if(!this.listeners.has(type))this.listeners.set(type,[]);
+    this.listeners.get(type).push(fn);
+  }
+  dispatchEvent(e){
+    for(const fn of this.listeners.get(e.type)??[])fn(e);
+  }
+  focus(){globalThis.document.activeElement=this}
+  click(){this.onclick?.()}
+  getClientRects(){return this.hidden?[]:[{}]}
+  getBoundingClientRect(){return {left:0,top:0,width:60,height:48}}
+  scrollIntoView(){}
+  scrollBy(x,y){this.scrollTop+=y}
+  contains(node){
+    for(let n=node;n;n=n.parentElement)if(n===this)return true;
+    return false;
+  }
+  _matches(sel){
+    sel=sel.trim();
+    if(sel.includes('>')){
+      const parts=sel.split('>').map(s=>s.trim());
+      if(parts.length===2)return this._matches(parts[1])&&!!this.parentElement?._matches(parts[0]);
+    }
+    if(sel.startsWith('#'))return this.id===sel.slice(1);
+    if(sel.startsWith('.'))return this.classList.contains(sel.slice(1));
+    const attr=/^\[([a-z0-9-]+)(?:="([^"]*)")?\]$/i.exec(sel);
+    if(attr){
+      const dk=attr[1].startsWith('data-')?attr[1].slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase()):null;
+      const val=dk&&Object.hasOwn(this.dataset,dk)?this.dataset[dk]:this.getAttribute(attr[1]);
+      return attr[2]===undefined?val!==null:val===attr[2];
+    }
+    const tagAndAttr=/^([a-z0-9-]+):not\(:disabled\)$/i.exec(sel);
+    if(tagAndAttr)return this.tagName===tagAndAttr[1].toUpperCase()&&!this.disabled;
+    return this.tagName===sel.toUpperCase();
+  }
+  querySelectorAll(sel){
+    const parts=sel.split(',').map(s=>s.trim()),out=[];
+    const walk=node=>{
+      for(const c of node.children){
+        if(parts.some(p=>{
+          if(p.includes(' ')){
+            const [anc,desc]=p.split(/\s+/);
+            return c._matches(desc)&&(()=>{for(let n=c.parentElement;n&&n!==this;n=n.parentElement)if(n._matches(anc))return true;return this._matches(anc)})();
+          }
+          return c._matches(p);
+        }))out.push(c);
+        walk(c);
+      }
+    };
+    walk(this);
+    return out;
+  }
+  querySelector(sel){return this.querySelectorAll(sel)[0]??null}
+}
+
+const byId=new Map();
+const getEl=id=>{if(!byId.has(id))byId.set(id,new El('div',id));return byId.get(id)};
+// Seed required element subtrees matching dist/index.html.
+function setupDom(){
+  byId.clear();
+  for(const id of ['lowHealth','hurt','reticle','beacon','vitals','healthArc','staminaArc','objective','callout','stars','cash','tool',
+    'water','pressure','speedo','speedArc','toolStrip','spoken','card','verdict','bulletin','alarm','options','radar','roamHud',
+    'moreTools','roamTools','hit','swap','panel','friends','eyes','crew'])getEl(id);
+  getEl('hurt').replaceChildren(new El('i'),new El('i'),new El('i'));
+  getEl('beacon').replaceChildren(new El('i'),new El('span'));
+  getEl('objective').replaceChildren(new El('i'),Object.assign(new El('div'),{}),new El('time'),new El('progress'));
+  getEl('objective').children[1].replaceChildren(new El('strong'),new El('span'));
+  getEl('cash').replaceChildren(new El('i'),new El('b'),new El('span'));
+  getEl('tool').replaceChildren(new El('i'),new El('div'),new El('div'),new El('div'));
+  getEl('tool').children[1].replaceChildren(new El('strong'),new El('span'));
+  getEl('speedo').replaceChildren(new El('svg'),new El('b'),new El('small'),new El('span'));
+  getEl('spoken').replaceChildren(new El('strong'),new El('p'));
+  getEl('card').replaceChildren(new El('span'),new El('strong'),new El('p'));
+  getEl('verdict').replaceChildren(new El('strong'),new El('p'));
+  getEl('hit').replaceChildren(new El('i'));
+  getEl('friends').replaceChildren(new El('b'));
+  getEl('friends').children[0].textContent='2';
+  getEl('panel').innerHTML='<div class="headline"><div><h2>Phone</h2></div></div>';
+  getEl('crew').hidden=true;
+}
+
+const win=new El('window');
+const doc={
+  body:new El('body'),
+  activeElement:null,
+  getElementById:getEl,
+  createElement:tag=>new El(tag)
+};
+let coarse=false;
+const fakeTimers=[];
+let nextTid=1;
+Object.assign(globalThis,{
+  window:win,document:doc,
+  matchMedia:()=>({matches:coarse}),
+  requestAnimationFrame:fn=>fn(),
+  setTimeout:(fn,ms)=>{const id=nextTid++;fakeTimers.push({id,fn,ms});return id},
+  clearTimeout:id=>{const i=fakeTimers.findIndex(t=>t.id===id);if(i>=0)fakeTimers.splice(i,1)}
+});
+
+// ---- 1. Pure helpers
+{
+  assert.equal(count(1234.6),'1,235');
+  assert.equal(count(NaN),'0');
+  assert.equal(kmh(1),29);
+  assert.equal(kmh(-2),58);
+  assert.equal(countdown(65.1),'1:06');
+  assert.equal(countdown(0),'0:00');
+  assert.equal(countdown(-4),'0:00');
+  assert.equal(toolIcon({id:'hands'}),'fist');
+  assert.equal(toolIcon({id:'balloon',kind:'balloon'}),'balloon');
+  assert.equal(toolIcon({id:'bubbles',kind:'bubble'}),'bubbles');
+  assert.equal(toolIcon({id:'cannon',kind:'stream'}),'hose');
+  assert.equal(toolIcon({id:'pump',kind:'stream'}),'soaker');
+  const {world,journey}=createWorld({only:[]});
+  assert(isPlayer(world,world.player));
+  assert(isPlayer(world,journey));
+  assert(isPlayer(world,'player'));
+  assert(!isPlayer(world,{id:99}));
+  assert(!isPlayer(world,null));
+}
+
+// ---- 2. project()
+{
+  const cam=new T.PerspectiveCamera(60,16/9,.1,100);
+  cam.position.set(0,1,5);cam.lookAt(0,1,0);cam.updateMatrixWorld();cam.updateProjectionMatrix();
+  const mid=project(cam,0,1,0,1280,720);
+  assert(mid.ahead&&mid.inside);
+  assert(Math.abs(mid.x-640)<1&&Math.abs(mid.y-360)<1,'Centre target projects to centre');
+  const behind=project(cam,0,1,10,1280,720);
+  assert(!behind.ahead&&!behind.inside,'Behind-camera target flagged outside');
+}
+
+// ---- 3. readHud() and sandboxHud() lifecycle
+{
+  setupDom();
+  const {world,journey}=createWorld({only:[]});
+  world.cash=250;world.player.health=60;world.player.max=100;world.player.down=0;
+  let stars=0,state='calm',heatSeen=true;
+  let activeTool={id:'pistol',name:'Squirt Pistol',kind:'stream',capacity:1,level:.5,pressure:.8,water:'Plain'};
+  const tools=[
+    {id:'hands',name:'Bare hands',short:'Hands',kind:'none',slot:1,owned:true,capacity:0,level:null},
+    {id:'pistol',name:'Squirt Pistol',short:'Pistol',kind:'stream',slot:2,owned:true,capacity:1,level:.5},
+    {id:'pump',name:'Pump Blaster',short:'Pump',kind:'stream',slot:3,owned:true,capacity:1,level:.8},
+    {id:'triple',name:'Triple Shot',short:'Triple',kind:'stream',slot:4,owned:true,capacity:1,level:1},
+    {id:'cannon',name:'Soaker Cannon',short:'Cannon',kind:'stream',slot:5,owned:true,capacity:1,level:.4},
+    {id:'balloon',name:'Balloon Launcher',short:'Balloons',kind:'balloon',slot:6,owned:true,capacity:1,level:.9},
+    {id:'bubbles',name:'Bubble Blaster',short:'Bubbles',kind:'bubble',slot:7,owned:true,capacity:1,level:1}
+  ];
+  let job=null,game=null,chosen=null;
+  world.byId.heat={get stars(){return stars},get state(){return state},get seen(){return heatSeen}};
+  world.byId.soakers={get current(){return activeTool},tools,target:null};
+  world.byId.brawl={stamina:40,maxStamina:100,combo:{count:3}};
+  world.byId.jobs={get current(){return job},choose:i=>{chosen=i}};
+  world.byId.games={get current(){return game}};
+  world.byId.vehicles={current:{name:'Golf cart',speed:1.1,top:1.5}};
+
+  const snap=readHud(world);
+  assert.equal(snap.cash,250);
+  assert.equal(snap.health,.6);
+  assert.equal(snap.stamina,.4);
+  assert.equal(snap.tool,'pistol');
+  assert.equal(snap.water,.5);
+  assert.equal(snap.pressure,.8);
+  assert.equal(snap.combo,3);
+  assert(!snap.riding);
+
+  const tips=[],routes=[],store=new Map();
+  const storage={get:k=>store.get(k)??null,set:(k,v)=>store.set(k,v)};
+  const cam=new T.PerspectiveCamera(60,16/9,.1,100);
+  cam.position.set(0,1,5);cam.lookAt(0,1,0);cam.updateMatrixWorld();cam.updateProjectionMatrix();
+  const hud=sandboxHud({
+    world:()=>world,renderer:()=>({camera:cam}),tab(){},toast(){},storage,dismiss(){},
+    setWaypoint(){},setObjective:p=>routes.push(p),tip:t=>tips.push(t)
+  });
+  hud.start();
+  hud.status(journey);
+  assert.equal(getEl('healthArc').style.getPropertyValue('--level'),'60');
+  assert.equal(getEl('staminaArc').style.getPropertyValue('--level'),'40');
+  assert.equal(getEl('cash').children[1].textContent,'250');
+  assert(getEl('cash').classList.contains('on'),'Initial cash shows briefly');
+  assert.equal(getEl('tool').querySelector('strong').textContent,'Squirt Pistol');
+  assert(getEl('tool').classList.contains('wet'));
+  assert.equal(getEl('water').style.getPropertyValue('--level'),'50');
+
+  // Cash earned/spent event
+  world.emit('cash',{amount:75,reason:'Job'});
+  world.cash+=75;
+  assert.equal(getEl('cash').children[2].textContent,'+75');
+  assert(getEl('cash').children[2].classList.contains('plus')&&getEl('cash').children[2].classList.contains('pop'));
+  assert.equal(hud.stats.earned,75);
+  world.emit('cash',{amount:-20,reason:'Fine'});
+  assert.equal(getEl('cash').children[2].textContent,'+55');
+  assert.equal(hud.stats.spent,20);
+
+  // Heat stars & searching blink
+  stars=3;state='wanted';heatSeen=true;
+  world.emit('heat',{stars:3,previous:0});
+  hud.status(journey);
+  assert.equal(getEl('stars').dataset.hunt,'chase');
+  assert.equal(getEl('stars').children.filter(c=>c.classList.contains('lit')).length,3);
+  assert.equal(getEl('stars').children.filter(c=>c.classList.contains('new')).length,3);
+  state='searching';heatSeen=false;
+  hud.status(journey);
+  assert.equal(getEl('stars').dataset.hunt,'search');
+  assert.equal(getEl('stars').querySelector('small').textContent,'Searching');
+  stars=0;state='calm';
+  world.emit('heat',{stars:0,previous:3});
+  hud.status(journey);
+  assert.equal(getEl('stars').dataset.hunt,'');
+
+  // Tool strip renders all 7 tools including slot 7 keycap
+  activeTool={id:'bubbles',name:'Bubble Blaster',kind:'bubble',capacity:1,level:.1,pressure:null,water:'Fizz'};
+  world.emit('tool',{id:'bubbles',name:'Bubble Blaster'});
+  hud.status(journey);
+  assert.equal(getEl('toolStrip').children.length,7,'All 7 tools shown in strip');
+  assert(getEl('toolStrip').innerHTML.includes('data-slot="7"'),'Slot 7 button rendered');
+  assert(getEl('toolStrip').innerHTML.includes('<kbd>7</kbd>'),'Slot 7 shows keycap 7');
+  assert(getEl('tool').classList.contains('low'),'Low water flagged');
+
+  // Vehicle speedo
+  journey.mode='ride';
+  hud.status(journey);
+  assert(!getEl('speedo').hidden,'Speedo visible while riding');
+  assert.equal(getEl('speedo').querySelector('b').textContent,String(kmh(1.1)));
+  assert.equal(getEl('speedo').querySelector('span').textContent,'Golf cart');
+  assert(hud.stats.topSpeed>=kmh(1.1));
+  journey.mode='walk';
+  hud.status(journey);
+  assert(getEl('speedo').hidden,'Speedo hidden on foot');
+
+  // Job lifecycle + options + target beacon + route
+  job={id:'deliver',title:'Beach Run',objective:'Drop the drinks',state:'started',timer:9.5,progress:1,total:3,
+    target:{x:0,y:1,z:0},options:[{label:'Sure'},{label:'Later'}]};
+  world.emit('job',{id:'deliver',state:'started',title:'Beach Run',objective:'Drop the drinks'});
+  hud.status(journey);
+  assert(!getEl('objective').hidden);
+  assert.equal(getEl('objective').dataset.mood,'gold');
+  assert(getEl('objective').classList.contains('late'),'Timer <= 10s flagged late');
+  assert(getEl('objective').querySelector('time').textContent.includes('0:10'));
+  assert(!getEl('options').hidden);
+  assert.equal(getEl('options').children.length,2);
+  assert(hud.choose(1)&&chosen===1,'Choosing option forwards to jobs.choose');
+  assert(!hud.choose(5),'Out-of-range choice returns false');
+  assert(routes.at(-1)?.name==='Beach Run','Objective route pushed');
+  job={...job,state:'failed',reason:'Out of time'};
+  world.emit('job',{id:'deliver',state:'failed',title:'Beach Run',reason:'Out of time'});
+  hud.status(journey);
+  assert.equal(getEl('objective').dataset.mood,'coral');
+  assert(getEl('objective').querySelector('span').textContent.includes('Out of time'));
+  job=null;
+  world.emit('job',{id:'deliver',state:'done',title:'Beach Run',reward:120});
+  assert.equal(hud.stats.jobs,1);
+  assert.equal(getEl('card').children[1].textContent,'Beach Run');
+  assert.equal(getEl('card').children[2].textContent,'+120');
+
+  // Game lifecycle
+  game={id:'slalom',title:'Bay Slalom',objective:'Hit the buoys',timer:30,score:450};
+  world.emit('game',{id:'slalom',state:'start',title:'Bay Slalom'});
+  hud.status(journey);
+  assert.equal(getEl('objective').dataset.mood,'violet');
+  world.emit('game',{id:'slalom',state:'done',title:'Bay Slalom',score:900,best:900,medal:'gold',reward:80});
+  assert.equal(hud.stats.games,1);
+  assert.equal(getEl('card').children[0].textContent,'New personal best');
+  assert(getEl('card').children[2].textContent.includes('Gold medal'));
+  game=null;
+
+  // Combat, verdict, stunt, collect, say
+  world.emit('hit',{by:world.player,target:{},power:1});
+  world.emit('hit',{by:world.player,target:{},power:1});
+  world.emit('hit',{by:world.player,target:{},power:1});
+  assert.equal(hud.stats.punches,3);
+  assert(getEl('callout').children[0].textContent.includes('3 hits'));
+  world.emit('knockout',{by:world.player,target:{}});
+  assert.equal(hud.stats.knockouts,1);
+  world.emit('stunt',{air:1.4,spin:Math.PI*2,score:300});
+  assert.equal(hud.stats.stunts,1);
+  assert(getEl('callout').children[1].textContent.includes('360°'));
+  world.emit('collect',{kind:'mural',count:3,total:8});
+  assert(getEl('callout').children[0].textContent.includes('3 / 8'));
+  world.emit('say',{who:'Security',text:'Easy there!',radio:true,seconds:2});
+  assert(getEl('spoken').classList.contains('on')&&getEl('spoken').classList.contains('radio'));
+  assert.equal(getEl('spoken').children[0].textContent,'Security');
+  world.emit('down',{cause:'fight'});
+  assert(getEl('verdict').classList.contains('on'));
+  world.emit('recovered',{});
+  assert(!getEl('verdict').classList.contains('on'));
+  world.emit('busted',{fine:40});
+  assert(getEl('verdict').classList.contains('on')&&getEl('verdict').children[1].textContent.includes('40'));
+
+  // Cleanup on end()
+  hud.end();
+  assert(getEl('objective').hidden&&getEl('speedo').hidden&&getEl('options').hidden);
+  assert(!getEl('card').classList.contains('on')&&!getEl('spoken').classList.contains('on'));
+  assert.equal(routes.at(-1),null,'Objective route cleared on end()');
+}
+
+// ---- 4. Phone UI pages & spatial navigation
+{
+  setupDom();
+  const {world}=createWorld({only:[]});
+  world.cash=180;
+  let startedJob=null,bought=null,pinned=null,dismissed=0;
+  world.byId.jobs={
+    list:()=>[{id:'j1',title:'Poster Run',detail:'Put up flyers',reward:100,x:1,z:2}],
+    current:null,completion:()=>.25,
+    start:id=>{startedJob=id;return true}
+  };
+  world.byId.games={
+    list:()=>[{id:'g1',title:'Pier Sprint',detail:'Beat the clock',best:42,unit:'sec',reward:60,x:2,z:3}],
+    collection:()=>[{id:'mural',title:'Murals',count:2,total:5}]
+  };
+  world.byId.soakers={
+    shop:()=>[{id:'foam',name:'Foam Party',price:22,owned:false}],
+    buy:id=>{bought=id;return true}
+  };
+  const phone=phoneUI({
+    world:()=>world,tab(){},dismiss:()=>dismissed++,toast(){},
+    pin:p=>{pinned=p},stats:{earned:100,spent:20,jobs:1,games:1,soaked:4,knockouts:0,evaded:0,busted:0,drives:1,topSpeed:35,air:0,stunts:0,crashes:0},
+    relearn(){}
+  });
+  phone.open(getEl('panel'));
+  assert(getEl('panel').querySelector('.story')!==null,'Home shows island story progress');
+  assert(getEl('panel').querySelector('[data-app="Shop"]')!==null,'Shop app shown when a shop exists');
+  // Open jobs page and start a job
+  getEl('panel').querySelector('[data-app="Jobs"]').click();
+  assert(getEl('panel').getAttribute('aria-label')==='Phone, Jobs');
+  const startBtn=getEl('panel').querySelectorAll('button').find(b=>b.textContent==='Start');
+  assert(startBtn,'Job start button present');
+  startBtn.click();
+  assert.equal(startedJob,'j1');
+  assert.equal(dismissed,1);
+  // Open games page and verify collection renders
+  phone.open(getEl('panel'));
+  getEl('panel').querySelector('[data-app="Games"]').click();
+  assert(getEl('panel').querySelectorAll('b').some(b=>b.textContent==='Pier Sprint'));
+  assert(getEl('panel').querySelectorAll('b').some(b=>b.textContent==='Murals'));
+  // Back button returns home, then back() returns false
+  assert(phone.back());
+  assert(!phone.back());
+  // Shop purchase
+  getEl('panel').querySelector('[data-app="Shop"]').click();
+  const buyBtn=getEl('panel').querySelectorAll('button').find(b=>b.textContent==='Buy');
+  assert(buyBtn);
+  buyBtn.click();
+  assert.equal(bought,'foam');
+  // Pin helper via job row
+  phone.back();
+  getEl('panel').querySelector('[data-app="Jobs"]').click();
+  const pinBtn=getEl('panel').querySelectorAll('button').find(b=>b.textContent==='Pin');
+  pinBtn.click();
+  assert.equal(pinned?.name,'Poster Run');
+  // Stats page includes custom values
+  phone.back();
+  getEl('panel').querySelector('[data-app="Stats"]').click();
+  assert(getEl('panel').querySelectorAll('dd').some(d=>d.textContent==='35 km/h'));
+  // Spatial navigation helper
+  const boxes=[{x:0,y:0,h:40},{x:100,y:0,h:40},{x:0,y:80,h:40}];
+  assert.equal(neighbour(boxes[0],boxes.slice(1),'arrowright'),0);
+  assert.equal(neighbour(boxes[0],boxes.slice(1),'arrowdown'),1);
+}
+
+console.log('HUD and phone passed.');

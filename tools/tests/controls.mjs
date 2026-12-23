@@ -48,17 +48,17 @@ const press=(k,c)=>keys.down(key(k,c)),lift=(k,c)=>keys.up(key(k,c));
   const docs=readFileSync(new URL('../../docs/sandbox.md',import.meta.url),'utf8');
   for(const name of ['attack','aim','block','next','prev','reload','horn','handbrake'])
     assert(docs.includes('`'+name+'`'),name+' is not documented');
-  for(const [k,name] of [['f','attack'],['x','aim'],['q','block'],['z','next'],['r','reload'],['1','slot1'],['6','slot6']])
+  for(const [k,name] of [['f','attack'],['x','aim'],['q','block'],['z','next'],['r','reload'],['1','slot1'],['6','slot6'],['7','slot7']])
     assert.equal(buttonName(k),name);
   // Riding changes two keys and leaves the rest alone.
   assert.equal(buttonName(' ','Space',true),'handbrake');
   assert.equal(buttonName('h','KeyH',true),'horn');
   assert.equal(buttonName(' ','Space',false),null);
   assert.equal(buttonName('h','KeyH',false),null);
-  for(const k of ['w','a','s','d','e','c','g','m','v','p','t','j','7','0','escape'])assert.equal(buttonName(k),null,k+' keeps its old job');
+  for(const k of ['w','a','s','d','e','c','g','m','v','p','t','j','8','0','escape'])assert.equal(buttonName(k),null,k+' keeps its old job');
   // Digits with Shift, on other layouts and on a number pad without NumLock.
   assert.equal(buttonName('!','Digit1'),'slot1');
-  assert.equal(buttonName('&','Digit1'),'slot1');
+  assert.equal(buttonName('&','Digit7'),'slot7');
   assert.equal(buttonName('arrowleft','Numpad4'),null);
   assert.equal(keyOf({key:'ด',code:'KeyF'}),'f');
 }
@@ -172,6 +172,12 @@ const make=()=>({connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.
   journey.mode='ride';keys.sample(pad);
   assert.equal(took(),'-aim');
   set(7,1);keys.sample(pad);assert.equal(took(),'');
+  // Returning to foot while RT is still held must not fire immediately.
+  journey.mode='walk';keys.sample(pad);assert.equal(took(),'');
+  set(7,0);keys.sample(pad);assert.equal(took(),'');
+  set(7,1);keys.sample(pad);assert.equal(took(),'+attack');
+  set(7,0);keys.sample(pad);assert.equal(took(),'-attack');
+  journey.mode='ride';keys.sample(pad);
   assert(tap(0));assert(tap(10));
   assert.equal(took(),'+handbrake -handbrake +horn -horn');
   journey.mode='walk';set(6,0);set(7,0);keys.sample(pad);
@@ -206,6 +212,29 @@ const make=()=>({connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.
   pad.buttons[7]=button(0);pad.buttons[10]=button(1);
   assert(sticks(pad,false,'walk').sprint);
   assert(!sticks(pad,true,'ride').sprint,'The horn does not press the throttle');
+  // RT accelerates and LT brakes/reverses while driving/riding; RT+LT cancels out.
+  pad.buttons[10]=button(0);pad.axes=[0,0,0,0];
+  pad.buttons[7]=button(.8);pad.buttons[6]=button(0);
+  const gas=sticks(pad,true,'ride');
+  assert(Math.abs(gas.z-.8)<1e-6&&gas.sprint,'RT accelerates with boost when riding');
+  pad.buttons[7]=button(.25);
+  const cruise=sticks(pad,true,'ride');
+  assert(Math.abs(cruise.z-.25)<1e-6&&!cruise.sprint,'Partial RT cruises smoothly');
+  pad.buttons[7]=button(0);pad.buttons[6]=button(.75);
+  const brake=sticks(pad,true,'ride');
+  assert(Math.abs(brake.z+.75)<1e-6&&!brake.sprint,'LT brakes and reverses when riding');
+  pad.buttons[7]=button(.8);pad.buttons[6]=button(.8);pad.axes=[0,-1,0,0];
+  assert.equal(sticks(pad,true,'ride'),null,'Pressing RT and LT together cancels throttle instead of reading stick');
+  pad.buttons[7]=button(0);pad.buttons[6]=button(0);
+  assert(sticks(pad,true,'ride').z>0,'Left stick still drives when triggers are idle');
+  // On foot, RT/LT alone do not move the visitor.
+  pad.axes=[0,0,0,0];pad.buttons[7]=button(1);
+  assert.equal(sticks(pad,false,'walk'),null);
+  pad.buttons[7]=button(0);pad.buttons[6]=button(1);
+  assert.equal(sticks(pad,false,'walk'),null);
+  // Boat uses RT/LT throttle and brake the same way.
+  pad.buttons[6]=button(0);pad.buttons[7]=button(.9);
+  assert(Math.abs(sticks(pad,true,'boat').z-.9)<1e-6&&sticks(pad,true,'boat').sprint);
 }
 // The whole pad loop: one press of the stick sprints until it rests.
 {

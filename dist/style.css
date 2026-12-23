@@ -445,12 +445,12 @@ body.reduced :not(#loading),body.reduced :before,body.reduced :after{transition-
 #floorTools [aria-pressed=true]{background:var(--amber);color:#161529}
 @media(pointer:coarse) and (orientation:portrait){
   [data-camera=pov].ready:not(.clean,.still,[data-panel]) #floorTools{bottom:calc(var(--bottom) + 151px);gap:7px}
-  #floorTools .circle{width:43px;height:43px}
+  #floorTools .circle{width:44px;height:44px}
   #floorTools #cheer{width:51px;height:51px}
 }
 @container game (max-width:760px) and (min-height:571px){
   [data-camera=pov].ready:not(.clean,.still,[data-panel]) #floorTools{bottom:calc(var(--bottom) + 151px);gap:7px}
-  #floorTools .circle{width:43px;height:43px}
+  #floorTools .circle{width:44px;height:44px}
   #floorTools #cheer{width:51px;height:51px}
 }
 [data-camera=pov].ready:not(.clean,.still,[data-panel]) #walkHint:not(:empty){
@@ -647,8 +647,12 @@ body[data-travel=light] #eyes{display:none}
   [data-view=roam] #toast{bottom:calc(var(--bottom) + 226px);font-size:13px}
   [data-view=roam].ready:not(.clean,.still,[data-panel]) #walkPad{bottom:calc(var(--bottom) + 60px);width:99px}
   #roamTools{display:grid;grid-template-columns:repeat(2,max-content);gap:8px}
-  #roamTools .circle{width:42px;height:42px}
+  #roamTools .circle{width:44px;height:44px}
   #pop[data-open=camera]{max-height:calc(100cqh - var(--top) - var(--bottom) - 179px)}
+}
+@media(pointer:coarse){
+  .roam-head :is(.capsule,.circle),#roamTools .circle,#floorTools .circle,#interact,.travel{min-width:44px;min-height:44px}
+  .character.band button[id^="meet"]:not(.primary){min-height:44px}
 }
 @container game (max-height:570px) and (orientation:landscape){
   nav:has(#roam:not([hidden])){left:46%;gap:0}
