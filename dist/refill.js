@@ -85,7 +85,7 @@ export class Refills{
     const {near}=this;
     near.place=null;near.distance=Infinity;
     for(const p of this.places){
-      if(Math.abs(p.x-body.x)>2||Math.abs(p.z-body.z)>2||p.shut)continue;
+      if(Math.abs(p.x-body.x)>2||Math.abs(p.z-body.z)>2||p.shut||p.kind==='shack'||p.kind==='bar')continue;
       const d=this.gap(p,body);
       if(d<reach&&d<near.distance&&this.level(p,body)){near.place=p;near.distance=d}
     }
@@ -95,7 +95,7 @@ export class Refills{
   nearest(x,z){
     let best=null,range=Infinity;
     for(const p of this.places){
-      if(p.shut||p.kind==='bar')continue;
+      if(p.shut||p.kind==='bar'||p.kind==='shack')continue;
       const d=Math.hypot(p.x-x,p.z-z)-(p.r||0);
       if(d<range){range=d;best=p}
     }
@@ -103,10 +103,10 @@ export class Refills{
   }
   // auto keeps filling until the tank is full. Without it, the button must
   // stay down. water names what comes out, share limits how much of it.
-  start(gun,place,{auto=false,water='plain',toys=null}={}){
+  start(gun,place,{auto=false,water='plain',toys=null,spout=null}={}){
     if(this.job?.gun===gun)return true;
     if(gun.tool.kind==='none')return false;
-    this.job={gun,place,auto,water,toys,clock:0,told:0,poured:0};
+    this.job={gun,place,auto,water,toys,spout,clock:0,told:0,poured:0};
     gun.filling=true;
     this.tell(true);
     return true;

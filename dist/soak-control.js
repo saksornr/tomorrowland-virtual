@@ -1,5 +1,5 @@
-// Not wired in yet: systems.js still loads the stub in soakers.js.
-// Water guns, water balloons, bubbles, wet people and the places to refill.
+// Water guns, water balloons, bubbles, wet people, shops, Splash Zone
+// and the places to refill.
 //
 // For other systems, through world.byId.soakers:
 //
@@ -34,18 +34,15 @@ import {Balls} from './soak-balls.js';
 import {People} from './soak-people.js';
 import {SoakView} from './soak-view.js';
 import {Refills} from './refill.js';
+import {Stalls} from './soak-shop.js';
+import {Zone} from './soak-zone.js';
 
-const slots={slot1:'hands',slot2:'pistol',slot3:'pump',slot4:'triple',slot5:'cannon',slot7:'bubbles'};
+const slots={slot1:'hands',slot2:'pistol',slot3:'pump',slot4:'triple',slot5:'cannon',slot6:'balloon',slot7:'bubbles'};
 const slotOf={hands:1,pistol:2,pump:3,triple:4,cannon:5,balloon:6,bubbles:7};
 const short={hands:'Hands',pistol:'Pistol',pump:'Pump',triple:'Triple',cannon:'Cannon',balloon:'Balloons',bubbles:'Bubbles'};
 const metres=d=>Math.max(1,Math.round(d*8))+' m';
 const wrap=a=>Math.atan2(sin(a),cos(a));
 const decay=(v,to,k,dt)=>mix(v,to,1-Math.exp(-k*dt));
-
-// Not written yet: the stalls that sell toys and the Splash Zone match.
-class Stalls{offer(){return null} update(){} frame(){} enter(){} leave(){} list(){return []} buy(){return false}}
-class Zone{constructor(){this.best=0;this.match=null;this.mark=null;this.running=this.resting=false}
-  offer(){return null} update(){} frame(){} enter(){} leave(){} load(){}}
 
 export const soakers=world=>{
   const {field,journey,lens}=world,targets=new Targets(world);
@@ -56,8 +53,19 @@ export const soakers=world=>{
   const armed=new Map(),owned=new Set(['hands','pistol']),found=new Set();
   kit.arm=arm;kit.disarm=disarm;kit.owned=owned;kit.found=found;kit.give=give;kit.equip=equip;kit.Toys=toys;
   const gun=kit.gun=new Gun(kit,journey,'hands');
+  // Used by the stalls: wait for the toy, then let the special water run.
+  function treat(place,water,paid,spout=null,target=null){
+    const id=target&&owned.has(target)&&target!=='hands'?target:thirst();
+    if(!id)return false;
+    refills.stop();
+    if(gun.wanted!==id)equip(id);
+    waiting={place,auto:true,water,paid,spout};
+    return true;
+  }
+  kit.treat=treat;
+  kit.thirst=thirst;
   const stalls=kit.stalls=new Stalls(kit),zone=kit.zone=new Zone(kit);
-  let active=false,spare='pistol',lob='balloon',pace=1,hinted=-60,aspect=1.6,assisted=false,checked=0;
+  let active=false,spare='pistol',pace=1,hinted=-60,aspect=1.6,assisted=false,checked=0;
   const landing={x:0,y:0,z:0,nx:0,ny:1,nz:0,kind:'air',target:null,dots:0},path=new Float32Array(24*3);
   let aimed=false;
 
@@ -157,7 +165,6 @@ export const soakers=world=>{
     if(gun.wanted===id)return true;
     if(gun.wanted!=='hands')spare=gun.wanted;
     if(id!=='hands')spare=id;
-    if(id==='balloon'||id==='bubbles')lob=id;
     refills.stop();
     gun.equip(id);
     world.emit('tool',{id,name:arsenal[id].name,x:journey.x,y:journey.y,z:journey.z});
@@ -287,7 +294,6 @@ export const soakers=world=>{
     }
     if(!down)return false;
     if(!/^(slot|next$|prev$)/.test(name)||!ready())return false;
-    if(name==='slot6')return choose(gun.wanted==='balloon'&&owned.has('bubbles')?'bubbles':gun.wanted==='bubbles'&&owned.has('balloon')?'balloon':owned.has(lob)?lob:owned.has('bubbles')?'bubbles':'balloon');
     if(slots[name])return choose(slots[name]);
     if(name==='next'||name==='prev'){
       const all=order.filter(id=>owned.has(id)),i=all.indexOf(gun.wanted),n=all.length;
@@ -330,7 +336,7 @@ export const soakers=world=>{
     balls.update(dt);
     people.update(dt);
     if(waiting&&gun.wanted===gun.tool.id&&gun.drawn>.9){
-      refills.start(gun,waiting.place,{auto:waiting.auto,water:waiting.water,toys:waiting.water?null:owned});
+      refills.start(gun,waiting.place,{auto:waiting.auto,water:waiting.water,toys:waiting.water?null:owned,spout:waiting.spout});
       if(waiting.paid)waiting.paid();
       waiting=null;
     }
@@ -443,7 +449,7 @@ export const soakers=world=>{
       const t=arsenal[gun.wanted],k=t.kind==='none'?null:gun.tank(t.id);
       current.id=t.id;current.name=t.name;current.kind=t.kind;
       current.capacity=k?1:0;current.level=k?k.level:null;current.pressure=t.pressure?k.pressure:null;
-      current.water=k?waters[k.water].name:'';current.filling=!!refills.job;
+      current.water=k?waters[k.water].name:'';current.waterId=k?k.water:'';current.filling=!!refills.job;
       return current;
     },
     get tools(){
@@ -459,16 +465,41 @@ export const soakers=world=>{
     soak:(t,amount,info)=>people.soak(t,amount,info),
     dry:(t,amount=1)=>people.dry(t,amount),
     nearestWater:(x=journey.x,z=journey.z)=>refills.nearest(x,z),
-    // Used by the stalls: wait for the toy, then let the special water run.
-    treat(place,water,paid){
-      const id=thirst();
-      if(!id)return false;
-      if(gun.wanted==='hands')equip(id);
-      waiting={place,auto:true,water,paid};
-      return true;
+    // Called by heat-custody.js on arrest: stop spraying, empty every tank
+    // and special water, and put away whatever toy was in hand.
+    confiscate(){
+      const taken=gun.wanted!=='hands'?gun.wanted:null;
+      refills.stop();
+      waiting=null;
+      gun.hush();
+      gun.trigger=gun.aiming=false;
+      streams.clear(journey);
+      for(const b of balls.list)if(b.on&&b.owner===journey)b.on=false;
+      const emptied=[];
+      for(const id of owned){
+        if(id==='hands')continue;
+        const k=gun.tank(id);
+        if(k.level>0||k.water!=='plain')emptied.push(id);
+        k.level=0;
+        k.water='plain';
+        if(arsenal[id].pressure)k.pressure=0;
+      }
+      gun.wanted='hands';
+      gun.change('hands');
+      lens.aim=0;
+      if(pace!==1){world.pace=(world.pace??1)/pace;pace=1}
+      if(taken)world.toast('Security emptied your '+arsenal[taken].name+' at Lost & Wet');
+      else if(emptied.length)world.toast('Security emptied your tanks at Lost & Wet');
+      world.emit('confiscate',{x:journey.x,y:journey.y,z:journey.z,weapon:taken??'hands',emptied});
+      world.emit('tool',{id:'hands',name:arsenal.hands.name,x:journey.x,y:journey.y,z:journey.z});
+      world.save();
+      return {weapon:taken,emptied};
     },
+    treat,
     shop:()=>stalls.list(),
-    buy:id=>stalls.buy(id)
+    buy:id=>stalls.buy(id),
+    startZone:()=>zone.start(),
+    stopZone:reason=>zone.stop(reason)
   };
 };
 const gold=[1,.8,.25],white=[.93,.98,1];
