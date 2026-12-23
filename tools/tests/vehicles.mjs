@@ -13,7 +13,8 @@ for(const kind of ['cart','buggy','quad','scooter','board','ski']){
   assert(!v.blocked(v.x,v.z,v.heading,false),kind+' stays out of walls');
   for(const n of Object.values(journey.viewpoint(1.7)))assert(typeof n!=='number'||Number.isFinite(n));
   journey.move(0,0);
-  assert(api.dismount(true),kind+' lets the visitor off');
+  // A hard crash may have thrown the visitor off already.
+  if(journey.riding)assert(api.dismount(true),kind+' lets the visitor off');
   assert.equal(journey.mode,'walk');
   assert(world.field.valid(journey.x,journey.z,journey.y),kind+' exit');
   assert(events.some(e=>e.type==='mount')&&events.some(e=>e.type==='dismount'));
