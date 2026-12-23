@@ -114,7 +114,11 @@ const fragmentShader=shared+`
     else if(b<0.)first=max(first,-.5*c/b);
     else if(c>0.)discard;
     if(hdr>.5){
-      float depth=texture2D(occluders,gl_FragCoord.xy*invFrame).r;
+      vec2 screen=gl_FragCoord.xy*invFrame;
+      #ifdef GPU
+        screen.y=1.-screen.y; // depth from the G-buffer, which starts at the top
+      #endif
+      float depth=texture2D(occluders,screen).r;
       float limit=clip.x*clip.y/(clip.y-depth*(clip.y-clip.x));
       last=min(last,limit/eyeZ-center);
     }

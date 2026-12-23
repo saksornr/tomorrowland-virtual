@@ -103,6 +103,7 @@ export function worldUniforms(){
     moonDirection:{value:new T.Vector3(-.738,.302,-.866).normalize()},nightfall:{value:0},
     launch:{value:new T.Vector4(0,0,0,0)},roam:{value:0},reclining:{value:0},
     pov:{value:0},hdr:{value:0},fan:{value:0},theater:{value:0},t:{value:0},night:{value:1},beat:{value:0},thump:{value:.28},energy:{value:.46},
+    wetness:{value:0},rain:{value:0},
     burstLight:{value:[new T.Vector4(),new T.Vector4()]},burstColor:{value:[new T.Vector3(),new T.Vector3()]},
     phase:{value:0},track:{value:-1},playing:{value:0},motion:{value:1},
     deskCue:{value:new T.Vector4(0,0,9,9)},
@@ -123,14 +124,24 @@ export const head=`
   }
   float noise(vec2 uv){return texture2D(noiseMap,(uv+.5)/256.).x;}
 `+filmShader+`
+  #ifdef GPU
+    // The WebGPU pipeline works in linear light. Rain on the ground is
+    // drawn there only, where reflections are traced.
+    uniform float wetness,rain;
+    vec3 finish(vec3 col){
+      col=clamp(col,vec3(0.),vec3(4.));
+      return col*col;
+    }
+  #else
   vec3 finish(vec3 col){
     col=max(col,vec3(0.));
     if(hdr>.5)return min(col,vec3(4.));
     return developFilm(col*col);
   }
+  #endif
   // Integrate an exponentially stratified atmosphere between camera and
   // receiver. The dense layer follows the low-lying festival haze.
-  vec3 atmosphere(vec3 color,float depth,float height){
+  float airAmount(float depth,float height,out float offstage){
     float falloff=.157;
     float base=1.36+1.44*theater;
     float a=falloff*(height-cameraPosition.y);
@@ -138,13 +149,17 @@ export const head=`
     float density=exp(falloff*(base-cameraPosition.y))*integral;
     float stageFog=(.049+.031*night)*theater;
     float extinction=depth*(.0033+.0059*density)+stageFog*depth*density/max(1.,viewDepth);
-    float offstage=smoothstep(.989,2.591,depth/viewDepth);
+    offstage=smoothstep(.989,2.591,depth/viewDepth);
     extinction+=haze*offstage*(.39+.23*density);
-    float f=1.-exp(-extinction);
+    return (1.-exp(-extinction))*(.54+.44*offstage);
+  }
+  vec3 atmosphere(vec3 color,float depth,float height){
+    float offstage;
+    float f=airAmount(depth,height,offstage);
     vec3 sunset=mix(vec3(.713,.409,.278),vec3(.053,.193,.376),cue);
     vec3 sky=mix(vec3(.786,.833,.862),mix(vec3(.173,.174,.324),sunset,theater),night);
     sky=mix(sky,vec3(.047,.091,.219),nightfall*(1.-theater));
-    return mix(color,sky,f*(.54+.44*offstage));
+    return mix(color,sky,f);
   }
 `;
 const worldVertex=head+hammockVertex+`
@@ -189,7 +204,23 @@ const worldVertex=head+hammockVertex+`
     vec4 view=viewMatrix*world;vDepth=-view.z;
     gl_Position=projectionMatrix*view;
   }`;
-const worldFragment=head+rayShader+triangleShader+solarShader+groundingShader+castShader+hullLevel+`
+// Rings that spread from drops on standing water, as a slope.
+const dropShader=`
+  #ifdef GPU
+  vec2 raindrops(vec2 p){
+    vec2 slope=vec2(0.);
+    for(int i=0;i<2;i++){
+      vec2 q=p*(1.+.73*float(i))+vec2(17.3,5.1)*float(i),cell=floor(q);
+      float seed=hash(cell+float(i)*31.7),age=fract(t*1.31+seed);
+      vec2 d=fract(q)-.5-(vec2(hash(cell+3.1),hash(cell+7.9))-.5)*.42;
+      float r=length(d),ring=(r-age*.43)*31.;
+      slope+=d/max(.02,r)*cos(ring)*exp(-ring*ring*.11)*(1.-age)*.21;
+    }
+    return slope;
+  }
+  #endif
+`;
+const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundingShader+castShader+hullLevel+`
   uniform float reclining;
   uniform sampler2D limestone,visions,botanical,dayMap,duskMap,surfaces;
 `+materialShader+`
@@ -481,7 +512,34 @@ const worldFragment=head+rayShader+triangleShader+solarShader+groundingShader+ca
         }
       #endif
     }else base*=1.+.09*fine+.079*wide;
+    #ifdef GPU
+      // Rain gathers in the low parts of the ground. The film around a pool
+      // darkens the stone, because light bounces inside it.
+      float pool_=0.,film_=0.;
+      bool ground=type==6.||type==7.||type==22.||type==23.||type==24.;
+      if(wetness>.01&&ground&&faceNormal.y>.8){
+        float drains=type==22.?.13:type==7.?.1:type==23.?.07:0.;
+        float basin=noise(P.xz*1.31)*.56+noise(P.xz*3.73+11.7)*.27+noise(P.xz*13.1+4.1)*.09+grain.a*.08;
+        float level=mix(.97,.535,wetness)+drains;
+        basin+=height*4.;
+        pool_=smoothstep(level,level+.05,basin)*smoothstep(.86,.97,faceNormal.y);
+        film_=max(pool_,smoothstep(level-.28,level+.02,basin)*(1.-drains*3.));
+        height*=1.-pool_;
+        base*=mix(1.,type==24.?.63:.69,film_);
+        rough=mix(rough,rough*.52,film_*.86);
+        rough=mix(rough,.032,pool_);
+        wet=max(wet,film_*.71);
+      }
+    #endif
     N=emboss(P,N,height);
+    #ifdef GPU
+      if(pool_>.001){
+        vec2 swellUV=P.xz*17.+vec2(t*.31,-t*.23);
+        vec2 sway=vec2(noise(swellUV)-.5,noise(swellUV+37.3)-.5)*.018;
+        if(rain>.01)sway+=raindrops(P.xz*9.)*rain;
+        N=normalize(mix(N,vec3(sway.x,1.,sway.y),pool_));
+      }
+    #endif
     rough=filterRoughness(N,rough);
     facing=sat(dot(N,V));
     float ao=mix(.24,1.,pow(vAccess.x,1.14));
@@ -559,6 +617,9 @@ const worldFragment=head+rayShader+triangleShader+solarShader+groundingShader+ca
     // Stored amplitudes are square-root encoded. Combine independent terms
     // in energy, then go back to the perceptual space of the artist palette.
     vec3 f0=mix(vec3(type==5.?.052:.038),clamp(base*base,vec3(.029),vec3(.957)),metal);
+    #ifdef GPU
+      f0=mix(f0,vec3(.021),pool_);
+    #endif
     vec3 flood=vec3(0.);
     vec3 keySpec=vec3(0.);
     if(gi>.5 && type!=13. && type!=8.){
@@ -667,8 +728,18 @@ const worldFragment=head+rayShader+triangleShader+solarShader+groundingShader+ca
     vec3 col=sqrt(max(vec3(0.),energyRGB+keySpec+skySpec));
     if(leaf&&type!=17.)col*=mix(vec3(1.),vec3(.679,.768,.946),night)*(1.-.737*cue*theater);
     col+=bounce*(.061+metal*.087+rim*.037);
+    #ifdef GPU
+      // How much of the traced reflection each surface takes, see gpu/rays.js.
+      float mirror=type==2.||type==5.?1.:type==27.||type==25.?.9:max(film_,wet*wet)*.93;
+      mirror=max(mirror,smoothstep(.62,.31,rough)*.8)*mix(.42,1.,ao);
+      if(leaf||type==13.||type==8.)mirror=0.;
+    #endif
     if(type==2.||type==5.){
+        #ifdef GPU
+        vec3 reflected=vec3(0.);
+        #else
         vec3 reflected=reflectedLight(P,faceNormal,r,rough,18.);
+        #endif
         vec3 layer=reflected*sqrt(F)*mix(.691,1.13,ao);
         if(type==5.){
           vec3 d=refract(-V,N,.677);
@@ -700,6 +771,7 @@ const worldFragment=head+rayShader+triangleShader+solarShader+groundingShader+ca
               float F=.141+.859*pow(1.-facing,5.);
               // Trace the DJ, control surface and light bars at full mesh
               // resolution. The far field takes over beyond the stage.
+              #ifndef GPU
               vec4 detail=meshRay(int(glassRoots.y),P+N*.002,r,5.);
               if(detail.w>.0)reflected=detail.rgb;
               else if(dot(r,axis)>.0){
@@ -708,6 +780,7 @@ const worldFragment=head+rayShader+triangleShader+solarShader+groundingShader+ca
                 vec3 farHit=sceneRay(start,r,23.,false);
                 reflected=glossyLight(farHit,start,r,raySky(r));
               }
+              #endif
               col=core*(1.-F)+reflected*sqrt(F)*1.12+keySpec;
               col+=vec3(.167,.525,.697)*pow(clamp(dot(N,normalize(vec3(.13,.71,.68))),.0,1.),21.);
             }
@@ -717,9 +790,13 @@ const worldFragment=head+rayShader+triangleShader+solarShader+groundingShader+ca
           col+=base*bounce*.187;
         }
     }else if(wet>.08){
-      vec3 reflected=reflectedLight(P,faceNormal,r,rough,8.);
       float coverage=wet*wet*(1.-rough)*ao;
+      #ifdef GPU
+      col*=1.-.22*coverage;
+      #else
+      vec3 reflected=reflectedLight(P,faceNormal,r,rough,8.);
       col=mix(col,col*.78+reflected*sqrt(F)*1.33,coverage);
+      #endif
     }else{
       vec3 skyEdge=mix(vec3(.914,.917,1.),vec3(.263,.359,.648)+bounce*.26,night);
       col+=skyEdge*ao*rim*(.043+.143*(1.-rough));
@@ -781,8 +858,10 @@ const worldFragment=head+rayShader+triangleShader+solarShader+groundingShader+ca
       col+=pow(max(0.,shimmer),9.)*vec3(.816,.932,.998)*.551;
       if(rt>.5){
         vec3 ripple=normalize(N+vec3(shimmer-.5,.0,rings*.46)*.223);
+        #ifndef GPU
         vec3 reflected=reflectScene(P,faceNormal,reflect(-V,ripple));
         col=mix(col,reflected,.192+.583*pow(1.-facing,4.));
+        #endif
       }
       if(vProps.z>.5){
         float white=(1.-smoothstep(.023,.136,d))*(.233+.653*shimmer+.115*rings);
@@ -857,6 +936,16 @@ const worldFragment=head+rayShader+triangleShader+solarShader+groundingShader+ca
       col*=bodyShade(P,sunVisibility);
       if(castStep.z>.9)col*=1.-nearbyShadow(P,N)*mix(.273*sunVisibility,.176,night);
     }
+    #ifdef GPU
+      float unused_;
+      gNormal=N;gRoughness=rough;gSpecular=f0;gClass=leaf?3.:1.;
+      if(type==9.){
+        float sway=noise(tex*vec2(5.,22.)+t*vec2(.36,-.69))-.5;
+        gNormal=normalize(N+vec3(sway,.0,.3*sway)*.17);
+        gRoughness=.05;gSpecular=vec3(.024);gClass=2.;mirror=1.;
+      }
+      gReflect=mirror*(1.-airAmount(vDepth,P.y,unused_));
+    #endif
     col=finish(atmosphere(col,vDepth,P.y));
     gl_FragColor=vec4(col,1.);
   }`;

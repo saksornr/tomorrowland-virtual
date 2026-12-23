@@ -341,6 +341,9 @@ const fragment=head+brdf+solarShader+portraitShader+`
     col+=rim*vec3(.13,.21,.28)*(.515+sky);
     col*=mix(vec3(1.),vec3(.449,.959,1.21),blue);
     if(kind==1.)col+=mix(albedo,vec3(.217,.82,1.),blue)*(.69+.28*thump+.419*night);
+    #ifdef GPU
+      gNormal=n;gRoughness=matte;gSpecular=tint;gClass=3.;gReflect=0.;
+    #endif
     gl_FragColor=vec4(finish(col),1.);
   }`;
 

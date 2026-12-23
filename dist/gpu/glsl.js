@@ -250,7 +250,7 @@ const builtinUniforms={modelMatrix:'mat4x4',modelViewMatrix:'mat4x4',normalMatri
 export const objectUniforms=new Set(['modelMatrix','modelViewMatrix','normalMatrix']);
 const builtinAttributes={position:'vec3',normal:'vec3',uv:'vec2',instanceMatrix:'mat4x4',instanceColor:'vec3'};
 // Values the shader writes for the G-buffer, see docs/gpu.md.
-const surfaceOutputs={gNormal:'vec3',gRoughness:'float',gSpecular:'vec3',gReflect:'float',gClass:'float'};
+const surfaceOutputs={gWorld:'vec3',gNormal:'vec3',gRoughness:'float',gSpecular:'vec3',gReflect:'float',gClass:'float'};
 const privates={
   vertex:{gl_Position:'vec4',gl_PointSize:'float'},
   fragment:{gl_FragColor:'vec4',gl_FragCoord:'vec4',gl_FrontFacing:'bool',gl_FragDepth:'float',gl_PointCoord:'vec2',...surfaceOutputs}
@@ -785,9 +785,12 @@ const memberType=type=>{
 //   cutout      turn alpha into a dithered edge
 //   depthOnly   no colour
 //   flat        the target has no depth
+//   palette     'add' or 'mix': the target is linear, but colours that skip
+//               finish() are square roots of it. Two overlapping lights add up
+//               to more than their sum there, which 'add' makes up for.
 //   integers    Set of attributes that hold unscaled integers
 //   sizes       array sizes the material gives, {name:count}
-export function translate({vertex,fragment,defines={},points=false,velocity=false,surface=false,cutout=false,depthOnly=false,flat=false,integers={}}){
+export function translate({vertex,fragment,defines={},points=false,velocity=false,surface=false,cutout=false,depthOnly=false,flat=false,palette='',integers={}}){
   const vs=new Stage('vertex',preprocess(vertex,defines)),fs=new Stage('fragment',preprocess(fragment,defines));
   const fragmentCode=fs.entry(),now=vs.entry(),last=velocity?vs.entry(true):'';
   const varyings=[...fs.varyings.values()];
@@ -796,6 +799,9 @@ export function translate({vertex,fragment,defines={},points=false,velocity=fals
   const written=[...vs.varyings.values()];
   const all=new Map([...vs.uniforms,...fs.uniforms]);
   const values=[...all.values()].filter(u=>!u.type.startsWith('sampler')).map(u=>({name:u.name,type:resolve(u.type,vs,fs)}));
+  // A full-screen quad that finds its own surface moves with that surface.
+  const places=surface&&fs.globals.get('gWorld').code!==undefined;
+  if(places)for(const name of ['screenNow','screenLast'])values.push({name,type:'mat4x4'});
   const material=layout([{name:'screen',type:'vec4'},{name:'moment',type:'vec4'},...values.filter(u=>!objectUniforms.has(u.name))]);
   // One layout for all programs, so that a pass can share the object's block.
   const object=layout([...objectUniforms].map(name=>({name,type:builtinUniforms[name]})));
@@ -857,6 +863,7 @@ clip=vec4f(clip.xy+(corner*2.-1.)*radius*clip.w,clip.zw);`:'',
   // Fragment stage
   const uses=n=>fs.used.has(n)||fs.globals.get(n).code!==undefined;
   const code=n=>fs.globals.get(n).code;
+  const finished=(fs.functions.get('finish')||[]).some(f=>fs.done.has(f));
   const depth=uses('gl_FragDepth')&&!flat,outputs=[],writes=[];
   if(!depthOnly){outputs.push('@location(0) color:vec4f');writes.push(uses('gl_FragColor')?code('gl_FragColor'):'vec4f(0.)')}
   if(surface){
@@ -864,7 +871,7 @@ clip=vec4f(clip.xy+(corner*2.-1.)*radius*clip.w,clip.zw);`:'',
     outputs.push('@location(1) normal:vec4f','@location(2) specular:vec4f','@location(3) velocity:vec2f');
     writes.push(uses('gNormal')?`vec4f(pack_normal(${code('gNormal')}),${get('gRoughness','1.')},${get('gClass','1.')}/3.)`:'vec4f(.5,.5,1.,0.)',
       `vec4f(${get('gSpecular','vec3f(.04)')},${get('gReflect','0.')})`,
-      velocity?'(link.clip_now.xy/link.clip_now.z-link.clip_last.xy/max(link.clip_last.z,.0001))*vec2f(.5,-.5)':'vec2f(0.)');
+      places?`place_motion(${code('gWorld')})`:velocity?'(link.clip_now.xy/link.clip_now.z-link.clip_last.xy/max(link.clip_last.z,.0001))*vec2f(.5,-.5)':'vec2f(0.)');
   }
   if(depth){outputs.push('@builtin(frag_depth) depth:f32');writes.push(code('gl_FragDepth'))}
   const start=[
@@ -880,8 +887,10 @@ clip=vec4f(clip.xy+(corner*2.-1.)*radius*clip.w,clip.zw);`:'',
     ...varyings.map(v=>`var<private> v_${v.name}:${typeName(v.type)};`),
     ...fs.helpers.values(),fragmentCode,
     surface?`fn pack_normal(v:vec3f)->vec2f{let n=v/max(1e-6,abs(v.x)+abs(v.y)+abs(v.z));let q=select(n.xy,(1.-abs(n.yx))*select(vec2f(-1.),vec2f(1.),n.xy>=vec2f(0.)),n.z<0.);return q*.5+.5;}`:'',
+    places?'fn place_motion(p:vec3f)->vec2f{let a=now_material.screenNow*vec4f(p,1.);let b=now_material.screenLast*vec4f(p,1.);return select(vec2f(0.),(a.xy/a.w-b.xy/b.w)*vec2f(.5,-.5),a.w>0.&&b.w>0.);}':'',
     `@fragment fn fs(link:Link${uses('gl_FrontFacing')?',@builtin(front_facing) facing:bool':''})${outputs.length?'->Out':''}{`,
     start,fs.resetGlobals(),'main_();',
+    palette&&uses('gl_FragColor')&&!finished?`{let c=clamp(${code('gl_FragColor')}.xyz,vec3f(0.),vec3f(4.));${code('gl_FragColor')}=vec4f(c*${palette==='add'?'(c+.36)':'c'},${code('gl_FragColor')}.w);}`:'',
     cutout&&uses('gl_FragColor')?`let grain=fract(52.9829189*fract(dot(floor(link.at.xy)+5.588238*now_material.moment.x,vec2f(.06711056,.00583715))));
 if(${code('gl_FragColor')}.a<=grain*.998+.001){discard;}
 ${code('gl_FragColor')}.a=1.;`:'',

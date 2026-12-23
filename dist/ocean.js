@@ -197,6 +197,9 @@ export function ocean(scene,uniforms,dusk,day){
           panorama+=burstColor[i]*burstLight[i].w*.179*exp(-angle*83.);
         }
         if(el>0.||look.y>-.002){
+          #ifdef GPU
+            gWorld=cameraPosition+look*9000.;
+          #endif
           gl_FragColor=vec4(finish(panorama),1.);
           return;
         }
@@ -249,6 +252,7 @@ export function ocean(scene,uniforms,dusk,day){
         vec3 waterPoint=vec3(p.x,max(.028,swell.x+.044),p.y);
         float skyAccess=1.,contact=0.;
         if(rt>.5 && theater<.5 && abs(p.x)<40. && abs(p.y)<35.){
+          #ifndef GPU
           vec3 hit=sceneRay(waterPoint,reflected,31.,false);
           vec4 sail=boatRay(waterPoint,reflected,hit.y);
           if(sail.w>.0||hit.x>.5){
@@ -259,6 +263,7 @@ export function ocean(scene,uniforms,dusk,day){
             fresnel+=.153+.059*contact;
             skyAccess=.14;
           }
+          #endif
           if(night<.99){
             vec3 vis=sceneRay(waterPoint,sunKey,10.,true);
             if(boatRay(waterPoint,sunKey,4.5).w>.0)vis.z=0.;
@@ -278,7 +283,12 @@ export function ocean(scene,uniforms,dusk,day){
         }
         float grazing=pow(1.-sat(-look.y),2.);
         fresnel+=.039+.159*grazing;
+        #ifdef GPU
+        // The traced reflection arrives later, over the light from below.
+        vec3 color=under*(1.-.467*hull)*(1.-fresnel);
+        #else
         vec3 color=mix(under*(1.-.501*contact-.467*hull),reflection,sat(fresnel));
+        #endif
         // A broad lobe catches the western sky, with a brighter core of
         // sub-pixel sun reflections on those ripples facing the observer.
         vec3 west=normalize(vec3(-.147,mix(.271,.076,night),-1.));
@@ -351,6 +361,13 @@ export function ocean(scene,uniforms,dusk,day){
         float path=exp(-abs(az+.063+roam*.237+slope.x*.76)*5.9);
         color+=vec3(.28,.084,.041)*path*night*(1.-nightfall)*(.127+facets)*smoothstep(-.76,-.143,el);
         float farSea=smoothstep(-.241,.007,el);
+        #ifdef GPU
+          gWorld=vec3(p.x,swell.x,p.y);
+          gNormal=N;gClass=2.;gSpecular=vec3(.0204);
+          gRoughness=clamp(.045+footprint*.55,.045,.34);
+          gReflect=(1.-farSea)*(1.-sat(spray))*(1.-hull*(.273+.478*grazing));
+          farSea=farSea*farSea;
+        #endif
         color=mix(color,panorama,farSea);
         gl_FragColor=vec4(finish(color),1.);
       }`

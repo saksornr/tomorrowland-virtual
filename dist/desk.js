@@ -136,6 +136,9 @@ export function consoleMesh(U){
           col+=vec3(.312,.399,.585)*ggx(n,v,normalize(vec3(.63,.79,.31)),f,.406)*.689;
           col*=.89+.22*noise(pos.xz*1632.);
         }
+        #ifdef GPU
+          gNormal=n;gRoughness=.42;gSpecular=mix(vec3(.05),ink*ink,step(.5,code.x));gClass=1.;gReflect=.55;
+        #endif
         gl_FragColor=vec4(finish(col),1.);
       }`
   }));

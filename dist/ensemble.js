@@ -653,6 +653,9 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+streetSh
     }
     col*=occ*(.671+.329*high);
     col+=emission;
+    #ifdef GPU
+      gNormal=N;gRoughness=rough;gSpecular=max(vec3(0.),specColor);gClass=3.;gReflect=smoothstep(.36,.12,rough)*.8*step(.05,specColor.g);
+    #endif
     gl_FragColor=vec4(finish(atmosphere(col,depth,world.y)),coverage);
   }
 `;

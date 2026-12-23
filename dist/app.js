@@ -928,17 +928,15 @@ if(requestedSet){
   tab('artists',selected);
   if(selected)book.edit(selected);
 }
-// WebGPU where there is a real graphics processor for it, WebGL 2 elsewhere.
-// ?renderer= chooses one. A failure on this device is remembered for the visit.
+// WebGL 2, or WebGPU on request.
+// ?renderer= chooses one.
 async function chooseDevice(){
   const wanted=params.get('renderer');
-  let failed=false;
-  try{failed=sessionStorage.getItem('tmr-webgpu')==='failed'}catch{}
-  if(wanted==='webgl'||!navigator.gpu||failed&&wanted!=='webgpu')return null;
+  // Only on request until the traced frame is finished: today it has no advantage over WebGL.
+  if(wanted!=='webgpu'||!navigator.gpu)return null;
   try{
     const {gpuDevice}=await import('./gpu/device.js');
     const device=await gpuDevice();
-    if(device?.software&&wanted!=='webgpu'){device.destroy();return null}
     return device;
   }catch(error){console.warn('WebGPU is not available',error);return null}
 }

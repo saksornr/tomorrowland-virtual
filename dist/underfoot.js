@@ -130,6 +130,9 @@ function blades(parent,U,field,lights){
       vec3 dusk=mix(vec3(.273,.342,.514),vec3(.123,.202,.436),nightfall)+lamp*.85;
       vec3 light=mix(daylight,dusk,night);
       vec3 col=blade*light+.074*sun*tip*tip*(1.-night)*vec3(.973,1.,.572);
+      #ifdef GPU
+        gNormal=vec3(0.,1.,0.);gRoughness=.9;gSpecular=vec3(.03);gClass=3.;gReflect=0.;
+      #endif
       gl_FragColor=vec4(finish(col*bodyShade(P,sun)),1.);
     }`});
   const mesh=new T.Mesh(geo,material);

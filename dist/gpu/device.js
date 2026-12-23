@@ -66,6 +66,9 @@ export class GPURenderer{
     this.capabilities={isWebGL2:true,maxTextureSize:limit,getMaxAnisotropy:()=>16};
     this.extensions={has:()=>true};
     this.info={render:{calls:0,triangles:0},frame:0,pipelines:0};
+    // Set before the first draw once the G-buffer frame exists (docs/HANDOFF.md).
+    // Until then the materials write the same picture as in WebGL.
+    this.surfaces=false;
     this.filterable=device.features.has('float32-filterable');
     this.ratio=1;this.width=canvas.width;this.height=canvas.height;
     this.clear={r:0,g:0,b:0,a:1};
@@ -332,8 +335,8 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
     const key=m.shader+':'+id;
     p=this.programs.get(key);
     if(!p){
-      const code=translate({vertex:material.vertexShader,fragment:material.fragmentShader,defines:{...material.defines,GPU:1},
-        points:!!(mode&1),velocity:!!(mode&2),surface:!!(mode&4),cutout:!!(mode&8),depthOnly:!!(mode&16),flat:!!(mode&32),integers:integers.types});
+      const code=translate({vertex:material.vertexShader,fragment:material.fragmentShader,defines:{...material.defines,...this.surfaces?{GPU:1}:{}},
+        points:!!(mode&1),velocity:!!(mode&2),surface:!!(mode&4),cutout:!!(mode&8),depthOnly:!!(mode&16),flat:!!(mode&32),palette:mode&64?'add':mode&128?'mix':'',integers:integers.types});
       p={...code,id:++ids,key};
       const label=(material.name||material.type)+' '+m.shader;p.label=label;
       p.vs=this.device.createShaderModule({label:label+' vertex',code:code.vertex});
@@ -539,7 +542,7 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
       const {object,material}=list[n],{geometry}=object;
       const points=!!object.isPoints,cutout=material.alphaToCoverage&&!material.transparent;
       const depthOnly=material.colorWrite===false&&!pass.mode;
-      let mode=pass.mode|(points?1:0)|(cutout?8:0)|(depthOnly?16:0)|(pass.depth?0:32);
+      let mode=pass.mode|(points?1:0)|(cutout?8:0)|(depthOnly?16:0)|(pass.depth?0:32)|(pass.linear?material.blending===T.AdditiveBlending?64:128:0);
       if(pass.mode&&material.colorWrite===false)mode&=~4;
       const p=this.program(material,mode,this.integerKey(geometry));
       p.points=points;p.surfaceOut=!!(mode&4);p.depthOnly=depthOnly;
@@ -611,6 +614,8 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
           case 'viewMatrix':value=camera.matrixWorldInverse;break;
           case 'cameraPosition':value=center.setFromMatrixPosition(camera.matrixWorld);break;
           case 'isOrthographic':value=!!camera.isOrthographicCamera;break;
+          case 'screenNow':value=pass.now;break;
+          case 'screenLast':value=pass.last;break;
         }
         this.put(field,value,at);
       }

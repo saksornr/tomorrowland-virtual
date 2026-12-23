@@ -149,6 +149,9 @@ export function wayfinding(parent,U,batches){
         vec3 col=base*(mix(day,dark,night)+glow*(.19+.45*night));
         float reflection=pow(sat(dot(reflect(-v,n),sunKey)),24.);
         col+=vec3(1.,.88,.635)*reflection*sun*(1.-night)*(type==2.?.541:.094);
+        #ifdef GPU
+          gNormal=n;gRoughness=type==2.?.28:.55;gSpecular=type==2.?vec3(.4):vec3(.04);gClass=1.;gReflect=type==2.?.7:.12;
+        #endif
         gl_FragColor=vec4(finish(atmosphere(col,distance(cameraPosition,P),P.y)),1.);
       }`
   }));

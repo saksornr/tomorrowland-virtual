@@ -89,6 +89,9 @@ export function faceplates(U){
         vec3 color=ink*mix(vec3(.86),vec3(.79,1.04,1.24),night*glow);
         color+=vec3(.37,.57,.76)*sat(R.y)*(.21+.61*sheen)*(1.-night*.64);
         color+=vec3(1.,.83,.62)*pow(sat(dot(R,sunsetSun)),143.)*(1.-nightfall);
+        #ifdef GPU
+          gNormal=normalize(N);gRoughness=.12;gSpecular=vec3(.045);gClass=1.;gReflect=.8;
+        #endif
         gl_FragColor=vec4(finish(color),1.);
       }`
   });
