@@ -92,7 +92,7 @@ export class Ragdoll{
       this.x[k]=frame.x+spot.x;this.x[k+1]=frame.y+spot.y;this.x[k+2]=frame.z+spot.z;
       const high=.2+1.25*spot.y/scale;
       this.v[k]=velocity.x+dx*speed*high+twist*spot.z;
-      this.v[k+1]=(velocity.y||0)+(blow.up||0);
+      this.v[k+1]=(velocity.y||0)+(blow.up||0)-lean*(dx*spot.x+dz*spot.z);
       this.v[k+2]=velocity.z+dz*speed*high-twist*spot.x;
       this.w[k]=dz*lean+rand(-.5,.5);this.w[k+1]=twist+rand(-.5,.5);this.w[k+2]=-dx*lean+rand(-.5,.5);
       const m=mass/82;
@@ -200,7 +200,7 @@ export class Ragdoll{
   }
   rotate(i,x,y,z,half){
     // Bound a single correction. One step never turns a part far.
-    const o=4*i,{q}=this,size=Math.hypot(x,y,z),f=size>.6?half*.6/size:half;
+    const o=4*i,{q}=this,size=Math.hypot(x,y,z)*half,f=size>.3?half*.3/size:half;
     x*=f;y*=f;z*=f;
     const a=q[o],b=q[o+1],c=q[o+2],w=q[o+3];
     q[o]=a+x*w+y*c-z*b;q[o+1]=b+y*w+z*a-x*c;q[o+2]=c+z*w+x*b-y*a;q[o+3]=w-x*a-y*b-z*c;
