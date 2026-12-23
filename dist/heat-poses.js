@@ -71,6 +71,7 @@ const gestures={
     arm(-1,1.2+.08*sin(t*13),.12,.2,.46,.1,.2);arm(1,1.24+.08*cos(t*11),.12,.2,.42,.1,.2);bow(-.18);nod(.12);
   },
   hold(t){arm(-1,.74,.05,.2,.82,.2,.1);arm(1,.74,.05,.2,.82,.2,.1);bow(-.05)},
+  handlebar(t){bow(-.2);nod(.14,.2*sin(t*.9));arm(-1,1.02,.16,-.05,.5,.1,.1);arm(1,1.02,.16,-.05,.5,.1,.1)},
   // The guard walks on the visitor's left and takes the near elbow.
   leadRight(t){arm(1,.42,.36,-.1,.72,-.2,.1)},
   leadLeft(t){arm(-1,.42,.36,-.1,.72,-.2,.1)},

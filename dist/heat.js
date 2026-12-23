@@ -7,6 +7,7 @@ import {custody as arrests} from './heat-custody.js';
 import {securityTent,tentCollision} from './heat-camp.js';
 import {signs as bubbles} from './heat-signs.js';
 import {witnesses} from './heat-witness.js';
+import {seaPatrol} from './heat-sea.js';
 import {Gesture} from './heat-poses.js';
 import {line} from './heat-lines.js';
 
@@ -17,9 +18,9 @@ const names={5:'The whole team',4:'All units',3:'Backup',2:'Security',1:'Securit
 
 export const heat=world=>{
   const {journey,field}=world;
-  let nav,squad,custody,signs,seen,tent=null;
+  let nav,squad,custody,signs,seen,sea,tent=null;
   let level=0,stars=0,cool=0,peak=0,chaseTime=0,quality=1,unseen=0,talk=0,fled=false,sorry=0,sampled=0,
-    disguise=0,outfit='',blending=null,cover=0,blend=1,hint=false,dragged=0;
+    disguise=0,parked=0,outfit='',blending=null,cover=0,blend=1,hint=false,dragged=0;
   let records={stars:0,time:0,escapes:0,busts:0};
   const memory=new Map(),crowd=[],off=[];
   const area={x:0,z:0,r:0};
@@ -33,13 +34,14 @@ export const heat=world=>{
     nav=pursuit(field,{around:(...a)=>world.guests?.around(...a)});
     signs=bubbles(world);
     squad=recruitSquad(world,nav,{signs,hooks:{
-      sees:()=>false,area:()=>area,sorry:()=>sorry>0,custody:()=>custody.active,dark,
+      sees:()=>sea.sees,area:()=>area,sorry:()=>sorry>0,custody:()=>custody.active,dark,
       lying:g=>!!g.puppet.orientation||g.puppet.down>0
     }});
     custody=arrests(world,squad,nav,{signs,me,stars:()=>stars,done:reason=>{
       records.busts++;
       drop(reason);
     }});
+    sea=seaPatrol(world,squad,nav,{signs,custody});
     seen=witnesses(world,squad,{signs,report:r=>{
       squad.tip(r.x,r.z);
       apply(r.amount,r.kind);
@@ -151,6 +153,18 @@ export const heat=world=>{
       journey.reset(journey.returnTo||journey,journey.island);
       world.toast('Security woke you up');
     }
+    // Pull somebody out of a car that has stopped.
+    if(journey.mode==='ride'){
+      const close=squad.target.ashore&&squad.target.speed<.16&&squad.guards.some(g=>g.chasing&&squad.gap(g,journey)<.27);
+      parked=close?parked+dt:Math.max(0,parked-dt);
+      if(parked<.9)return;
+      parked=0;
+      const g=squad.closest(squad.guards,journey,g=>g.chasing);
+      if(!journey.reset({x:journey.x,z:journey.z,yaw:journey.yaw},journey.island))return;
+      world.emit('pulled',{x:journey.x,z:journey.z});
+      if(custody.start(g))g.puppet.face(journey,1);
+      return;
+    }
     if(journey.mode!=='walk'||talking())return;
     let near=0,taker=null,least=1;
     for(const g of squad.guards){
@@ -219,6 +233,7 @@ export const heat=world=>{
     mingle(dt);
     seen.update(dt);
     custody.update(dt);
+    sea.update(dt,{stars,cover});
     squad.update(dt,{stars,cover,quality,busy:custody.active});
     if(!custody.active){converse(dt);search(dt)}
     seize(dt);
@@ -248,13 +263,18 @@ export const heat=world=>{
       outfit=look();
       squad.muster();
       off.push(world.on('crime',crime));
+      // Free at sea: open the throttle while they pick themselves up.
+      off.push(world.on('slipped',()=>{
+        sea.stun(2.8);
+        if(journey.mode==='boat')journey.speed=Math.max(journey.speed,1.9);
+      }));
       for(const type of ['soak','hit','knockout','bump'])off.push(world.on(type,e=>accident(type,e)));
       for(const [type,range] of [['punch',1.1],['crash',1.8],['burst',1.1],['knockout',1.5]])
         off.push(world.on(type,e=>{if(e.x!=null)squad.hear(e.x,e.z,range)}));
     },
     leave(){
       for(const f of off.splice(0))f();
-      custody.reset();drop('left');seen.clear();squad.disband();nav.clear();signs.hide();
+      custody.reset();drop('left');seen.clear();squad.disband();sea.clear();nav.clear();signs.hide();
       memory.clear();me.set(null);me.layers.length=0;disguise=dragged=0;
       if(journey.act===performed)journey.act=previousAct;
       if(tent)tent.visible=false;
@@ -292,6 +312,7 @@ export const heat=world=>{
       for(const g of squad.guards)if(g.responding||g.mode==='hold')
         list.push({x:g.x,z:g.z,color:g.chief?'#ffb02e':g.sees?'#ff5a66':'#4aa8ff',size:g.chief?8:6,label:g.chief?'Head of security':'Security',
           cone:g.out?null:{heading:g.puppet.heading,range:3.1*mix(1,.15,cover),angle:g.sees?1.9:1.45}});
+      for(const c of sea.crews)if(!c.leaving)list.push({x:c.x,z:c.z,color:c.sees?'#ff5a66':'#4aa8ff',size:7,label:'Sea patrol'});
       return list;
     },
     get busy(){return stars>0||custody.active||seen.active||squad.guards.some(g=>squad.gap(g,journey)<2.2&&g.puppet.speed>0)},
@@ -306,7 +327,7 @@ export const heat=world=>{
     get state(){return stars?(squad.seen||unseen<1.1?'wanted':'searching'):seen?.active?'reported':'calm'},
     get searchArea(){return area},get cooling(){return cool},get blending(){return stars?blending:null},
     get guards(){return squad?.guards??[]},get records(){return records},
-    get custody(){return custody},get pursuit(){return nav},get squad(){return squad},get witnesses(){return seen},
+    get custody(){return custody},get pursuit(){return nav},get squad(){return squad},get seaCrews(){return sea?.crews??[]},get witnesses(){return seen},
     route:(a,b)=>nav?.route(a,b)??null,steer:(p,dt,o)=>nav?.steer(p,dt,o),
     sightline:(...a)=>sightline(field,...a),line
   };
@@ -315,6 +336,11 @@ export const heat=world=>{
   function accident(type,e){
     if(e.by&&e.by!=='player'&&e.by!==journey)return;
     if(seen.disturb(type,e))return;
+    const boat=sea.of(e.target);
+    if(boat){
+      if(boat.stun<=0&&type!=='hit'){sea.stun(type==='soak'?1.6:3.4,boat.rider);crime({kind:'splash',severity:1,x:boat.x,z:boat.z,victim:boat.rider})}
+      return;
+    }
     let g=squad.of(e.target);
     if(!g&&!e.target&&type==='soak'&&e.x!=null)g=squad.closest(squad.guards,e,g=>squad.gap(g,e)<.08);
     if(!g)return;

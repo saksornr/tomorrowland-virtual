@@ -128,7 +128,7 @@ export function squad(world,nav,{signs,hooks}){
 
   // ---- Talking
   function say(g,kind,seconds,force){
-    if(!force&&chatter>0||gap(g,journey)>(g.chief?5:2.6))return;
+    if(!force&&chatter>0||gap(g,journey)>(g.chief?5:2.8))return;
     chatter=force?1.1:2.7+rand(0,1.4);
     const text=line(kind,()=>rand());
     signs.say(g.puppet,text,seconds,g.chief);
@@ -237,7 +237,8 @@ export function squad(world,nav,{signs,hooks}){
   }
 
   // ---- Who does what
-  const wantedCount=()=>Math.min(api.cap(),[0,1,3,5,7,8][stars]);
+  // At sea, a few wave from the pier while the jet skis do the work.
+  const wantedCount=()=>Math.min(api.cap(),[0,1,3,5,7,8][stars],target.land?99:3);
   function assign(){
     if(!stars||hooks.custody()){return}
     const active=guards.filter(g=>g.responding&&g.mode!=='ride');
@@ -349,6 +350,20 @@ export function squad(world,nav,{signs,hooks}){
   function close(g,dt,pace,d){
     const {puppet}=g;
     g.cool-=dt;
+    if(!target.foot){
+      // Out of the way of anything on wheels. Walk up once it has stopped.
+      const v=target.speed,ahead=((g.x-target.x)*target.vx+(g.z-target.z)*target.vz)/Math.max(.001,v*d);
+      if(v>.3&&ahead>.55&&d<.3+v*.45){
+        const side=(g.x-target.x)*target.vz-(g.z-target.z)*target.vx<0?-1:1;
+        puppet.move(target.vz*side,-target.vx*side,.62,dt);
+        g.gesture.set('halt');
+        return;
+      }
+      g.gesture.set(d<.3?'reach':null);
+      if(d<.17){still(g,dt);puppet.face(target,dt,12)}
+      else nav.steer(puppet,dt,{pace,target,arrive:.15,spacing:.07});
+      return;
+    }
     const lunge=g.lunge>0;
     if(lunge){g.lunge-=dt;if(g.lunge<=0){g.cool=.9+rand(0,.5);g.gesture.set(null)}}
     else if(d<.21&&g.cool<=0&&!g.fighting){g.lunge=.42;g.gesture.set('reach')}
@@ -410,7 +425,7 @@ export function squad(world,nav,{signs,hooks}){
     const {puppet,post}=g;
     if(!post){
       // Reinforcements leave as soon as nobody is looking.
-      if(!viewed(g.x,g.z)||g.time>25){g.gone=true;return}
+      if(!viewed(g.x,g.z)||g.time>(g.landed?9:25)){g.gone=true;return}
       const p=g.spot||=nav.somewhere(g.x,g.z,1.5,3.5,rand);
       if(p&&goTo(g,p,walk,dt)<.1)g.spot=null;
       return;
