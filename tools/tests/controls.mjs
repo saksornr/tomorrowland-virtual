@@ -1,0 +1,242 @@
+// Keys, mouse, touch and pads turn into the names in docs/sandbox.md, and
+// nothing stays pressed. The page is a stub: only events and a few flags.
+import {assert,createWorld} from './harness.mjs';
+import {readFileSync} from 'node:fs';
+import {actions,buttonName} from '../../dist/actions.js';
+import {keyOf} from '../../dist/controls.js';
+import {gamepad,sticks} from '../../dist/gamepad.js';
+
+class Node extends EventTarget{
+  constructor(){
+    super();
+    this.names=new Set();this.attributes={};
+    this.classList={add:n=>this.names.add(n),remove:n=>this.names.delete(n),contains:n=>this.names.has(n),
+      toggle:(n,on=!this.names.has(n))=>{if(on)this.names.add(n);else this.names.delete(n);return on}};
+  }
+  setAttribute(k,v){this.attributes[k]=v}
+  setPointerCapture(){}
+}
+const nodes=new Map(),window=new Node(),document=new Node(),canvas=new Node(),kbd={};
+let coarse=false,frame=null,pads=[],focused=true;
+Object.assign(document,{hidden:false,body:new Node(),pointerLockElement:null,hasFocus:()=>focused,
+  getElementById(id){if(!nodes.has(id))nodes.set(id,new Node());return nodes.get(id)},querySelector:()=>kbd,
+  exitPointerLock(){document.pointerLockElement=null;document.dispatchEvent(new Event('pointerlockchange'))}});
+canvas.requestPointerLock=()=>{document.pointerLockElement=canvas;document.dispatchEvent(new Event('pointerlockchange'));return Promise.resolve()};
+const buzzes=[];
+Object.assign(globalThis,{window,document,innerWidth:900,innerHeight:500,
+  matchMedia:()=>({matches:coarse}),requestAnimationFrame:f=>(frame=f,1),cancelAnimationFrame(){frame=null}});
+Object.defineProperty(globalThis,'navigator',{configurable:true,value:{getGamepads:()=>pads,vibrate:ms=>buzzes.push(ms)}});
+const fire=(target,type,detail={})=>{
+  const e=new Event(type,{cancelable:true});
+  for(const k in detail)Object.defineProperty(e,k,{value:detail[k],configurable:true});
+  target.dispatchEvent(e);
+  return e;
+};
+
+const {world,journey}=createWorld({only:[]});
+const log=[],turns=[];
+let active=true,phones=0,talking=false,question=null,rumble=true;
+const keys=actions({canvas,world:()=>world,command:(name,down)=>log.push((down?'+':'-')+name),active:()=>active,
+  view:()=>({rotate:(x,y)=>turns.push([x,y])}),phone:()=>phones++,guest:()=>talking,
+  choose:i=>question?(question(i),true):false,rumble:()=>rumble});
+const took=()=>log.splice(0).join(' ');
+const key=(key,code,more={})=>({key,code,repeat:false,...more});
+const press=(k,c)=>keys.down(key(k,c)),lift=(k,c)=>keys.up(key(k,c));
+
+// The table in the docs is the contract with every other system.
+{
+  const docs=readFileSync(new URL('../../docs/sandbox.md',import.meta.url),'utf8');
+  for(const name of ['attack','aim','block','next','prev','reload','horn','handbrake'])
+    assert(docs.includes('`'+name+'`'),name+' is not documented');
+  for(const [k,name] of [['f','attack'],['x','aim'],['q','block'],['z','next'],['r','reload'],['1','slot1'],['6','slot6']])
+    assert.equal(buttonName(k),name);
+  // Riding changes two keys and leaves the rest alone.
+  assert.equal(buttonName(' ','Space',true),'handbrake');
+  assert.equal(buttonName('h','KeyH',true),'horn');
+  assert.equal(buttonName(' ','Space',false),null);
+  assert.equal(buttonName('h','KeyH',false),null);
+  for(const k of ['w','a','s','d','e','c','g','m','v','p','t','j','7','0','escape'])assert.equal(buttonName(k),null,k+' keeps its old job');
+  // Digits with Shift, on other layouts and on a number pad without NumLock.
+  assert.equal(buttonName('!','Digit1'),'slot1');
+  assert.equal(buttonName('&','Digit1'),'slot1');
+  assert.equal(buttonName('arrowleft','Numpad4'),null);
+  assert.equal(keyOf({key:'ด',code:'KeyF'}),'f');
+}
+// A key held through a change of layout or Shift still lets go.
+{
+  assert(press('f','KeyF'));
+  assert.equal(took(),'+attack');
+  keys.down(key('f','KeyF',{repeat:true}));
+  assert.equal(took(),'');
+  lift('F','KeyF');
+  assert.equal(took(),'-attack');
+  assert(!press('w','KeyW'));
+  press('k','KeyK');keys.down(key('k','KeyK',{repeat:true}));
+  assert.equal(phones,1,'Holding K opens the phone once');
+}
+// Two inputs on one name end with the last of them.
+{
+  keys.capture();
+  press('f','KeyF');fire(document,'mousedown',{button:0});
+  assert.equal(took(),'+attack');
+  lift('f','KeyF');
+  assert.equal(took(),'');
+  assert(keys.held('attack'));
+  // Aim joins in while the left button is down, and leaves first.
+  fire(document,'mousedown',{button:2});fire(document,'mouseup',{button:2});
+  assert.equal(took(),'+aim -aim');
+  fire(document,'mouseup',{button:0});
+  assert.equal(took(),'-attack');
+}
+// Mouse buttons and the wheel do nothing until the mouse is captured.
+{
+  document.exitPointerLock();
+  fire(document,'mousedown',{button:0});fire(document,'wheel',{deltaY:120,deltaMode:0});
+  assert.equal(took(),'');
+  keys.capture();
+  assert.equal(document.pointerLockElement,canvas);
+  assert(fire(document,'wheel',{deltaY:120,deltaMode:0,timeStamp:1000}).defaultPrevented,'The page does not zoom');
+  fire(document,'wheel',{deltaY:-3,deltaMode:1,timeStamp:1400});
+  assert.equal(took(),'+next -next +prev -prev');
+  // A trackpad sends many small steps. They add up to one tool at a time.
+  for(let i=0;i<12;i++)fire(document,'wheel',{deltaY:6,deltaMode:0,timeStamp:2000+i*8});
+  assert.equal(took(),'+next -next');
+}
+// Everything ends on blur, in a hidden tab, in a menu and without the mouse.
+{
+  const all=()=>{press('f','KeyF');press('q','KeyQ');fire(document,'mousedown',{button:2});took()};
+  const sorted=()=>took().split(' ').sort().join(' ');
+  all();fire(window,'blur');
+  assert.equal(sorted(),'-aim -attack -block');
+  lift('f','KeyF');fire(document,'mouseup',{button:2});
+  assert.equal(took(),'','No second release');
+  all();document.hidden=true;fire(document,'visibilitychange');document.hidden=false;
+  assert.equal(sorted(),'-aim -attack -block');
+  all();document.exitPointerLock();
+  assert.equal(took(),'-aim','Losing the mouse ends the mouse buttons only');
+  keys.stop();
+  assert.equal(sorted(),'-attack -block');
+  active=false;
+  press('f','KeyF');fire(document,'mousedown',{button:0});
+  assert.equal(took(),'','A menu takes no input');
+  active=true;
+}
+// The phone hands the mouse back, but only if it had it.
+{
+  keys.capture();keys.yield();
+  assert.equal(document.pointerLockElement,null);
+  keys.yield();keys.resume();
+  assert.equal(document.pointerLockElement,canvas);
+  document.exitPointerLock();
+  keys.yield();keys.resume();
+  assert.equal(document.pointerLockElement,null);
+}
+// Touch: hold to spray and steer with the same thumb. Aim is a switch.
+{
+  coarse=true;
+  const hit=document.getElementById('hit'),steady=document.getElementById('steady');
+  fire(hit,'pointerdown',{pointerId:4,clientX:700,clientY:400});
+  fire(hit,'pointermove',{pointerId:4,clientX:680,clientY:390});
+  assert.equal(took(),'+attack');
+  assert(turns[0][0]>0&&turns[0][1]<0,'The view follows the thumb');
+  fire(hit,'pointermove',{pointerId:9,clientX:100,clientY:100});
+  assert.equal(turns.length,1,'Another finger does not steer');
+  fire(hit,'lostpointercapture');fire(hit,'pointerup');
+  assert.equal(took(),'-attack');
+  fire(steady,'click');assert.equal(took(),'+aim');
+  assert.equal(steady.attributes['aria-pressed'],'true');
+  fire(steady,'click');assert.equal(took(),'-aim');
+  fire(steady,'click');took();keys.stop();
+  assert.equal(took(),'-aim');
+  assert.equal(steady.attributes['aria-pressed'],'false','The switch shows that aiming ended');
+  fire(document.getElementById('swap'),'click');
+  // A press without a pointer comes from a keyboard or a screen reader.
+  fire(hit,'click',{detail:0});fire(hit,'click',{detail:1});
+  assert.equal(took(),'+next -next +attack -attack');
+  coarse=false;
+}
+// Gamepad.
+const button=(value=0)=>({value,pressed:value>.5});
+const make=()=>({connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>button()),
+  vibrationActuator:{playEffect:(_,o)=>{buzzes.push(o);return Promise.resolve()}}});
+{
+  const pad=make(),set=(i,v)=>{pad.buttons[i]=button(v)};
+  const tap=i=>{set(i,1);const used=keys.pad(i);keys.sample(pad);set(i,0);keys.sample(pad);return used};
+  // Triggers are analogue: a resting finger neither fires nor stutters.
+  set(7,.2);keys.sample(pad);assert.equal(took(),'');
+  set(7,.5);keys.sample(pad);assert.equal(took(),'+attack');
+  set(7,.25);keys.sample(pad);assert.equal(took(),'');
+  set(7,.1);keys.sample(pad);assert.equal(took(),'-attack');
+  set(6,.9);keys.sample(pad);assert.equal(took(),'+aim');
+  // In a vehicle they are the throttle and the brake.
+  journey.mode='ride';keys.sample(pad);
+  assert.equal(took(),'-aim');
+  set(7,1);keys.sample(pad);assert.equal(took(),'');
+  assert(tap(0));assert(tap(10));
+  assert.equal(took(),'+handbrake -handbrake +horn -horn');
+  journey.mode='walk';set(6,0);set(7,0);keys.sample(pad);
+  assert(!tap(0),'A still jumps on foot');
+  assert(tap(4));assert(tap(13));assert(tap(14));assert(tap(15));
+  assert.equal(took(),'+block -block +reload -reload +prev -prev +next -next');
+  talking=true;
+  assert(!tap(15),'Next to a guest, right starts to talk');
+  talking=false;
+  assert(tap(8));assert.equal(phones,2);
+  // Holding a button while the pad disappears.
+  set(7,1);keys.sample(pad);took();keys.sample(null);
+  assert.equal(took(),'-attack');
+}
+// A question from a job takes the number keys and the D-pad.
+{
+  const answers=[];
+  question=i=>answers.push(i);
+  press('2','Digit2');lift('2','Digit2');
+  keys.pad(14);keys.pad(15);keys.pad(13);
+  assert.deepEqual(answers,[1,0,1,2]);
+  assert.equal(took(),'');
+  question=null;
+}
+// Sticks. The launch and the race keep RT for speed.
+{
+  const pad=make();
+  pad.axes=[0,-1,0,0];pad.buttons[7]=button(1);
+  assert(!sticks(pad,false,'walk').sprint,'RT attacks on foot, so it does not sprint');
+  assert(sticks(pad,false).sprint);
+  assert(sticks(pad,true,'boat').sprint);
+  pad.buttons[7]=button(0);pad.buttons[10]=button(1);
+  assert(sticks(pad,false,'walk').sprint);
+  assert(!sticks(pad,true,'ride').sprint,'The horn does not press the throttle');
+}
+// The whole pad loop: one press of the stick sprints until it rests.
+{
+  const pad=make(),moves=[],pressed=[],samples=[];
+  pads=[pad];
+  gamepad({move:m=>moves.push(m&&{...m}),active:()=>true,mode:()=>'walk',press:i=>pressed.push(i),sample:p=>{samples.push(p);return false}});
+  const poll=()=>{const f=frame;frame=null;f();return moves.at(-1)};
+  pad.axes=[0,-1,0,0];assert(!poll().sprint);
+  pad.buttons[10]=button(1);assert(poll().sprint);
+  pad.buttons[10]=button(0);assert(poll().sprint);
+  pad.axes=[0,0,0,0];poll();
+  pad.axes=[0,-1,0,0];assert(!poll().sprint);
+  assert.deepEqual(pressed,[10]);
+  focused=false;poll();
+  assert.equal(moves.at(-1),null);assert.equal(samples.at(-1),null,'Triggers let go in the background');
+  focused=true;pads=[];poll();
+  assert(!document.body.classList.contains('gamepad'));
+}
+// Rumble follows hits on the visitor, crashes and the setting.
+{
+  buzzes.length=0;
+  const pad=make();
+  keys.sample(pad);document.body.classList.add('gamepad');
+  world.emit('hit',{target:world.player,by:{},power:1});
+  world.emit('hit',{target:{},by:{},power:1});
+  assert.equal(buzzes.length,1,'Only the visitor’s own fights');
+  journey.mode='ride';world.emit('crash',{x:journey.x,z:journey.z,speed:.2});
+  world.emit('crash',{x:journey.x,z:journey.z,speed:2});
+  assert(buzzes[2].strongMagnitude>buzzes[1].strongMagnitude&&buzzes[2].strongMagnitude<=1);
+  rumble=false;world.emit('down',{});
+  assert.equal(buzzes.length,3);
+  journey.mode='walk';
+}
+console.log('Controls passed.');

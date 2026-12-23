@@ -28,7 +28,7 @@ export function buttonName(key,code='',riding=false){
 // rumble()            the setting
 export function actions({canvas,world,command,active,view=()=>null,phone=()=>{},guest=()=>false,choose=()=>false,rumble=()=>true}){
   const holders=new Map(),codes=new Map(),padHeld=new Map();
-  let wheel=0,turned=0,pad=null,listening=null,aiming=false,wasLocked=false;
+  let wheel=0,rolled=0,turned=-1e3,pad=null,listening=null,aiming=false,wasLocked=false;
   const locked=()=>document.pointerLockElement===canvas;
   const riding=()=>!!world()?.journey.riding;
   function press(name,source){
@@ -102,9 +102,10 @@ export function actions({canvas,world,command,active,view=()=>null,phone=()=>{},
     e.preventDefault();e.stopImmediatePropagation();
     // One notch, or a flick on a trackpad, moves one tool along.
     const now=e.timeStamp;
-    if(now-turned>260)wheel=0;
+    if(now-rolled>260)wheel=0;
+    rolled=now;
     wheel+=e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?200:1);
-    if(Math.abs(wheel)<34||now-turned<110&&turned)return;
+    if(Math.abs(wheel)<34||now-turned<110)return;
     tap(wheel>0?'next':'prev');
     wheel=0;turned=now;
   },{capture:true,passive:false});
