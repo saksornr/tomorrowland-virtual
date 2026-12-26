@@ -8,9 +8,10 @@ import {fileURLToPath} from 'node:url';
 const here=fileURLToPath(new URL('.',import.meta.url));
 // Longest first, so that the remaining suites fill in around them.
 const shards=6;
-const suites=[...Array.from({length:shards},(_,i)=>'steps:'+i),'people','check','play','social','concert',
-  ...readdirSync(here+'tests').filter(f=>f.endsWith('.mjs')&&f!=='harness.mjs').map(f=>'tests/'+f.slice(0,-4))];
-const matches=(s,w)=>s===w||s==='tests/'+w||s.split(':')[0]===w;
+const split=name=>Array.from({length:shards},(_,i)=>name+':'+i);
+const suites=[...split('steps'),...split('tests/playthrough'),'people','check','play','social','concert',
+  ...readdirSync(here+'tests').filter(f=>f.endsWith('.mjs')&&!['harness.mjs','playthrough.mjs'].includes(f)).map(f=>'tests/'+f.slice(0,-4))];
+const matches=(s,w)=>s===w||s==='tests/'+w||s.split(':')[0]===w||s.split(':')[0]==='tests/'+w;
 const wanted=process.argv.slice(2);
 const list=wanted.length?suites.filter(s=>wanted.some(w=>matches(s,w))):suites;
 for(const w of wanted)if(!suites.some(s=>matches(s,w)))throw Error('Unknown suite '+w);

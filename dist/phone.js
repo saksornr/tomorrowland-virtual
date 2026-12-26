@@ -284,13 +284,17 @@ export function phoneUI({world,tab,dismiss,toast,pin,stats,relearn}){
   const buttons=()=>[...panel.querySelectorAll('button:not(:disabled),a[href]')].filter(b=>b.getClientRects().length);
   function focusNear(id){
     const target=[...panel.querySelectorAll('.entry')].find(e=>e.dataset.id===String(id));
-    (target?.querySelector('button:not(:disabled)')??panel).focus({preventScroll:true});
+    reveal(target?.querySelector('button:not(:disabled)')??panel);
+  }
+  function reveal(button){
+    button.focus({preventScroll:true});
+    button.scrollIntoView({block:'nearest'});
   }
   // Coming back to the home screen returns to the app that was open.
   function focusFirst(){
     const app=page==='home'&&last&&panel.querySelector('[data-app="'+last+'"]');
     const first=app||panel.querySelector('.phone button:not(:disabled)')||panel.querySelector('#phoneBack');
-    (first??panel).focus({preventScroll:true});
+    reveal(first??panel);
     if(page!=='home')last=titles[page][0]==='Phone settings'?'Settings':titles[page][0];
   }
   function move(key){
@@ -300,8 +304,7 @@ export function phoneUI({world,tab,dismiss,toast,pin,stats,relearn}){
     const box=b=>{const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,h:r.height}};
     const others=all.filter(b=>b!==from),next=others[neighbour(box(from),others.map(box),key)];
     if(next){
-      next.focus({preventScroll:true});
-      next.scrollIntoView({block:'nearest'});
+      reveal(next);
     }else panel.querySelector('.phone')?.scrollBy(0,key==='arrowdown'?80:key==='arrowup'?-80:0);
     return true;
   }

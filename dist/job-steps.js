@@ -57,10 +57,11 @@ function fragile(run,s,care=1){
     s.cargo=clamp(s.cargo-amount*care);
     if(amount*care>.09&&run.world.time-(s.warned??-9)>4){s.warned=run.world.time;run.world.toast(text)}
   };
-  run.listen('crash',e=>{if(run.me.riding)hurt(clamp((e.speed??1)*.42,.08,.6),'Careful! That one hurt the load')});
-  run.listen('bump',()=>{if(run.me.riding)hurt(.05,'')});
+  const aboard=e=>run.me.riding&&(!e.vehicle||e.vehicle===run.me.ride||e.other===run.me.ride);
+  run.listen('crash',e=>{if(aboard(e))hurt(clamp((e.speed??1)*.42,.08,.6),'Careful! That one hurt the load')});
+  run.listen('bump',e=>{if(aboard(e))hurt(.05,'')});
   run.listen('hit',e=>{if(e.target===run.me||e.target===run.world.player)hurt(.18,'You nearly dropped it')});
-  run.listen('stunt',e=>{if(run.me.riding)hurt(clamp((e.air??.5)*.3,.05,.4),'Wheels stay on the ground, please')});
+  run.listen('stunt',e=>{if(aboard(e))hurt(clamp((e.air??.5)*.3,.05,.4),'Wheels stay on the ground, please')});
   run.listen('down',()=>hurt(1,''));
   let top=0;
   return ()=>{
@@ -392,10 +393,12 @@ export const steps={
         const {brawl}=run.world.byId;
         // First aid leaves the visitor weak. A new attempt starts even.
         if(run.fails)brawl?.heal?.(run.world.player.max);
-        // Beginners, a little bolder at level 2. They come at the visitor
-        // one or two at a time, so three of them stay manageable.
+        // Split the challenge across three shorter bouts in the finale.
+        // After a loss, give the player room to learn before the skip offer.
+        const stats=run.fails?{skill:.16,health:36,power:.35}:
+          {skill:.42,health:d.level===1?59:46,power:.9};
         for(const f of foes)if(brawl?.engage){
-          brawl.fighter(f.actor.puppet,{skill:.12+.08*(d.level??1),health:44,power:.5,name:f.actor.name});
+          brawl.fighter(f.actor.puppet,{...stats,name:f.actor.name});
           brawl.engage(f.actor.puppet);
         }
       },
@@ -731,6 +734,11 @@ export const steps={
       enter(){
         if(!run.me.riding&&wheels(run.world))run.lend(d.kind??'scooter',p);
         this.target=run.lent??p;
+      },
+      // The free ride takes precedence over nearby optional collectibles.
+      offer(j){
+        const offer=run.world.byId.vehicles?.offer?.(j);
+        return offer&&offer.vehicle===run.lent?{...offer,priority:1.5}:null;
       },
       // Setting off on foot is an answer as well.
       update:()=>run.me.riding||!wheels(run.world)||gap(run.me,p)>1.7};

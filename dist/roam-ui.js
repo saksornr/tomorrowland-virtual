@@ -12,7 +12,7 @@ import {sandboxHud} from './hud.js';
 
 const $=id=>document.getElementById(id);
 const distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
-const coarse=()=>matchMedia('(pointer:coarse)').matches;
+const coarse=()=>document.body.dataset.input?document.body.dataset.input==='touch':matchMedia('(pointer:coarse)').matches;
 const turn=Math.PI*2;
 const titles={stage:'Stage',boat:'Marina',market:'Market',fountain:'Fountain',wheel:'Sky Wheel',beach:'Hammock Beach',light:'Lighthouse'};
 const symbols={stage:'lineup',boat:'helm',market:'boot',fountain:'wave',wheel:'rays',beach:'sunset',light:'sun'};
@@ -222,7 +222,7 @@ function diagram(c,map,body,pin,radar,path,hidden,time=0){
   c.font='bold 22px DM, sans-serif';c.fillText('N',X,Y);
 }
 
-export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
+export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,onboarding}){
   const album=journal(storage,toast);
   const address=s=>s.name.toLowerCase().replace(/[^a-z0-9]+/g,'-');
   const radar=$('radarMap').getContext('2d');
@@ -230,7 +230,7 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
   const areas=$('district'),route=$('route'),passport=$('passportCount');
   const tips=$('freeTips');
   const trial=$('trial'),arrow=trial.querySelector('i'),split=$('split'),gate=$('gate');
-  let map,last=0,seen=false,hideTips,mode,waypoint=null,objective=null;
+  let map,last=0,hideTips,mode,waypoint=null,objective=null;
   const hidden=new Set((storage?.get('mapLayers')||[]).filter?.(id=>layerOf.has(id)));
   let previousX,previousZ,previousYaw,previousGate,previousCount;
   const tour=()=>renderer()?.journey;
@@ -275,12 +275,6 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
     if(j.mode!==mode){
       mode=j.mode;document.body.dataset.travel=mode;last=0;
       tips.textContent='';
-      if(!seen&&mode==='walk'){
-        seen=true;
-        showTips(document.body.classList.contains('gamepad')?'Left stick to move · Right stick to look · {m} for destinations':
-          coarse()?'Use the stick to move · Drag to look · Tap the compass to travel':
-          '{w}{a}{s}{d} to walk · {shift} to sprint · Drag or click to look · {m} for destinations');
-      }
       if(mode==='boat'&&!j.trial)showTips(document.body.classList.contains('gamepad')?
         'Steer with the left stick · {f} for throttle · {e} to dock':coarse()?'Steer with the stick · Approach a pier to dock':
         '{w} and {s} for throttle · {a} and {d} to steer · {e} to dock');
@@ -309,9 +303,13 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
     const goal=objective??waypoint;
     const path=guide(j,j.trial?null:goal);
     const leg=path&&path.gate!==goal?path.gate.name+' · ':'';
-    const hint=goal&&!j.trial?goal.name+' · '+leg+Math.round(8*(path?.length??distance(j,goal)))+' m':
+    const hint=goal&&!j.trial?(objective?'':goal.name+' · ')+leg+Math.round(8*(path?.length??distance(j,goal)))+' m':
       j.mode==='boat'?Math.round(28.8*Math.abs(j.speed))+' km/h':j.first?'First person':'Free Roam';
     set(route,hint);
+    const current=renderer().world.byId.jobs?.current;
+    const near=j.prompt&&(!current||!current.target||distance(j,current.target)<.45);
+    const lesson=$('firstStep');
+    set(lesson,mode==='walk'?onboarding.message(document.body.classList.contains('gamepad'),coarse(),near,current?.options):'');
     if(j.prompt)set(name,j.prompt);
     prompt.hidden=!j.prompt;
     for(const [id,on] of [['dance',j.dancing],['eyes',j.first]]){
@@ -330,6 +328,7 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
   function activate(key){
     const view=renderer(),j=tour();
     if(!j)return;
+    if(key==='use'&&j.prompt)onboarding.used('use');
     view.action(key);
     if(key==='camera'||key==='use')viewChange();
   }

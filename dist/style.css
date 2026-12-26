@@ -1373,3 +1373,35 @@ body:has(#pop:not([hidden])) #nearby{display:none!important}
 #playerConfirm::backdrop{background:#090b1dc7}
 #playerConfirm button{margin:18px 5px 0}
 #playerConfirm button:focus{outline:2px solid var(--gold);outline-offset:3px}
+
+#storyStart{
+  position:absolute;z-index:7;top:calc(var(--top) + 66px);left:var(--gutter);
+  gap:10px;padding:9px 16px 10px 11px;border-radius:21px;text-align:left;
+  color:#fff8ec;background:#12152bf5;border-color:#ffd786ab;max-width:min(310px,68%);white-space:normal;
+}
+#storyStart i{padding:9px;background:var(--amber);color:#211a1c;border-radius:50%}
+#storyStart span{display:grid;gap:2px}
+#storyStart strong{font-size:calc(15px * var(--text-scale,1));color:var(--gold)}
+#storyStart small{font-size:calc(12px * var(--text-scale,1));line-height:1.3}
+#storyStart:hover{background:#322a42}
+.clean #storyStart,[data-panel] #storyStart,body:not(.ready) #storyStart{display:none}
+@media(max-height:450px),(max-width:600px){
+  #storyStart{top:calc(var(--top) + 48px);padding:6px 12px 6px 7px;gap:7px;max-width:min(245px,68%)}
+  #storyStart i{padding:6px}
+}
+#saveWarning{
+  position:absolute;z-index:100;left:50%;top:48%;translate:-50% -50%;pointer-events:none;
+  padding:12px 18px;width:min(440px,90%);border-radius:18px;background:#19172f;color:#ffebbe;
+  border:1px solid var(--gold);font-size:calc(15px * var(--text-scale,1));text-align:center
+}
+#panel :is(button,input,select,a),#pop :is(button,input,select,a){scroll-margin:6px}
+:is(#intermission,#playerConfirm,#panel,#pop) :focus-visible,
+.gamepad :is(#intermission,#panel,#pop) :focus,#storyStart:focus-visible{
+  outline:3px solid #fff3bd;outline-offset:2px;box-shadow:0 0 0 3px #17132a
+}
+#panel .preferences button{overflow-wrap:anywhere}
+#panel .entry :is(b,small,em),#panel .app{overflow-wrap:anywhere}
+#panel .entry{flex-wrap:wrap}
+#panel .entry>div{flex-basis:135px}
+
+[data-input=keyboard] #interact kbd{display:block}

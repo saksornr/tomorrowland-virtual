@@ -17,8 +17,10 @@
 </head>
 <body data-view="map">
 <main id="app">
+<div id="saveWarning" role="alert" hidden></div>
 <div id="playfield"><div id="scene">
   <div id="backdrop" aria-hidden="true"></div>
+  <button id="storyStart" class="on-map surface" hidden><i data-i="jobs"></i><span><strong></strong><small></small></span></button>
   <canvas id="island" tabindex="0" aria-label="Interactive festival island. Drag to rotate, scroll to zoom, or select a stage. Use the arrow keys to orbit."></canvas>
   <div class="vignette" aria-hidden="true"></div>
   <div id="markers" class="on-map" aria-label="Festival stages" role="group"></div>
@@ -98,6 +100,7 @@
         <i></i><div><strong></strong><span></span></div><time></time><progress max="1" value="0" aria-hidden="true"></progress>
       </div>
       <div id="awareness" hidden></div>
+      <div id="firstStep" role="status"></div>
       <div id="freeTips" role="status"></div>
       <div id="callout" aria-hidden="true"></div>
     </div>

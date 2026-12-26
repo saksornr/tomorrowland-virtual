@@ -162,3 +162,37 @@ Let the wet band on sand rise and fall with the wave front already computed in `
 ## Comparison limits
 
 Pin clock, exposure, jitter and camera. Dry views after wet-only changes may vary by at most 1/255 per channel. Keep the median of three warmed p95 frame intervals within 5% of the same-device baseline, capture GPU timestamps separately and confirm fallback rendering.
+
+## Sprint 2 · Free Roam
+
+The five stages share batches of glints and beams. `island-lights.js` indexes their interleaved attributes by venue at mount. A change of control restores that range from its original values and applies one of three programmes. Nimbus keeps one cold, fixed head in three. Contested venues return alternate banks of three to the original rig. Free venues use the full local palette, sweep and pulse. Leaving Free Roam restores the concert look. There are no new light draws, shader loops or animation clocks. The programmes use the existing motion setting and introduce no flashing. The closing wash uses the existing desk weight, with the stationary scenery cache refreshed during the five-second fade.
+
+The Nimbus, contested and free standards use 408, 576 and 432 triangles respectively, down from 1,616, 1,452 and 768. Flat lettering on each face avoids four hidden sides and a back per stroke. All five entrances share the same three geometries.
+
+### CPU measurements
+
+The baseline was a separate `git archive 7444f4f` export. Both builds ran in Node 24 with the shipped walk mesh, all systems, decoded character meshes and a quality 0 camera. The harness alternated baseline-first and working-tree-first runs with the same random seed (8118), reset the player, entered Free Roam and asserted the requested heat on every tick. Six warm-up runs preceded 48 paired runs per row. Each run discarded 20 steps and averaged the next 60 at 1/60 s. The table shows median / p95 of those run means, in microseconds of main-thread CPU time from `process.threadCpuUsage()`. Each pair reads baseline → working tree. The frame column covers `world.frame(camera,0)`, including puppet animation. The two calls exclude Journey, the DOM, rendering and driver submission.
+
+| Location | Stars | Update µs | Frame µs | Update + frame µs |
+| --- | ---: | ---: | ---: | ---: |
+| Gate | 0 | 49.8 / 92.8 → 50.0 / 107.5 | 50.0 / 108.7 → 50.0 / 97.4 | 104.8 / 185.2 → 109.6 / 181.7 |
+| Gate | 5 | 143.2 / 231.4 → 136.5 / 216.7 | 96.9 / 184.3 → 99.5 / 170.6 | 244.5 / 340.3 → 237.5 / 353.5 |
+| MainStage | 0 | 83.1 / 151.2 → 76.4 / 132.2 | 165.0 / 251.5 → 170.1 / 263.9 | 248.8 / 346.0 → 258.6 / 377.1 |
+| MainStage | 5 | 187.9 / 259.3 → 173.9 / 241.8 | 205.6 / 304.0 → 213.8 / 381.3 | 402.1 / 558.6 → 400.2 / 557.5 |
+| Grove | 0 | 38.7 / 83.7 → 54.5 / 94.1 | 43.1 / 89.0 → 39.3 / 90.2 | 88.1 / 158.3 → 94.4 / 163.1 |
+| Grove | 5 | 130.2 / 234.6 → 126.6 / 191.3 | 103.2 / 218.3 → 124.4 / 230.9 | 254.5 / 413.6 → 247.8 / 391.6 |
+
+Median combined cost changed by −7.0 to +9.8 µs. The busiest case was the MainStage chase. Its frame p95 rose by 77.3 µs while its combined p95 was nearly unchanged. Small differences varied across runs on the shared host. Positive heap deltas over the same batches suggested 0.2–0.8 kB more per step at the median. This is a rough allocation proxy affected by garbage collection. Software rendering says nothing about frame rate on a real graphics card.
+
+### Draw counts
+
+One complete WebGL 2 submission per case in Chromium with SwiftShader, 320 × 180, sunset, quality 0. Renderer counters were reset before a forced redraw with all passes counted. Each scenario used the same seed and 40 simulation ticks. The camera starts at the gate, at (0, 2) facing MainStage or at (−11.7, 2.72) facing Grove, snapped to walkable terrain. The extra calls match the visible Nimbus standards exactly.
+
+| Location | Stars | Draws, baseline → current | Triangles, baseline → current |
+| --- | ---: | ---: | ---: |
+| Gate | 0 | 440 → 442 | 1,866,996 → 1,867,812 |
+| Gate | 5 | 447 → 449 | 1,885,130 → 1,885,946 |
+| MainStage | 0 | 373 → 374 | 1,805,735 → 1,806,143 |
+| MainStage | 5 | 381 → 382 | 1,824,230 → 1,824,638 |
+| Grove | 0 | 247 → 248 | 927,580 → 927,988 |
+| Grove | 5 | 258 → 259 | 950,271 → 950,679 |

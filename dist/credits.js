@@ -47,6 +47,7 @@ export function intermission({view,halt,resume,stats}){
     get open(){return dialog.open},
     key(e){
       if(!dialog.open)return false;
+      if(e.key==='Tab'){e.preventDefault();dialog.querySelector('button').focus()}
       if(!e.repeat&&['Escape','Enter',' '].includes(e.key)){e.preventDefault();close()}
       return true;
     },

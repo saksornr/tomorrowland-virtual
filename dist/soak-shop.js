@@ -4,6 +4,7 @@
 import {T,cos,sin} from './model.js';
 import {arsenal,model,order,upgrades,waters} from './arsenal.js';
 import {toolMaterial} from './soak-material.js';
+import {crewShirt} from './island-crew.js';
 import {Acting} from './soak-poses.js';
 
 export const shackSpot={id:'shack',name:'Soaker Shack',kind:'shack',x:2.4,z:12.1,yaw:.35,color:'#ff8a3d'};
@@ -15,8 +16,8 @@ const spoutOf={glow:0,foam:1,fizz:2};
 const interact=.55;
 
 const keeperLooks={
-  shack:{face:8,hair:2,seed:14,height:.222,shirt:0xf0721d,trousers:0x174a63,accent:0xfff3dc,shades:true},
-  bar:{face:19,hair:6,seed:29,height:.218,shirt:0x7a3bc4,trousers:0x2b2248,accent:0x2dffb4,shades:false}
+  shack:{face:8,hair:2,seed:14,height:.222,shades:true},
+  bar:{face:19,hair:6,seed:29,height:.218,shades:false}
 };
 
 export class Stalls{
@@ -52,7 +53,7 @@ export class Stalls{
     if(shift==='evening'){
       const spot=world.field.nearest(this.bar.dx+.48,this.bar.dz,.42);
       if(spot){
-        const p=world.puppets.spawn({...keeperLooks.bar,face:6,shirt:0xffad32}).place(spot.x,spot.z,this.bar.yaw+Math.PI);
+        const p=world.puppets.spawn({...keeperLooks.bar,...crewShirt,face:6}).place(spot.x,spot.z,this.bar.yaw+Math.PI);
         p.staff=true;
         this.keepers.set('runner',{puppet:p,place:this.bar});
       }
@@ -65,11 +66,11 @@ export class Stalls{
     // Behind the counter in local metres: shack (.35, .3), bar (.46, .36).
     const lx=key==='shack'?.35:.46,lz=key==='shack'?.3:.36;
     const x=place.x+lx*c+lz*s,z=place.z-lx*s+lz*c;
-    const look={...keeperLooks[key]};
+    const look={...keeperLooks[key],...crewShirt};
     if(this.shift!=='day'){
       look.face=(look.face+(this.shift==='evening'?7:14))%37;
       look.shades=false;look.hair=this.shift==='evening'?3:1;
-      look.shirt=this.shift==='evening'?0x2c8294:0x403979;
+      look.shirt=this.shift==='evening'?0xc44024:0x9a3424;
     }
     const puppet=world.puppets.spawn(look);
     puppet.staff=true;

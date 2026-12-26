@@ -56,7 +56,9 @@ Open [the island](http://127.0.0.1:8586/) or choose a starting point below. The 
 
 ## Play
 
-Choose **Free Roam** or press **R** to start. Open the festival passport with **M**. Pin a stop to follow the gold route on the minimap, or select **Travel** to go there immediately. At the destination, use the gold action prompt to earn a stamp. Completing all 16 stops unlocks the Headliner outfit.
+On the map, choose **Start story** with a tap, Tab then Enter, or **A** on a standard controller. Follow the gold diamond to the person named in the objective. **Continue story** resumes a saved checkpoint or suggests the next unlocked job, starting with one from each thread. You can pick a different job in **Phone → Jobs**. Leaving before a checkpoint can mean starting that job again.
+
+For an open visit, choose **Free Roam**, press **R**, or use the controller’s Menu button. Open the festival passport with **M**. Pin a stop to follow the gold route on the minimap, or select **Travel** to go there immediately. At the destination, use the gold action prompt to earn a stamp. Completing all 16 stops unlocks the Headliner outfit.
 
 - Join the audience at MainStage, The Grove, Tidal, Bloom and Afterglow. Select **Return** to resume exploring. At a stage, keys **1–5** select Front, Crowd, Wide, Aerial and Attendee POV. The fifth camera lets you walk at eye height and look around the people beside you.
 - Ride the Sky Wheel, trigger the Sun Fountain or change clothes at Sunset Market and Lantern Row.
@@ -80,6 +82,8 @@ Try **Phone → Games → Grand Island Loop** to start in a buggy facing the nex
 The passport map shows the same markers. Use the buttons below it to choose which kinds appear on the map and the radar. Select any place on the map to pin it. First-time tips explain each activity when you first meet it, and **Phone settings** can show them again.
 
 ### Settings and story progress
+
+Hints for moving, looking, interacting and opening the phone follow your bindings. Using each control retires its hint. **New game** brings them back. If storage is blocked, full or cleared during play, a warning appears once. Keep the tab open and make space before the next save. Clearing site data between visits removes the saved game.
 
 Use the gear or open **Phone → Settings → All settings and controls**. Changes stay in this browser.
 
@@ -249,6 +253,12 @@ The renderer uses WebGPU by default on hardware GPUs, with automatic WebGL 2 fal
 - `app.js`, `view.js`, `preview.js`, `controls.js`, `data.js`, `radio.js` and `schedule.js` contain navigation, preset lenses, user input, audio and planning. The game assets load from the site itself. The optional streaming players connect to their providers on demand. The About link opens the official photographs on request.
 
 The timetable and player are in `timetable.js`, `schedule.js`, `concert.js`, `stream.js` and `audio-stream.js`. Recording IDs, source labels and timing live in `videos.js`, `recordings.js`, `mixes.js` and `set-clock.js`. Run `node tools/concert.mjs` for the schedule, source and clock checks.
+
+## Browser checks
+
+Run `node tools/test.mjs` for the Node suites. With Playwright Chromium available, run `node tools/dev/opening.mjs keys /tmp` for the three opening jobs from a fresh map. Use `portrait`, `landscape` or `pad` in place of `keys` for touch or a simulated standard controller. Each run uses real-time input, reads the minimap route and saves captures in the requested directory. Software rendering can take several minutes per run.
+
+Use `node tools/dev/opening.mjs ui /tmp` for large-text panel fixtures and `node tools/dev/opening.mjs audio` for offline Web Audio measurements. The audio check measures four probes through the mixer, the finale cues and a combined sample with a local voice and stage feed. It excludes system audio, external players and hardware output.
 
 ## Check or rebuild assets
 

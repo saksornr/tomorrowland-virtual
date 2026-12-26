@@ -1,8 +1,11 @@
-import {assert,createWorld,field} from './harness.mjs';
+import {assert,createWorld,field,T} from './harness.mjs';
 import {island} from '../../dist/island-control.js';
 import {jobs} from '../../dist/jobs.js';
 import {heat} from '../../dist/heat.js';
 import {soakers} from '../../dist/soakers.js';
+import {vehicles} from '../../dist/vehicles.js';
+import {stages} from '../../dist/data.js';
+import {programmes} from '../../dist/island-lights.js';
 import {standards} from '../../dist/island-flags.js';
 
 {
@@ -13,11 +16,27 @@ import {standards} from '../../dist/island-flags.js';
   assert(a.venues.every(v=>field.valid(v.x,v.z)&&a.control(v.id)==='nimbus'));
   const art=standards(world,a.venues);
   art.enter();
+  for(const [i,v] of a.venues.entries()){
+    const {angle}=stages[i],c=Math.cos(angle),s=Math.sin(angle),y=field.floor(v.x,v.z);
+    const half=1.08*world.parent.children[i].scale.x;
+    for(const d of [-half,0,half]){
+      const x=v.x+c*d,z=v.z-s*d;
+      assert(field.valid(x,z,y),v.id+' support');
+      assert(Math.abs(field.floor(x,z)-y)<.035);
+    }
+    if(v.id==='grove')for(let u=0;u<2;u+=.04){
+      assert(field.valid(v.x+s*u,v.z+c*u,y),'clear sightline through the market');
+    }
+    // A level approach keeps the header in view from the promenade.
+    assert(Math.abs(field.floor(v.x+s*1.42,v.z+c*1.42)-y)<.08,v.id);
+  }
   assert.equal(new Set(world.parent.children.map(m=>m.geometry)).size,1);
   const silhouettes=new Set();
   for(const control of ['nimbus','contested','free']){
     art.change('sunspire',control);
-    silhouettes.add(world.parent.children[0].geometry.index.count);
+    const triangles=world.parent.children[0].geometry.index.count/3;
+    assert(triangles<600,control+' entrance geometry');
+    silhouettes.add(triangles);
   }
   assert.equal(silhouettes.size,3);
   art.leave();assert.equal(world.parent.children.length,0);
@@ -39,6 +58,20 @@ import {standards} from '../../dist/island-flags.js';
       assert.equal(a.power,id==='show'?'main':id);
     }
     assert.equal(a.closing,ending);
+    g.run(42,4);
+    assert.equal(a.closing,ending,'dialogue does not spend the encore');
+    world.emit('cue',{id:'credits',ending});
+    for(let i=0;i<240;i++)world.update(0);
+    assert.equal(a.showTime,0);
+    g.run(25,4);assert.equal(a.closingMix,1);
+    let refreshes=0;
+    world.request=()=>refreshes++;
+    g.run(2.5,4);assert.equal(a.closingMix,.5);
+    assert(refreshes>1,'stationary scenery receives intermediate fade steps');
+    g.run(2.5,4);assert.equal(a.closing,null);assert(!a.busy);
+    assert.deepEqual(world.U.islandLight.value.toArray(),[0,0]);
+    world.emit('cue',{id:'show',ending});
+    assert.equal(a.closingMix,1);
     world.emit('cue',{id:'clear'});
     assert.equal(a.closing,null);
   }
@@ -61,10 +94,31 @@ import {standards} from '../../dist/island-flags.js';
   }
 }
 
+// Each programme is local and reversible, including the original sweep.
+for(const beams of [true,false]){
+  const rig=programmes(),g=new T.BufferGeometry(),ids=stages.flatMap((s,i)=>Array(6).fill(i+1));
+  const data=new T.InterleavedBuffer(new Float32Array(ids.flatMap(()=>[1,.2,.4,.1,1,2])),6);
+  const original=data.array.slice();
+  g.setAttribute(beams?'lamp':'rgb',new T.InterleavedBufferAttribute(data,3,0));
+  g.setAttribute(beams?'params':'settings',new T.InterleavedBufferAttribute(data,3,3));
+  rig.add({geometry:g},ids,beams);
+  for(const [i,s] of stages.entries()){
+    const j=i*36;
+    rig.change(s.id,'nimbus');
+    assert(data.array[j]<.4&&data.array[j+4]<1);
+    assert.equal(data.array[j+5],0);
+    assert.equal(data.array[j+10],0);
+    rig.change(s.id,'contested');
+    assert(data.array[j]<.4&&data.array[j+18]===1);
+    assert.deepEqual(data.array.slice(j+36),original.slice(j+36));
+    rig.change(s.id,'free');assert.deepEqual(data.array,original);
+  }
+}
+
 // One festival hour at four simulation steps per second. The audience
 // tracks individual loans so returning a guest twice fails immediately.
 {
-  const {world,run}=createWorld({only:[heat,soakers,jobs,island]});
+  const {world,run,journey,events}=createWorld({only:[heat,soakers,jobs,island,vehicles]});
   const a=world.byId.island,stalls=world.byId.soakers.kit.stalls;
   const people=[-.43,0,.43].map((x,id)=>{
     const p=field.nearest(x,3.15,.5);
@@ -92,6 +146,10 @@ import {standards} from '../../dist/island-flags.js';
     assert(!a.dispatch('crowd'));
     const team=[...world.puppets.list].filter(p=>!before.has(p));
     assert.equal(team.length,3);
+    if(minute%2===0){
+      assert(team.every(p=>p.look.side===3&&p.props.some(k=>k.bone===2)));
+      assert(people.every(p=>p.shirt===undefined));
+    }
     assert.equal(away.size,minute%2?0:3);
     run(12,4,check);
     assert(team.every(p=>Math.hypot(p.x,p.z-.46)<.6));
@@ -104,6 +162,7 @@ import {standards} from '../../dist/island-flags.js';
       run(12,4,check);
       assert.equal(stalls.shift,shift);
       assert(stalls.keepers.has('shack')&&stalls.keepers.has('bar'));
+      for(const {puppet} of stalls.keepers.values())assert.equal(puppet.look.side,3);
     }
     assert.equal(world.puppets.list.size,size);
     assert.deepEqual([listeners(),world.parent.children.length,world.blips().length],baseline);
@@ -114,5 +173,58 @@ import {standards} from '../../dist/island-flags.js';
   world.enter();
   assert.deepEqual([listeners(),world.parent.children.length,world.blips().length],baseline);
   world.leave();
+
+  // A second hour. Force an arrest beside the last borrowed cart, so
+  // each cycle exercises both the booking and the automatic return.
+  const {heat:security,vehicles:rides,jobs:story}=world.byId;
+  const memory=security.witnesses;
+  const stats=()=>{
+    const geometries=new Set();
+    let meshes=0;
+    world.parent.traverse(m=>{if(m.isMesh){meshes++;geometries.add(m.geometry)}});
+    return [listeners(),meshes,geometries.size,world.puppets.list.size,memory.memorySize,away.size];
+  };
+  let resting,active;
+  world.renderer={};
+  for(let i=0;i<30;i++){
+    world.enter();
+    for(const state of ['contested','free','nimbus']){
+      story.isDone=id=>state==='free'||state==='contested'&&['sound1','sound2','street1','style1','style2'].includes(id);
+      world.emit('job',{id:'soak',state:'done'});
+      assert(a.venues.every(v=>v.control===state));
+    }
+    active??=stats();
+    assert.deepEqual(stats(),active);
+    journey.reset({x:0,z:3.15});
+    assert(memory.notice({x:0,z:3.15,severity:1,amount:.2,kind:'splash'}));
+    assert.equal(memory.memorySize,1);
+    assert.equal(away.size,1);
+    run(30,4,check);
+    assert.equal(away.size,0);
+    const cart=rides.list().find(v=>v.slot===0);
+    assert(rides.mount(cart));run(1,4);
+    assert(rides.dismount(true));
+    security.add(2.2);
+    assert(security.custody.start(security.guards[0]));
+    run(4,4);
+    assert(cart.impounded>0);
+    assert(a.dispatch('crowd'));
+    const volunteers=[...world.puppets.list].filter(p=>p.look.side===3&&p.props.some(k=>k.bone===2));
+    assert.equal(volunteers.length,3);
+    for(const p of volunteers)p.down=60;
+    a.dismiss();
+    run(85,4,check);
+    assert(!a.busy,'a downed ally must still return its loan after the timeout');
+    assert.equal(cart.impounded,0);
+    assert.equal(memory.memorySize,0);
+    assert(!security.custody.active);
+    assert(a.dispatch('crowd'));
+    world.leave();
+    resting??=stats();
+    assert.deepEqual(stats(),resting);
+    assert.equal(away.size,0);
+    assert.equal(world.puppets.list.size,0);
+  }
+  assert.equal(events.filter(e=>e.type==='busted').length,30);
 }
-console.log('Five venues, power, patrols and 60-minute NPC soak passed.');
+console.log('Five venues, power, patrols and two-hour island soak passed.');

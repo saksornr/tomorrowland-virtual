@@ -14,6 +14,8 @@ const glyphs={
   U:'0400 0020 2024',V:'0410 1024',W:'0400 0012 1220 2024',Y:'0412 2412 1210',Z:'0424 2400 0020','&':'2014 1404 0400 0020 2022'
 };
 glyphs.A='0003 0314 1423 2320 0222';
+// Flat sign faces need only one quad per printed stroke.
+const ink=new T.PlaneGeometry();
 // place(x,y) returns a Form centred on the stroke. Without it, the letters
 // lie in the xy plane of q.
 export function lettering(q,text,size,color,weight=.26,depth=.2,place=null){
@@ -25,7 +27,9 @@ export function lettering(q,text,size,color,weight=.26,depth=.2,place=null){
       const x=start+i*advance+(a+c)*.5*unit,y=(b+d)*.5*unit-size/2;
       const dx=(c-a)*unit,dy=(d-b)*unit,length=Math.hypot(dx,dy)+unit*weight*2;
       const f=place?place(x,y):q.at(x,y,0);
-      f.at(0,0,0,0,Math.atan2(dy,dx)).box(color,0,0,0,length,unit*weight*2,unit*depth);
+      const pen=f.at(0,0,0,0,Math.atan2(dy,dx));
+      if(depth===0)pen.put(ink,color,0,0,0,length,unit*weight*2);
+      else pen.box(color,0,0,0,length,unit*weight*2,unit*depth);
     }
   });
 }

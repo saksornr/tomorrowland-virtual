@@ -62,3 +62,38 @@ Wrong Drum, Wet Paint, Ramp Season and The Last Set save a named step boundary i
 First clears commit choices to `sandbox.jobs.flags`. The first finale stores a pre-payment sandbox snapshot under `sandbox-before-ending` and commits `jobs.ending`. Old finished saves derive the ending from the photograph, defaulting to solo. A replay can change the scene, local ending and medal while preserving the first ending, choices and backup. The ending event follows the save and precedes credits.
 
 Run `node tools/test.mjs jobs campaign sandbox saves` for route, recovery, migration, payment and six-order campaign coverage.
+
+## Full-system measurements
+
+Run `node tools/test.mjs playthrough` for all six orders or `SHARD=0/6 TRACE=1 node tools/tests/playthrough.mjs` for one detailed run. Each starts with empty storage and uses all systems on the shipped walk mesh. The separate custody cases raise a three-star alarm via `heat.add` and wait for real guards. Three arrests each interrupt the cable delivery, poster wash and dark generator step. The first fine empties a 30-coin wallet. The other cases start broke. On the third release the player chooses retry and finishes without skipping.
+
+The simulation uses the phone to start jobs and choose branches, follows the pathfinder, walks untimed trips, sprints deadlines and chases, and lets dialogue advance at its own reading time. It drives the first stretch of each loan, jumps on foot at East Plaza, takes the launch between piers, uses the pistol and cups, and runs at balloon throwers. It knows the route, turns instantly, follows the silent dance clock and reacts to attack wind-ups. It has no renderer, audience mesh or human search time. These are simulated critical-path minutes from the gate through the credits cue, including travel to givers. Exclude failed attempts and custody from the timing, and keep them in the recovery tests.
+
+| Job | Mean minutes | Range across orders |
+| --- | ---: | ---: |
+| One Two, One Two | 2.07 | 1.66–2.39 |
+| Wrong Drum | 2.89 | 2.03–3.53 |
+| Clean Shot | 1.88 | 1.82–1.94 |
+| Night Run | 2.82 | 2.80–2.83 |
+| Something Blue | 1.70 | 0.98–2.18 |
+| Petal Rush | 1.53 | 1.53–1.53 |
+| Eight Counts | 2.79 | 2.73–2.84 |
+| Wet Paint | 3.61 | 2.51–4.91 |
+| Soup’s On | 3.24 | 3.01–3.54 |
+| The Long Echo | 5.69 | 5.62–5.79 |
+| Ramp Season | 3.39 | 2.00–4.25 |
+| The Last Set | 4.04 | 3.94–4.13 |
+| **Gate to credits** | **35.65** | **34.08–37.07** |
+
+The mean is about 54 minutes short of the 90–150 minute goal in [REALISM.md](REALISM.md). The style → street → sound run spent another 3.62 minutes on two failed escapes and custody. First-time human duration remains unmeasured.
+
+### Fight balance
+
+Run `BALANCE=style3/average node tools/tests/playthrough.mjs` with either `style3` or `finale` and one of the three profiles. Each cell covers 100 seeded starts. Eight Counts starts from the gate. The finale reloads a checkpoint earned through the crowd route. Both use real punches, knockdowns, first aid and retries. The careful player tracks the nearest attacker, blocks telegraphed swings and backs away to recover. The average player has moderate aim and timing errors and pauses when tired. The careless player has wider errors and keeps swinging. These profiles model controls, not population estimates.
+
+| First-attempt wins | Careless | Average | Careful |
+| --- | ---: | ---: | ---: |
+| Eight Counts | 61% | 75% | 100% |
+| The Last Set | 43% | 62% | 100% |
+
+After a loss, opponents have less health, skill and power. One careless finale run took three attempts. All other runs finished within two, and none reached the skip offer.

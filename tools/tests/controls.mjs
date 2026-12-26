@@ -298,11 +298,15 @@ const make=()=>({connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.
   pad.firstElementChild={style:{}};
   const view={input:(x,z,fast)=>moves.push({x,z,fast}),action:()=>moves.push({x:0,z:0,fast:false})};
   let toggle=true;
-  const walk=firstPersonControls(pad,()=>true,()=>view,()=>true,()=>toggle);
+  const used=new Set();
+  const walk=firstPersonControls(pad,()=>true,()=>view,()=>true,()=>toggle,action=>used.add(action));
   const shift=key('i','KeyI'),forward=key('o','KeyO');
   walk.press('shift',shift);fire(window,'keyup',shift);
   walk.press('w',forward);frame(performance.now());
   assert.deepEqual(moves.at(-1),{x:0,z:1,fast:true});
+  assert.deepEqual([...used],['move']);
+  walk.gamepad({yaw:.2});frame(performance.now());
+  assert(used.has('look'));
   walk.press('shift',shift);fire(window,'keyup',shift);frame(performance.now());
   assert.equal(moves.at(-1).fast,false);
   toggle=false;

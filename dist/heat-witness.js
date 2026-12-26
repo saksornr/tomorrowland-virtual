@@ -77,7 +77,7 @@ export function witnesses(world,squad,{signs,report,lookOf,hidden}){
   }
   function update(dt){
     clock+=dt;
-    for(const [id,m] of memories)if(clock-m.time>=55)memories.delete(id);
+    if(memories.size)for(const [id,m] of memories)if(clock-m.time>=55)memories.delete(id);
     charm=Math.max(0,charm-dt/40);
     for(let i=radios.length-1;i>=0;i--){
       const r=radios[i];
@@ -124,6 +124,7 @@ export function witnesses(world,squad,{signs,report,lookOf,hidden}){
   }
   return {notice,update,disturb,calls,
     radio(guard,r){radios.push({...r,guard,left:.8})},
+    get memorySize(){return memories.size},
     get active(){return radios.length>0||calls.some(c=>c.left>0)},
     offer(body){
       if(body.mode!=='walk')return null;

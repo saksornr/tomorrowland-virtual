@@ -1,4 +1,4 @@
-import {playerSettings,prefs,inputKey,hint} from './settings.js';
+import {firstSteps,browserStorage,nextStory,playerSettings,prefs,inputKey,hint} from './settings.js';
 import {intermission} from './credits.js';
 import {session} from './session.js';
 import {stages,cameraList,POV,DESK} from './data.js';
@@ -23,10 +23,15 @@ import {displayTime,minuteOf,nearestLight,readTime,timeLink} from './daylight.js
 const $=id=>document.getElementById(id);
 const doc=document,body=doc.body,panel=$('panel'),pop=$('pop'),seek=$('seek');
 let canvas=$('island');
-const storage=session.storage??{
-  get(key){try{return JSON.parse(localStorage.getItem('tmr.'+key))}catch{return null}},
-  set(key,v){try{localStorage.setItem('tmr.'+key,JSON.stringify(v));return true}catch{return false}}
-};
+const storage=session.storage??browserStorage(()=>localStorage,message=>{
+  const note=$('saveWarning');
+  note.textContent=message;
+  note.hidden=false;
+  setTimeout(()=>{note.hidden=true},11000);
+});
+window.addEventListener('storage',e=>{
+  if(e.key===null||e.key==='tmr.sandbox')storage.get('sandbox');
+});
 const inRange=(value,allowed,def)=>allowed.includes(value)?value:def;
 const reducedMedia=matchMedia('(prefers-reduced-motion: reduce)');
 const config={
@@ -47,8 +52,12 @@ let eyesOnly=requested.first,roamHud,returnToField=false,arrival=-1;
 let view=null,still=false,social;
 const canExplore=()=>!still&&(!view||!!view.journey);
 const closeView=()=>shot===POV||shot===DESK;
+const onboarding=firstSteps(storage);
+doc.addEventListener('pointerdown',e=>{body.dataset.input=e.pointerType},{passive:true});
+doc.addEventListener('keydown',()=>{body.dataset.input='keyboard'});
+const practiced=action=>{if(roaming)onboarding.used(action)};
 const walking=firstPersonControls($('walkPad'),
-  ()=>!overlay.open&&(closeView()||roaming)&&view&&!still&&!social?.active()&&panel.hidden&&pop.hidden,()=>view,()=>roaming,()=>prefs.sprint);
+  ()=>!overlay.open&&(closeView()||roaming)&&view&&!still&&!social?.active()&&panel.hidden&&pop.hidden,()=>view,()=>roaming,()=>prefs.sprint,practiced);
 // Free Roam actions: tools, vehicles and the phone. Conversations, menus
 // and the other views keep their own keys.
 const playing3d=()=>!overlay.open&&roaming&&!still&&!!view?.world&&!social.active()&&panel.hidden&&pop.hidden;
@@ -475,7 +484,7 @@ function explore(update=true,from=-1,first=eyesOnly,mode=light){
   surroundings.focus(true);
   body.dataset.camera=first?'eyes':'follow';
   canvas.style.cursor='';
-  canvas.setAttribute('aria-label','Explore the island. Use WASD to walk, Shift to sprint, E to interact, F to use your hands or tool, R to refill, C for first person, K for the phone and M for destinations. Escape returns to the map.');
+  canvas.setAttribute('aria-label',hint('Explore the island. Use {w} {a} {s} {d} to walk, {shift} to sprint, {e} to interact, {k} for the phone and {m} for destinations. Escape returns to the map.'));
   doc.title='TMR Lands — Free Roam';
   roamHud?.start(from,first,phoneLinks);
   lamp(mode);
@@ -512,9 +521,11 @@ function visit(i=-1,update=true,pov=0,mode=config.dusk?'gold':'day',fromField=fa
   }
   playback();
   view?.focus(i,shot);
+  if(!st)storyLink();
   if(facingCrowd)view?.faceCrowd?.(true,true);
   lamp(mode);
-  if(update&&changed&&doc.activeElement.matches(':focus-visible'))(st?$('back'):markerButtons[0]).focus({preventScroll:true});
+  if(update&&changed&&doc.activeElement.matches(':focus-visible'))
+    (st?$('back'):wasRoaming?$('storyStart'):markerButtons[0]).focus({preventScroll:true});
 }
 const back=()=>returnToField?explore(true,-1,eyesOnly,light):visit(-1);
 function camera(index){
@@ -667,7 +678,7 @@ function tab(name,focusSet){
   body.dataset.panel=name;
   if(name==='destinations')roamHud.destinations(panel);
   else if(name==='album')roamHud.memories(panel);
-  else if(name==='phone')roamHud.hud.phone(panel);
+  else if(name==='phone'){practiced('phone');roamHud.hud.phone(panel)}
   else if(name==='guide')settings();
   else book.setup(name,st?stage:-1,focusSet,artists);
   clicks('dismiss',dismiss);
@@ -676,6 +687,7 @@ function tab(name,focusSet){
   if(name==='destinations'&&body.classList.contains('gamepad'))$('course').focus({preventScroll:true});
   else if(name==='album'&&body.classList.contains('gamepad'))$('passportBack').focus({preventScroll:true});
   else if(name==='phone')roamHud.hud.focus();
+  else if(name==='guide')panel.querySelector('.preferences button').focus();
   else panel.focus({preventScroll:true});
 }
 function closeMenu(focus=false){
@@ -789,6 +801,26 @@ clicks('cheer',()=>{
   press($('cheer'),on);view.cheer(on);hideWalkHint();
   if(on&&!radio.playing&&!shows.current)play(stage);
 });
+let story,cast;
+function storyLink(){
+  const button=$('storyStart');
+  button.hidden=!view?.journey||still||!story;
+  if(button.hidden)return;
+  const next=nextStory(story,view.world.saved.jobs);
+  button.querySelector('strong').textContent=next.continuing?'Continue story':'Start story';
+  const person=next.talk&&cast.named(cast.present(view.world,next.talk));
+  button.querySelector('small').textContent=person?'Talk to '+person.name:next.objective;
+  return next;
+}
+function beginStory(){
+  const next=storyLink();
+  if(!next)return;
+  explore();
+  canvas.focus({preventScroll:true});
+  const jobs=view.world.byId.jobs;
+  if(!jobs?.current&&(!next.job||!jobs?.start?.(next.job.id)))tab('phone');
+}
+clicks('storyStart',beginStory);
 clicks('roam',()=>explore(true));
 clicks('exitRoam',()=>visit(-1,true,0,light));
 let lockSeen=false,autoWebGPU=false,gpuFallback=null;
@@ -797,7 +829,7 @@ function bindCanvas(el){
     if(still||!view||doc.pointerLockElement||social.active()||(!roaming&&shot!==POV)||!el.requestPointerLock||matchMedia('(pointer:coarse)').matches)return;
     try{el.requestPointerLock()?.catch(()=>{})}catch{}
   });
-  gestures(el,{renderer:()=>social.active()?null:view,stage:()=>roaming?-2:stage,interacted:explored,visit,clean,
+  gestures(el,{renderer:()=>social.active()?null:view,stage:()=>roaming?-2:stage,interacted:explored,visit,clean,practiced,
     hover:social.pick,
     // A guest under the pointer comes first. Anywhere else in Free Roam
     // captures the mouse, ready to look around and use the current tool.
@@ -863,7 +895,7 @@ doc.addEventListener('keydown',e=>{
   }
   if(!pop.hidden)return trap(e,pop);
   if(phoneOpen()){
-    if(inputKey(e,raw)==='k'&&!e.repeat)dismiss();
+    if(!key.startsWith('arrow')&&key!==' '&&inputKey(e,raw)==='k'&&!e.repeat)dismiss();
     else if(roamHud.hud.move(key))e.preventDefault();
     else trap(e,panel);
     return;
@@ -970,7 +1002,7 @@ function padPress(key){
     else if(key===3&&view.journey)explore(true,stage,false);
     else if(key===12)toggleSounds();
   }else if(stage>=0&&(key===0||key===3))camera(POV);
-  else if(stage===-1&&(key===0||key===9)&&view.journey)explore();
+  else if(stage===-1&&view.journey){if(key===0)beginStory();else if(key===9)explore()}
 }
 gamepad({
   remap:playing3d,toggle:()=>prefs.sprint,
@@ -1077,7 +1109,9 @@ async function load(allowWebGPU=true){
   if(!device&&!context)return gallery();
   canvas.dataset.renderer=device?'webgpu':'webgl';
   $('roam').hidden=false;
-  const [{mount},{roamUI}]=await Promise.all([import('./view.js'),import('./roam-ui.js')]);
+  const [{mount},{roamUI},missions,actors]=await Promise.all([
+    import('./view.js'),import('./roam-ui.js'),import('./missions.js'),import('./job-cast.js')]);
+  story=missions.story;cast=actors;
   if(still)return;
   const initial={stage,shot,context,device,dusk:light!=='day',quality:config.quality,tracing:config.tracing,wet:config.wet,traceStatus,
     reduced:!config.motion,player:radio,pins,ready:activate,sync:config.sync};
@@ -1102,8 +1136,9 @@ async function load(allowWebGPU=true){
   // Automated checks drive the same API as the controls.
   if(params.has('debug'))globalThis.tmr=world;
   $('roam').hidden=!world.journey;
+  storyLink();
   if(world.journey){
-    roamHud=roamUI({renderer:()=>view,dismiss,tab,toast,viewChange,runDesk,storage});
+    roamHud=roamUI({renderer:()=>view,dismiss,tab,toast,viewChange,runDesk,storage,onboarding});
   }
   if(roaming){
     if(world.journey)explore(false,arrival);
@@ -1130,7 +1165,7 @@ function gallery(){
   halt();hideWalkHint();
   radio.listen();
   surroundings.focus(false);
-  $('roam').hidden=true;
+  $('storyStart').hidden=$('roam').hidden=true;
   if(roaming){
     roamHud?.end();roaming=false;stage=-1;shot=0;
     body.dataset.view='map';showCamera();

@@ -310,8 +310,10 @@ function hitBy(a,name='cross',options){
 {
   const a=arena({health:900,skill:.1});
   a.system.engage(a.puppet);
-  for(let i=0;i<6;i++){a.tap('attack');a.run(.25)}
-  assert.ok(a.of('hit').some(e=>e.by===a.journey));
+  // They may dodge or block a few. Keep going until one lands.
+  const landed=()=>a.of('hit').some(e=>e.by===a.journey);
+  for(let i=0;i<60&&!landed();i++){a.tap('attack');a.run(.25)}
+  assert.ok(landed());
   assert.equal(a.of('crime').length,0);
   const b=arena({health:900});
   b.tap('attack');b.run(.3);

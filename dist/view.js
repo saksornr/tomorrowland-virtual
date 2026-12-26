@@ -9,6 +9,7 @@ import {audience} from './crowd.js';
 import {decodePeople} from './ensemble.js';
 import {volumes,decodeVolume,setField} from './tracing.js';
 import {ocean} from './ocean.js';
+import {programmes} from './island-lights.js';
 import {beamRig} from './beams.js';
 import {worldUniforms,lightField,setVisibility,sceneMaterial,distantMaterial,glints} from './lighting.js';
 import {stages,POV,DESK} from './data.js';
@@ -212,12 +213,17 @@ export async function mount(canvas,options){
   if(tracing)loading[firstGrid].then(()=>refreshDetail());
   await Promise.race([Promise.all([deliver,loading[firstGrid],cast]),
     new Promise(resolve=>setTimeout(resolve,850))]);
-  const rig=beamRig(camera),mainBeams=[];
+  const rig=beamRig(camera),mainBeams=[],venueLights=programmes();
   for(const [parent,list] of zones){
     const flares=list.flatMap(b=>b.flashes),cones=list.flatMap(b=>b.beams);
-    if(flares.length)parent.add(glints(flares,U));
+    if(flares.length){
+      const lamps=glints(flares,U);
+      parent.add(lamps);
+      venueLights.add(lamps,list.flatMap(b=>b.flashes.map(()=>b.venue==null?0:b.venue+1)),false);
+    }
     if(cones.length){
       rig.add(parent,cones,U);
+      venueLights.add(parent.children.at(-1),cones.map(c=>c.id),true);
       if(parent!==park)mainBeams.push(parent.children.at(-1));
     }
   }
@@ -257,7 +263,7 @@ export async function mount(canvas,options){
   const props=journey?activities(playground,U,materials[0],boats):null;
   const trail=journey?underfoot(playground,U,paths,lights):null;
   const world=journey?new Sandbox({journey,field:paths,parent:playground,scene,U,lights,material:materials[0],
-    guests,people:()=>people,sounds:options.sounds,storage:options.storage,toast:options.toast,request,renderer,boats}):null;
+    guests,people:()=>people,sounds:options.sounds,storage:options.storage,toast:options.toast,request,renderer,boats,venueLights}):null;
   let exploring=false,person,frozen=false,simTime=0,people;
   // A missing or slow portrait atlas leaves the instanced audience and
   // all controls usable. Upgrade in place once the character assets are ready.
@@ -632,10 +638,13 @@ export async function mount(canvas,options){
           U.deskCue.value.set(1,0,9,9);
           U.cue.value=0;
         }else if(closing){
-          const age=reduced?1.56:clock%5;
-          U.cue.value=closing==='guards'?1:closing==='crowd'?.43:0;
-          U.deskCue.value.set(1,.35*U.thump.value,age,reduced?.89:age);
-          U.energy.value=.92;
+          const {closingMix:f,showTime}=world.byId.island;
+          const age=reduced?1.56:showTime%5;
+          const ordinary=U.cue.value;
+          const palette=closing==='guards'?1:closing==='crowd'?.43:0;
+          U.cue.value=ordinary+f*(palette-ordinary);
+          U.deskCue.value.set(f,.35*f*U.thump.value,age,reduced?.89:age);
+          U.energy.value+=f*(.92-U.energy.value);
         }else U.deskCue.value.set(0,0,9,9);
         exploreCamera();
       }else{

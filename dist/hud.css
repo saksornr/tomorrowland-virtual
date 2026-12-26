@@ -308,7 +308,7 @@
 }
 /* Tall and narrow. */
 @container game (max-width:760px){
-  #feed{top:calc(var(--top) + 198px)}
+  #feed{top:calc(var(--top) + 206px)}
   #standing{top:calc(var(--top) + 54px)}
   #low{bottom:calc(var(--bottom) + 272px)}
   [data-view=roam] #friends{top:calc(var(--top) + 148px);right:var(--gutter)}
@@ -492,3 +492,19 @@
   #options button{padding:7px 10px;gap:6px;border-radius:16px;overflow-wrap:anywhere}
   #options button:last-child:nth-child(odd){grid-column:1/-1}
 }
+#firstStep:not(:empty){
+  background:#0d1024ed;border:1px solid #ffe6a266;border-radius:20px;padding:6px 13px;
+  color:#fff8e6;font-size:calc(13px * var(--text-scale,1));text-align:center
+}
+#firstStep:empty,#firstStep:not(:empty)~#freeTips,#awareness:not([hidden])~#firstStep,
+#roamHud:has(#spoken.on,#callout.on) #firstStep{display:none}
+#location{background:#090b1de8;border-radius:12px;padding:4px 9px;gap:1px}
+#beacon span{background:#090b1de8;border-radius:10px;padding:2px 6px}
+@container game (max-width:760px) and (min-height:571px){
+  #location{top:calc(var(--top) + 149px);max-width:calc(100% - 2*var(--gutter))}
+}
+@media(pointer:coarse){
+  body:not(.gamepad,[data-input=keyboard]) #options kbd{display:none}
+}
+/* Keep answers fixed under the thumb as the last subtitle expires. */
+#options{order:1}

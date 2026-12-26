@@ -237,7 +237,10 @@ export function environmentMix(ctx){
     set(motor.frequency,37+speed*29,.068);
     set(rev,boat?.034+.024*speed:0,.074);
   }
-  return {output:mix,buses,update,reset,boom,rally,contact,level:v=>set(mix.gain,v,.036)};
+  function channels(values){
+    for(const [key,bus] of Object.entries(buses))set(bus.gain,values[key]??1,.017);
+  }
+  return {output:mix,buses,update,reset,boom,rally,contact,channels,level:v=>set(mix.gain,v,.036)};
 }
 
 export function soundscape(){
@@ -245,8 +248,7 @@ export function soundscape(){
   let levels={};
   function channels(values){
     levels=values;
-    if(mix)for(const [key,bus] of Object.entries(mix.buses))
-      bus.gain.setTargetAtTime(levels[key]??1,ctx.currentTime,.017);
+    mix?.channels(values);
   }
   function sync(){
     clearTimeout(timer);

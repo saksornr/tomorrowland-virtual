@@ -72,6 +72,7 @@ export function changeStory(storage,world,restore){
     if(current!=null&&(!validSave(current)||!storage.set('storyBackup',current)))return false;
   }
   if(!storage.set('sandbox',restore?backup:null))return false;
+  if(!restore)storage.set('firstSteps',[]);
   // A pagehide or leave during reload must not resurrect the old campaign.
   if(world)world.storage=null;
   return true;
@@ -127,9 +128,10 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
     if(!capture?.button.isConnected){capture=null;return false}
     const {button,key,kind,finish}=capture;
     if(value==='escape'||device===2&&value===1){finish();return true}
+    if(device===1&&value==='tab'){finish();return false}
     if(device!==kind)return true;
     const map=prefs[kind],conflict=remap(map,kind,key,value);
-    if(conflict==='reserved'){button.textContent='Reserved · retry';return true}
+    if(conflict==='reserved'){button.textContent='Reserved · retry';button.setAttribute('aria-label',button.dataset.action+', reserved, retry');return true}
     if(conflict){
       const name=bindings.find(row=>row[1]===conflict)[0];
       finish();
@@ -145,6 +147,7 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
     const area=panel.querySelector('.scroller'),guide=area.querySelectorAll('.guide,.about');
     const nav=document.createElement('div');
     nav.className='preferences';
+    nav.setAttribute('role','group');nav.setAttribute('aria-label','Settings categories');
     const pages={Display:[],Audio:[],Access:[],Controls:[],Story:[],Guide:[...guide]};
     for(const node of [...area.children]){
       if(pages.Guide.includes(node))continue;
@@ -189,6 +192,7 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
           refresh();
           capture={button,key,kind,finish(){capture=null;refresh();button.focus()}};
           button.textContent=kind===1?'Press key…':'Press pad…';
+          button.setAttribute('aria-label',button.dataset.action+', '+button.textContent);
         };
         line.append(button);
       }
@@ -228,4 +232,96 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
     nav.firstChild.click();
   }
   return {apply,mount,listen};
+}
+
+// The map appears before the sandbox systems enter. Prefer a resumable
+// checkpoint, then introduce each thread before its later jobs.
+export function nextStory(story,saved){
+  const done=new Set(Array.isArray(saved?.done)?saved.done:[]);
+  const available=job=>!done.has(job.id)&&job.needs?.every(id=>done.has(id))!==false;
+  const resume=story.find(job=>job.id===saved?.checkpoint?.job&&available(job));
+  const job=resume??story.find(job=>!job.needs&&available(job))??story.find(available);
+  const step=resume?.steps.find(s=>s.checkpoint===saved.checkpoint.id)??job?.steps[0];
+  return {job,talk:step?.do==='talk'?step.to:null,continuing:!!resume||done.size>0,objective:step?.text||job?.title||'Replay a job from the phone'};
+}
+
+// A failed read must never turn into a fresh campaign overwriting a good
+// one. Keep the last known story in memory if site data disappears.
+export function browserStorage(access,notify){
+  let warned=false,story,unreadable=false,damaged=null;
+  function warn(message){
+    if(warned)return;
+    warned=true;notify(message);
+  }
+  function read(key){
+    const raw=access().getItem('tmr.'+key);
+    if(key==='sandbox'){
+      if(raw===null&&story!=null){
+        warn('Browser storage was cleared. Keep this tab open until your next save.');
+        return story;
+      }
+      story=raw;
+    }
+    return raw;
+  }
+  return {
+    get(key){
+      let raw=null;
+      try{raw=read(key);return JSON.parse(raw)}
+      catch{
+        if(key==='sandbox'){
+          // Readable but broken text can move aside. Blocked storage may
+          // still hold a good save, so leave that alone.
+          if(raw!==null)damaged=raw;
+          else unreadable=true;
+        }
+        if(raw!==null){
+          if(key==='sandbox')warn('Your saved story is damaged. A copy was kept and a new story will be saved.');
+          return null;
+        }
+        warn('Browser storage unavailable. Progress may be lost when you leave.');
+        return null;
+      }
+    },
+    set(key,value){
+      try{
+        if(key==='sandbox'){
+          if(unreadable)return false;
+          if(damaged!==null){
+            access().setItem('tmr.damagedStory',damaged);
+            damaged=null;
+          }
+          read(key);
+        }
+        const raw=JSON.stringify(value);
+        access().setItem('tmr.'+key,raw);
+        if(key==='sandbox')story=raw;
+        return true;
+      }catch{
+        warn('Could not save. Free up browser storage before leaving or new progress may be lost.');
+        return false;
+      }
+    }
+  };
+}
+
+export function firstSteps(storage){
+  const saved=storage.get('firstSteps');
+  const seen=new Set(Array.isArray(saved)?saved:[]);
+  let lookingSince;
+  return {
+    used(action){
+      if(seen.has(action))return;
+      seen.add(action);storage.set('firstSteps',[...seen]);
+    },
+    message(pad,touch,near,choice,now=performance.now()){
+      if(near&&!choice&&!seen.has('use'))return touch?'Tap the gold action':hint('{e} · Interact',pad);
+      if(choice)return seen.has('phone')?'':touch?'Tap the phone for job details':hint('{k} · Open phone',pad);
+      if(!seen.has('move'))return pad?'Left stick · Move':touch?'Drag the left stick to move':hint('{w} {a} {s} {d} · Move');
+      lookingSince??=now;
+      if(!seen.has('look')&&now-lookingSince<9000)return pad?'Right stick · Look around':touch?'Drag the scene to look around':hint('Drag or use {arrowleft} {arrowright} to look');
+      if(!seen.has('phone')&&now-lookingSince<18000)return touch?'Tap the phone for jobs':hint('{k} · Phone and jobs',pad);
+      return '';
+    }
+  };
 }

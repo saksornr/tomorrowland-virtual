@@ -95,7 +95,6 @@ const awards={
 };
 // Shown once each, when they first make sense: keyboard, touch, controller.
 const hints={
-  welcome:['Click to capture the mouse · {k} opens your phone','Tap the phone for jobs, games and vehicles','{k} button opens your phone'],
   fists:['{f} or left click to punch · {q} to block or dodge','Tap the fist to punch · Use the shield to block','{f} to punch · {q} to block or dodge'],
   soaker:['Hold {f} or left click to spray · {x} or right click to aim · {r} to pump','Hold to spray and slide to steer · Use the crosshair to aim','{f} to spray · {x} to aim · {r} to pump'],
   dry:['Running dry. Hold {r} at a blue drop on the map to refill','Running dry. Hold the drop button at a blue drop on the map','Running dry. Hold {r} at a blue drop on the map'],
@@ -120,7 +119,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   let bound=null,active=false,last=0,purse=null,delta=0,deltaTimer,entered=0,combo=0,comboAt=0,health=1,tookFrom=null;
   let lastTarget=null,targetAt=0,scanAt=0,hitAt=0,onTarget=false,savedAt=0,tipAt=0,taskKey='',wedge=0,struck=0;
   const waitingTips=[],news=[],lines=[];
-  let newsTimer=0,lineTimer=0,cardTimer=0;
+  let newsTimer=0,lineTimer=0,cardTimer=0,dialogue=false;
 
   // Touch the page only when a value really changes.
   const put=(key,value,apply)=>{if(shown[key]!==value){shown[key]=value;apply(value)}};
@@ -192,15 +191,24 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     timers.set(el.callout,setTimeout(()=>el.callout.classList.remove('on'),ms));
   }
   // Subtitles take turns. A new urgent line never waits behind more than two.
+  function endDialogue(){
+    clearTimeout(lineTimer);lineTimer=0;dialogue=false;
+    lines.length=0;el.spoken.classList.remove('on');
+  }
   function say(e){
     if(!e.text||!prefs.subtitles)return;
+    // The campaign already sequences timed lines. Next must replace
+    // the caption immediately, even while the previous timer is running.
+    if(e.seconds&&world()?.byId.jobs?.current){
+      endDialogue();dialogue=true;
+    }
     lines.push(e);
     if(lines.length>3)lines.splice(0,lines.length-3);
     if(!lineTimer)speak();
   }
   function speak(){
     const e=lines.shift();
-    if(!e){lineTimer=0;el.spoken.classList.remove('on');return}
+    if(!e){endDialogue();return}
     const [name,words]=el.spoken.children;
     text(name,e.name??(typeof e.who==='string'?e.who:e.who?.name)??'');
     text(words,e.text);
@@ -309,6 +317,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
         parts.concat(e.score?'+'+count(e.score):[]).join(' · '),2400);
     });
     w.on('job',e=>{
+      if(dialogue&&['done','failed'].includes(e.state))endDialogue();
       const pay=e.reward?'+'+count(typeof e.reward==='object'?e.reward.cash??0:e.reward):'';
       if(e.state==='started'){card('Job',e.title??'',e.objective??'','gold',3200);suggest('job')}
       else if(e.state==='step')announce(e.objective??'');
@@ -378,7 +387,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   function drawGoal(w,now){
     const t=state.target,j=w.journey,camera=renderer?.()?.camera;
     const far=t?Math.hypot(t.x-j.x,t.z-j.z):0;
-    const on=!!t&&!!camera&&Number.isFinite(t.x)&&Number.isFinite(t.z)&&far>.3;
+    const on=!!t&&!!camera&&Number.isFinite(t.x)&&Number.isFinite(t.z)&&far>(state.task==='job'?.1:.3);
     flag(el.beacon,'on',on);
     if(!on)return;
     const W=el.roamHud.clientWidth,H=el.roamHud.clientHeight;
@@ -564,7 +573,6 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     route(now);
     // Combat and tutorials.
     if(now-comboAt>2300)combo=0;
-    if(now-entered>9000&&j.walking)suggest('welcome');
     if(now-entered>45000&&w.sounds&&!w.sounds.listening)suggest('sound');
     showTip(now);
     if(now-savedAt>20000){savedAt=now;storage?.set('tally',stats)}
@@ -580,8 +588,8 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     active=false;
     for(const [node,timer] of timers){clearTimeout(timer);node.classList.remove('on')}
     timers.clear();
-    clearTimeout(lineTimer);clearTimeout(cardTimer);clearTimeout(newsTimer);
-    lineTimer=newsTimer=0;lines.length=news.length=waitingTips.length=0;
+    endDialogue();clearTimeout(cardTimer);clearTimeout(newsTimer);
+    newsTimer=0;news.length=waitingTips.length=0;
     for(const id of ['spoken','card','reticle','beacon'])el[id].classList.remove('on');
     el.objective.hidden=el.speedo.hidden=el.options.hidden=true;
     delete el.radar.dataset.hunt;

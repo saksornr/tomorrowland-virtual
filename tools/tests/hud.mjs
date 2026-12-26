@@ -99,7 +99,7 @@ class El{
   click(){this.onclick?.()}
   getClientRects(){return this.hidden?[]:[{}]}
   getBoundingClientRect(){return {left:0,top:0,width:60,height:48}}
-  scrollIntoView(){}
+  scrollIntoView(){this.scrolled=true}
   scrollBy(x,y){this.scrollTop+=y}
   contains(node){
     for(let n=node;n;n=n.parentElement)if(n===this)return true;
@@ -344,9 +344,19 @@ Object.assign(globalThis,{
   assert(hud.choose(1)&&chosen===1,'Choosing option forwards to jobs.choose');
   assert(!hud.choose(5),'Out-of-range choice returns false');
   assert(routes.at(-1)?.name==='Beach Run','Objective route pushed');
+  job.target={x:journey.x+.18,z:journey.z};
+  hud.status(journey);
+  assert(getEl('beacon').classList.contains('on'),'The marker stays up until a crystal is in pickup range');
+  job.target.x=journey.x+.09;
+  hud.status(journey);
+  assert(!getEl('beacon').classList.contains('on'));
+  world.emit('say',{name:'Noi',text:'Bowls empty?',seconds:3});
+  world.emit('say',{name:'CJ',text:'They licked them.',seconds:3});
+  assert.equal(getEl('spoken').children[1].textContent,'They licked them.','Next replaces the previous line');
   job={...job,state:'failed',reason:'Out of time'};
   world.emit('job',{id:'deliver',state:'failed',title:'Beach Run',reason:'Out of time'});
   hud.status(journey);
+  assert(!getEl('spoken').classList.contains('on'),'No stale caption behind the result');
   assert.equal(getEl('objective').dataset.mood,'coral');
   assert(getEl('objective').querySelector('span').textContent.includes('Out of time'));
   job=null;
@@ -446,6 +456,7 @@ Object.assign(globalThis,{
   assert(getEl('panel').querySelectorAll('b').some(b=>b.textContent==='Murals'));
   // Back button returns home, then back() returns false
   assert(phone.back());
+  assert(document.activeElement.scrolled,'Focus must follow the returning app into view');
   assert(!phone.back());
   // Shop purchase
   getEl('panel').querySelector('[data-app="Shop"]').click();

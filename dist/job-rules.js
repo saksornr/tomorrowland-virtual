@@ -34,7 +34,7 @@ export function obstacle(world,{sea=false,job=true,game=true}={}){
 export function decoy(world,x,z,{y=0,height=.2}={}){
   const p=world.puppets.spawn({height,seed:1});
   p.place(x,z);
-  p.lift=y;p.decoy=true;
+  p.lift=y;p.decoy=true;p.crew=true; // A water target is never an offended bystander.
   Object.defineProperty(p,'depth',{get:()=>1e9,set(){}});
   return p;
 }

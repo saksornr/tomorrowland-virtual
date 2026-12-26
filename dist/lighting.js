@@ -133,7 +133,7 @@ export const head=`
     }else if(islandLight.y<1.5)gain=vec3(1.42,.98,1.22);
     else if(islandLight.y<2.5)gain=vec3(.89,1.23,1.52);
     else gain=vec3(1.46,1.21,.87);
-    return color*mix(vec3(1.),gain,edge);
+    return color*mix(vec3(1.),gain,edge*deskCue.x);
   }
   uniform sampler2D noiseMap;
   float sat(float x){return clamp(x,0.,1.);}

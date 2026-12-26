@@ -552,4 +552,33 @@ for(const [choice,route] of ['pursuit','badge','diversion'].entries()){
   assert.equal(store.get('sandbox').jobs.checkpoint,null);
 }
 
+// Free loans have permission before mounting, and return when abandoned.
+// Unrelated traffic can crash while the player is carrying fragile soup.
+for(const id of ['sound4','street1']){
+  const {world,journey,run}=createWorld({saved:{jobs:{done:['sound1','sound2','sound3']}}});
+  const {jobs:j,vehicles}=world.byId;
+  assert(j.start(id));
+  startTalk(j,world,run);
+  if(id==='street1'){assert(j.choose(0));run(.1,30)}
+  const loan=j.active.lent;
+  assert(loan?.owned,'A free loan must not count as theft');
+  moveTo(journey,loan.x,loan.z);journey.refresh();
+  assert(world.offer?.vehicle===loan,'Loan must win the E prompt');
+  assert(journey.use());run(1,30);
+  assert(journey.ride===loan,id+' mounted '+journey.ride?.kind+' '+journey.prompt);
+  if(id==='street1'){
+    const other=vehicles.list().find(v=>v!==loan);
+    assert(other);
+    for(const type of ['bump','crash'])world.emit(type,{vehicle:other,speed:.6});
+    run(.1,30);
+    assert.equal(j.current.cargo,1);
+    world.emit('crash',{vehicle:loan,speed:.6});run(.1,30);
+    assert(j.current.cargo<1);
+  }
+  assert(journey.use());run(1,30);
+  assert(j.abandon());
+  assert(!vehicles.list().includes(loan));
+  world.leave();
+}
+
 console.log('Jobs passed.');

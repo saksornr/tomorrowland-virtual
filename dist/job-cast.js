@@ -11,9 +11,9 @@ export const extras={
   bex:{name:'Bex',look:{face:12,hair:5,seed:2.87,height:.221,shirt:0x1d2024,accent:0xff8a3c,trousers:0x2b2f36,roots:[.42,.12,.08]}},
   dao:{name:'Khun Dao',look:{face:28,hair:6,seed:5.77,height:.211,shirt:0xb9324f,accent:0xffd98a,trousers:0x5b1f33,print:7,jewels:1,roots:[.52,.5,.52]}},
   vance:{name:'Vance',look:{face:18,hair:2,seed:3.19,height:.232,shirt:0xb7a2ee,accent:0xf3ecff,trousers:0x9b86d8,shades:true}},
-  nimbus:{name:'Nimbus crew',look:{face:19,hair:3,seed:1.93,height:.225,shirt:lilac,accent:0xffffff,trousers:night}},
-  nimbus2:{name:'Nimbus crew',look:{face:26,hair:7,seed:6.21,height:.217,shirt:lilac,accent:0xffffff,trousers:night}},
-  nimbus3:{name:'Nimbus crew',look:{face:5,hair:3,seed:4.43,height:.23,shirt:lilac,accent:0xffffff,trousers:night}},
+  nimbus:{name:'Nimbus crew',look:{face:19,hair:3,seed:1.93,height:.225,shirt:lilac,accent:0xffffff,trousers:night,woven:10,shades:true}},
+  nimbus2:{name:'Nimbus crew',look:{face:26,hair:7,seed:6.21,height:.217,shirt:lilac,accent:0xffffff,trousers:night,woven:10,shades:true}},
+  nimbus3:{name:'Nimbus crew',look:{face:5,hair:3,seed:4.43,height:.23,shirt:lilac,accent:0xffffff,trousers:night,woven:10,shades:true}},
   low:{name:'Low',look:{face:6,hair:9,seed:8.12,height:.229,shirt:0xf2c94c,accent:0x1f2430,trousers:0x1f2430}},
   drizzle:{name:'The Drizzle',look:{face:23,hair:1,seed:9.41,height:.223,shirt:0xf2c94c,accent:0x1f2430,trousers:0x1f2430}},
   drizzle2:{name:'The Drizzle',look:{face:2,hair:0,seed:10.6,height:.226,shirt:0xf2c94c,accent:0x1f2430,trousers:0x1f2430}},
@@ -225,5 +225,5 @@ export class Actor{
     p.speed=p.vx=p.vz=0;
   }
   stun(seconds){this.stunned=Math.max(this.stunned,seconds)}
-  remove(){this.drop();if(this.puppet.act===this.own)this.puppet.act=null;this.world.puppets.remove(this.puppet)}
+  remove(){this.drop();this.world.byId.brawl?.dismiss?.(this.puppet);if(this.puppet.act===this.own)this.puppet.act=null;this.world.puppets.remove(this.puppet)}
 }

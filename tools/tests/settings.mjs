@@ -41,3 +41,63 @@ assert.deepEqual([data.album,data.player,data.plans,data.friends],[[1],custom,[5
 assert(!changeStory({...storage,set:()=>false},null,false));
 assert.equal(data.sandbox.cash,99);
 console.log('Player preferences, swaps and story recovery passed.');
+
+import {firstSteps,nextStory,browserStorage} from '../../dist/settings.js';
+import {story} from '../../dist/missions.js';
+assert.equal(nextStory(story).job.id,'sound1');
+assert.equal(nextStory(story).talk,'cj');
+assert.equal(nextStory(story,{done:['sound1']}).job.id,'style1');
+assert.equal(nextStory(story,{done:['style1','sound1']}).job.id,'street1');
+assert.equal(nextStory(story,{done:['sound1'],checkpoint:{job:'sound2',id:'plan'}}).objective,'Choose a way to recover the drum');
+assert.equal(nextStory(story,{done:story.map(s=>s.id)}).job,undefined);
+const tips=firstSteps(storage);
+assert.match(tips.message(false,false),/W A S D/);
+assert.match(tips.message(true,false),/Left stick/);
+assert.match(tips.message(false,true),/left stick/);
+tips.used('move');
+assert.match(firstSteps(storage).message(true,false),/Right stick/);
+const idle=firstSteps(storage);
+assert.match(idle.message(false,true,false,false,0),/Drag/);
+assert.match(idle.message(false,true,false,false,10000),/phone/);
+assert.equal(idle.message(false,true,false,false,20000),'');
+tips.used('look');
+Object.assign(prefs,custom);
+assert.match(tips.message(true,false,false,true),/RT/);
+assert.match(tips.message(false,false),/^F /);
+Object.assign(prefs,validate());
+assert.match(tips.message(false,false,true),/^E /);
+tips.used('phone');tips.used('use');
+assert.equal(firstSteps(storage).message(false,false,true),'');
+assert(changeStory(storage,null,false));
+assert.match(firstSteps(storage).message(false,false),/Move/);
+for(const failure of ['quota','blocked','clear']){
+  const store=new Map([['tmr.sandbox','{"cash":50}']]),warnings=[];
+  let blocked=failure==='blocked';
+  const api=browserStorage(()=>({
+    getItem(k){if(blocked)throw Error();return store.get(k)??null},
+    setItem(k,v){if(failure==='quota')throw Error();store.set(k,v)}
+  }),m=>warnings.push(m));
+  api.get('sandbox');blocked=false;
+  if(failure==='clear'){
+    store.clear();
+    assert.deepEqual(api.get('sandbox'),{cash:50});
+    assert(api.set('sandbox',{cash:51}));
+  }else{
+    assert.equal(api.set('sandbox',{cash:1}),false);
+    assert.equal(api.set('sandbox',{cash:2}),false);
+    assert.equal(store.get('tmr.sandbox'),'{"cash":50}');
+  }
+  assert.equal(warnings.length,1);
+}
+{
+  // A damaged save must not block saving or a new game for good.
+  const store=new Map([['tmr.sandbox','{"cash":5']]),warnings=[];
+  const api=browserStorage(()=>({getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)}),m=>warnings.push(m));
+  assert.equal(api.get('sandbox'),null);
+  assert.match(warnings[0],/damaged/);
+  assert(changeStory(api,{enabled:true,save(){},saved:{cash:250}}));
+  assert(api.set('sandbox',{cash:7}));
+  assert.deepEqual(api.get('sandbox'),{cash:7});
+  assert.equal(store.get('tmr.damagedStory'),'{"cash":5');
+  assert.equal(warnings.length,1);
+}

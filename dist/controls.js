@@ -10,7 +10,7 @@ function pair(points){
   const [a,b]=points.values();
   return {radius:Math.max(1,distance(a,b)),x:(a.x+b.x)/2,y:(a.y+b.y)/2};
 }
-export function gestures(el,{renderer,stage,visit,interacted,clean,tap,hover}){
+export function gestures(el,{renderer,stage,visit,interacted,clean,tap,hover,practiced=()=>{}}){
   const points=new Map();
   let start,dragged=false,pan=false;
   el.addEventListener('pointerdown',e=>{
@@ -46,6 +46,7 @@ export function gestures(el,{renderer,stage,visit,interacted,clean,tap,hover}){
       if(pan||e.shiftKey)api.pan(dx,dy);
       else{
         const speed=Math.min(.011,4.24/Math.min(innerWidth,innerHeight))*(stage()===-1?1:.471);
+        practiced('look');
         api.rotate(-dx*speed,dy*speed*.666);
       }
     }
@@ -160,7 +161,7 @@ export function markerLayout(children,north){
 // Walking and looking can happen together. Keep held inputs separate
 // from the renderer's clock so a slow frame or a key repeat cannot teleport
 // the viewer. The touch stick owns only its pointer, leaving the canvas free.
-export function firstPersonControls(pad,active,renderer,free,toggle=()=>false){
+export function firstPersonControls(pad,active,renderer,free,toggle=()=>false,practiced=()=>{}){
   const physical=new Map(),run=document.getElementById('runSwitch');
   let latched=false;
   function sprint(on){
@@ -177,6 +178,8 @@ export function firstPersonControls(pad,active,renderer,free,toggle=()=>false){
     const yaw=Number(held.has('arrowleft'))-Number(held.has('arrowright'))+(sticks?.yaw||0);
     const pitch=Number(held.has('arrowdown'))-Number(held.has('arrowup'))+(sticks?.pitch||0);
     if(free()){
+      if(x||z)practiced('move');
+      if(yaw||pitch)practiced('look');
       const touchRun=toggle()&&api.journey?.walking?latched:Math.hypot(side,ahead)>.914;
       api.input(x,z,held.has('shift')||touchRun||!!sticks?.sprint,yaw,pitch);
       return;
@@ -237,6 +240,7 @@ export function firstPersonControls(pad,active,renderer,free,toggle=()=>false){
   });
   window.addEventListener('mousemove',e=>{
     if(!document.pointerLockElement||!active())return;
+    if(e.movementX||e.movementY)practiced('look');
     renderer().rotate(-e.movementX*.00232,e.movementY*.00206);
   });
   window.addEventListener('blur',stop);

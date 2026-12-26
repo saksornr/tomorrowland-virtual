@@ -110,7 +110,7 @@ export class Run{
   lend(kind,p){
     if(this.lent)return;
     const place=this.world.field.nearest(p.x,p.z,.6);
-    if(place)this.lent=this.world.byId.vehicles?.spawn?.(kind,place.x,place.z,0)??null;
+    if(place)this.lent=this.world.byId.vehicles?.spawn?.(kind,place.x,place.z,0,{owned:true})??null;
   }
 
   listen(type,f){this.off.push(this.world.on(type,f))}
@@ -142,7 +142,7 @@ export class Run{
     this.fails=0;
     if(this.index>=this.def.steps.length){this.finish();return}
     const {me}=this;
-    this.at={x:me.x,z:me.z,yaw:me.yaw,ride:me.riding?me.ride?.kind:null};
+    this.at={x:me.x,z:me.z,yaw:me.yaw};
     this.enter();
     if(this.data.checkpoint&&!resuming)this.hooks.checkpoint?.(this);
   }
@@ -179,13 +179,11 @@ export class Run{
     this.last={x:this.me.x,z:this.me.z};
     this.state=this.current.state='active';this.current.reason='';
     this.step.enter?.();
-    if(d.checkpoint){
-      // Security can send both events on the same frame. The first one
-      // tears down this step, including these two subscriptions.
-      const caught=()=>this.fail('Security stopped the job');
-      this.listen('confiscate',caught);
-      this.listen('busted',caught);
-    }
+    // Custody also interrupts jobs without persistent checkpoints. Waiting
+    // for a position jump misses short escorts and leaves the load attached.
+    const caught=()=>this.fail('Security stopped the job');
+    this.listen('confiscate',caught);
+    this.listen('busted',caught);
   }
   exit(){
     const {step}=this;
@@ -208,7 +206,7 @@ export class Run{
     if(this.state!=='active'||this.over)return;
     this.fails++;
     this.exit();this.talk.clear();
-    if(this.data.checkpoint)this.gather();
+    this.gather();
     if(this.data.do==='choose')delete this.flags[this.data.flag];
     // What this step has put out comes back with the next attempt.
     for(const t of [...this.things])if(t.step===this.index)this.drop(t.mesh);
@@ -224,10 +222,7 @@ export class Run{
     const {me,at}=this;
     if(!this.world.field.floor(me.x,me.z)||Math.hypot(me.x-at.x,me.z-at.z)>.5||!(me.walking||me.riding)){
       if(this.data.checkpoint)this.hooks.restore?.();
-      else{
-        me.reset(at);
-        if(at.ride&&!this.world.byId.vehicles?.busy)this.world.byId.vehicles?.spawn?.(at.ride,at.x,at.z,at.yaw);
-      }
+      else me.reset(at);
     }
     this.enter();this.refresh();
     return true;
@@ -259,6 +254,9 @@ export class Run{
   }
   close(){
     this.over=true;
+    // Leave an occupied loan to the normal vehicle return timer.
+    if(this.lent&&!this.lent.rider)this.world.byId.vehicles?.remove?.(this.lent);
+    this.lent=null;
     if(this.dispatched)this.world.byId.island?.dismiss?.();
     this.exit();this.talk.clear();
     for(const a of [...this.crew])this.dismiss(a);
