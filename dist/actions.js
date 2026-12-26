@@ -183,7 +183,7 @@ export function actions({canvas,world,command,active,view=()=>null,phone=()=>{},
   function padPress(i){
     if(!active())return false;
     if(i===8){phone();return true}
-    const answer=[14,15,13].indexOf(i);
+    const answer=[14,15,13,12].indexOf(i);
     if(answer>=0&&choose(answer))return true;
     if(i===15&&guest())return false;
     const name=(riding()?padRide:padFoot)[i]??padBoth[i];

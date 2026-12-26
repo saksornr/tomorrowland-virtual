@@ -1,7 +1,15 @@
 import {assert,T,createWorld} from './harness.mjs';
 import {jobs} from '../../dist/jobs.js';
 import {story,places,hoardings} from '../../dist/missions.js';
+import {playStep} from '../finale-play.mjs';
 import {cj} from '../../dist/cj.js';
+
+const finish=(j,world,run,until)=>{
+  const choices={feed:'local',pattern:'sky',fare:'line',source:'cover',debt:'duel',backup:'solo',end:'tape'};
+  for(let i=0;i<60&&j.active&&j.active.data.checkpoint!==until;i++)
+    playStep({j,world,journey:world.journey,run},choices);
+  assert.equal(j.active?.data.checkpoint,until);
+};
 
 const moveTo=(journey,x,z)=>{
   const p=journey.field.nearest(x,z,1.2)??{x,z};
@@ -58,7 +66,8 @@ const journeyOf=world=>world.journey;
   assert.equal(world.puppets.list.size,2);
 
   const list=j.list();
-  assert.equal(list.length,12);
+  assert.equal(list.filter(o=>!o.contract).length,12);
+  assert.deepEqual(list.filter(o=>o.contract).map(o=>o.id),['sound5','sound6','style5','style6','street4','street5']);
   const open=list.filter(o=>!o.locked).map(o=>o.id);
   assert.deepEqual(open.sort(),['sound1','street1','style1']);
   for(const o of list){
@@ -130,7 +139,8 @@ const journeyOf=world=>world.journey;
     skipTalk(j,world,run);
     run(.2,30);
   }
-  // Step 4: final radio say.
+  // Repair the crossed line, then return to the final radio message.
+  finish(j,world,run,'payday');
   skipTalk(j,world,run);
   run(.1,30);
 
@@ -138,34 +148,35 @@ const journeyOf=world=>world.journey;
   assert.equal(j.busy,false);
   assert(j.isDone('sound1'));
   assert(j.isUnlocked('sound2'),'sound1 unlocks sound2');
-  assert.equal(world.cash,startCash+60,'Paid sound1 reward');
+  assert.equal(world.cash,startCash+250,'Paid sound1 reward');
   assert(j.unlocks.includes('crew_badge'),'Granted crew_badge unlock');
   assert.equal(j.completion(),1/12);
   assert.equal(world.puppets.list.size,2,'Only locals remain after job');
 
   const doneEvt=events.find(e=>e.type==='job'&&e.id==='sound1'&&e.state==='done');
-  assert(doneEvt&&doneEvt.reward===60&&doneEvt.medal==='gold'&&doneEvt.first===true);
+  assert(doneEvt&&doneEvt.reward===250&&doneEvt.medal==='gold'&&doneEvt.first===true);
   assert(doneEvt.unlocks.includes('crew_badge'));
 
   const saved=store.get('sandbox').jobs;
   assert(saved.done.includes('sound1'));
   assert.equal(saved.medals.sound1,'gold');
   assert(saved.unlocks.includes('crew_badge'));
-  assert.equal(saved.stats.earned,60);
+  assert.equal(saved.stats.earned,250);
 
-  // Replay pays reduced reward (40%) and preserves gold medal.
+  // Replay pays reduced reward (60%) and preserves gold medal.
   assert(j.start('sound1'));
   startTalk(j,world,run);
   assert(j.choose(1));run(.05,30);
   moveTo(journey,...places.tent);run(.05,30);j.offer(journey).use();run(.05,30);
   travelTo(journey,run,places.patch[0],places.patch[1]);run(.2,30);
   for(let i=0;i<150&&j.active?.data?.do==='hold';i++){skipTalk(j,world,run);run(.2,30)}
+  finish(j,world,run,'payday');
   skipTalk(j,world,run);run(.1,30);
   assert.equal(j.flags.cable,'drum');
-  assert.equal(world.cash,startCash+60+24,'Replay pays 40% of 60');
+  assert.equal(world.cash,startCash+250+150,'Replay pays 60% of 250');
   const replayEvt=events.filter(e=>e.type==='job'&&e.id==='sound1'&&e.state==='done')[1];
   assert.equal(replayEvt.first,false);
-  assert.equal(replayEvt.reward,24);
+  assert.equal(replayEvt.reward,150);
   assert.equal(j.save().medals.sound1,'gold');
 }
 
@@ -183,9 +194,10 @@ const journeyOf=world=>world.journey;
   const mali=j.list().find(o=>o.id==='style1').at;
   travelTo(journey,run,mali.x,mali.z);run(.1,30);
   skipTalk(j,world,run);run(.1,30);
+  finish(j,world,run);
   assert(j.isDone('style1')&&j.isUnlocked('style2'));
   assert(j.unlocks.includes('crystal_charm'));
-  assert.equal(world.cash,startCash+60);
+  assert.equal(world.cash,startCash+255);
 
   // street1 starts from Auntie Noi (local).
   moveTo(journey,places.noi[0],places.noi[1]);
@@ -200,11 +212,12 @@ const journeyOf=world=>world.journey;
     travelTo(journey,run,stop[0],stop[1]);
     run(.2,30);
   }
+  finish(j,world,run,'return');
   startTalk(j,world,run);
   run(.1,30);
   assert(j.isDone('street1')&&j.isUnlocked('street2'));
   assert(j.unlocks.includes('noodle_card'));
-  assert.equal(world.cash,startCash+130);
+  assert.equal(world.cash,startCash+515);
 }
 
 // 4. Failure, retry, skip after 3 failures, and abandon.
@@ -278,6 +291,7 @@ const journeyOf=world=>world.journey;
   moveTo(journey,places.board[0],places.board[1]);run(.05,30);
   j.offer(journey).use();run(.05,30);
   skipTalk(j,world,run);run(.1,30);
+  finish(j,world,run);
   assert(j.isDone('sound3'));
   assert.equal(j.flags.vance,'poster','Choice flag persisted');
   assert.equal(j.save().flags.vance,'poster');
@@ -292,6 +306,7 @@ const journeyOf=world=>world.journey;
   const startCash=world.cash;
   assert(j.start('finale'));
   startTalk(j,world,run);
+  finish(j,world,run,'pier');
   // Meet Khun Dao at Sunrise Pier.
   moveTo(journey,.05,12.45);run(.1,30);
   startTalk(j,world,run);
@@ -320,6 +335,7 @@ const journeyOf=world=>world.journey;
   }
   // Throw 4 breakers.
   collectAll(j,world,run,[[-3.2,1.0],[0,2.9],[4.8,2.2],[2.9,5.0]]);
+  finish(j,world,run,'confront');
   // Choose tape ending.
   skipTalk(j,world,run);
   assert(j.choose(0));
@@ -343,7 +359,9 @@ const journeyOf=world=>world.journey;
   assert.equal(j.flags.end,'tape');
   assert.equal(j.ending,'solo');
   assert.deepEqual(events.filter(e=>e.type==='cue').map(e=>e.id),['dark','backup','show','credits']);
-  assert.equal(j.blips().length,0,'No giver blips remain after all 12 stories complete');
+  const blips=j.blips();
+  assert.equal(blips.length,6,'Only the six optional givers remain');
+  for(const b of blips)assert(j.list().some(o=>o.contract&&b.label.startsWith(o.title)));
 }
 
 // 7. Save/load round-trip and damaged save sanitization.
@@ -399,6 +417,9 @@ const journeyOf=world=>world.journey;
   // Re-enter works cleanly.
   world.enter();
   assert.equal(j.locals.size,2);
+  assert.equal(j.current.id,'sound1');
+  assert.equal(j.current.step,1);
+  assert(j.abandon());
   assert.equal(j.blips().length,3);
   assert(typeof beforeAct==='function'||beforeAct==null);
   assert(beforeChildren>=0);
@@ -491,7 +512,8 @@ for(const [choice,route] of ['pursuit','badge','diversion'].entries()){
   assert.equal(w.events.filter(e=>e.type==='campaign'&&e.kind==='delivery'&&e.route===route).length,1);
   w=reopen(w,'receipt');
   skipTalk(w.j,w.world,w.run);
-  assert.equal(w.world.cash,370);
+  finish(w.j,w.world,w.run);
+  assert.equal(w.world.cash,530);
   assert.equal(w.j.flags.drum,route);
   assert.equal(w.j.flags.condition,undefined);
   assert.equal(w.j.save().checkpoint,null);
@@ -499,12 +521,13 @@ for(const [choice,route] of ['pursuit','badge','diversion'].entries()){
   const gate=replay.j.current.target;
   travelTo(replay.journey,replay.run,gate.x,gate.z);
   skipTalk(replay.j,replay.world,replay.run);
+  finish(replay.j,replay.world,replay.run);
   const final=drumWorld(replay.store.get('sandbox'));
   assert.equal(final.j.current,null);
   assert.equal(final.j.flags.drum,route);
   assert.equal(final.j.save().stats.replays,1);
-  assert.equal(final.j.save().stats.earned,120);
-  assert.equal(final.world.cash,370);
+  assert.equal(final.j.save().stats.earned,280);
+  assert.equal(final.world.cash,530);
 }
 
 

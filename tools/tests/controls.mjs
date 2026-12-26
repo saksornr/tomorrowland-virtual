@@ -199,6 +199,8 @@ const make=()=>({connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.
   press('2','Digit2');lift('2','Digit2');
   keys.pad(14);keys.pad(15);keys.pad(13);
   assert.deepEqual(answers,[1,0,1,2]);
+  assert(keys.pad(12));
+  assert.equal(answers.at(-1),3);
   assert.equal(took(),'');
   question=null;
 }

@@ -31,6 +31,7 @@ import {Craft} from './ride-craft.js';
 import {Bodywork} from './ride-body.js';
 import {bystanders} from './ride-crowd.js';
 import {traffic} from './ride-traffic.js';
+import {prizes} from './island-economy.js';
 import {stunts} from './ride-stunts.js';
 import {trails} from './ride-trails.js';
 import {shoreIslands} from './routes.js';
@@ -51,9 +52,9 @@ const limit=30,patience=150;
 export const vehicles=world=>{
   const {journey,field}=world,all=[],bodies=new Map(),spare={};
   const report={air:0,spin:0,flip:0,landing:0},spot={x:0,y:0,z:0,heading:0};
-  let clock=0,shore=null,look=0,honked=-9,turn=0;
+  let paintWaiting=null,clock=0,shore=null,look=0,honked=-9,turn=0;
 
-  const off=[],fee=12;
+  const off=[],fee=12,awards=prizes(world,12,24);
   function damage({vehicle:v,speed}){
     if(!v||v!==api.current||!Number.isFinite(speed)||speed<=.53||journey.trial)return;
     const before=v.damage;
@@ -210,6 +211,7 @@ export const vehicles=world=>{
       journey.air=journey.up=0;journey.speed=0;journey.lean=0;journey.push.x=journey.push.z=0;
       journey.delay=0;journey.zoom=1;
       api.last=v;
+      if(paintWaiting!=null&&v.slot!=null){const color=paintWaiting;paintWaiting=null;api.paint(color)}
       world.emit('mount',{vehicle:v,kind:v.kind,stolen,x:v.x,z:v.z});
       return true;
     },
@@ -251,9 +253,13 @@ export const vehicles=world=>{
       p.place(spot.x,spot.z,spot.heading);
       return p;
     },
+    get paintWaiting(){return paintWaiting!=null},
     paint(color){
-      const v=api.current??api.last;
-      if(!v||!Number.isFinite(color))return false;
+      // A loan or a passing ride is gone after the job. Keep the paint for
+      // something that stays on the island.
+      const v=[api.current,api.last].find(v=>v?.slot!=null);
+      if(!Number.isFinite(color))return false;
+      if(!v){paintWaiting=color;world.save();return true}
       v.colors=[color,v.colors[1]];
       bodies.get(v)?.paint();
       world.save();
@@ -261,6 +267,8 @@ export const vehicles=world=>{
     },
 
     load(saved){
+      awards.load(saved?.prizes);
+      if(Number.isInteger(saved?.paint)&&saved.paint>=0&&saved.paint<=0xffffff)paintWaiting=saved.paint;
       if(!Array.isArray(saved?.parked))return;
       for(const e of saved.parked.slice(0,fleet.length)){
         if(!Array.isArray(e)||e.length<4||!e.slice(0,4).every(Number.isFinite))continue;
@@ -275,7 +283,8 @@ export const vehicles=world=>{
     },
     save(){
       const parked=all.filter(v=>v.slot!=null&&v.moved&&(v.grounded||v.spec.sea)).map(v=>[v.slot,round(v.x),round(v.z),round(v.heading),v.colors[0],round(v.damage),round(v.impounded)]);
-      return parked.length?{parked}:undefined;
+      const prizes=awards.save();
+      return parked.length||prizes<12||paintWaiting!=null?{parked,prizes,paint:paintWaiting}:undefined;
     },
     enter(){
       lane.enter();
@@ -412,7 +421,7 @@ export const vehicles=world=>{
     world.lens.fov=0;
   };
 
-  const crowd=bystanders(world,api),lane=traffic(world,api,{create}),stunt=stunts(world,api),trail=trails(world,api);
+  const crowd=bystanders(world,api),lane=traffic(world,api,{create}),stunt=stunts(world,api,awards),trail=trails(world,api);
   lane.use(crowd);
 
   // Read what the physics noticed since the last step.
@@ -476,7 +485,7 @@ export const vehicles=world=>{
           world.toast('Impound cleared. Call your ride for free');
         }
       }
-      if(!v.rider&&v.damage>0)v.damage=Math.max(0,v.damage-dt/25);
+      if(!v.rider&&v.damage>0)v.damage=Math.max(0,v.damage-dt/(25*(1-(world.byId.crew?.perk?.('repair')??0))));
       v.ramps=ramps;
       if(v!==ride&&!v.asleep&&!v.ghost){
         v.controls.still=world.reduced;

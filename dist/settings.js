@@ -23,7 +23,7 @@ export function remap(map,device,key,value,swap=false){
   map[key]=value;
   return null;
 }
-const choices={scale:[1,.85,.75,.5],fps:[0,30,60],text:[1,1.1,1.25],caption:[1,1.25,1.5],
+const choices={scale:[1,.85,.75,.5],fps:[0,30,60],text:[1,1.1,1.25,1.5,2],caption:[1,1.25,1.5],
   subtitles:[true,false],aim:[false,true],block:[false,true],sprint:[false,true]};
 const channels=['music','effects','ambience','voices'];
 export function validate(saved){
@@ -83,6 +83,7 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
   let capture=null,applied,scale,fps;
   function apply(){
     const root=document.body;
+    root.dataset.text=Math.round(prefs.text*100);
     root.style.setProperty('--text-scale',prefs.text);
     root.style.setProperty('--caption-scale',prefs.caption);
     root.classList.toggle('noCaptions',!prefs.subtitles);
@@ -172,7 +173,7 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
       if(k==='master')setVolume(v);
       else{prefs[k]=v;save()}
     };
-    add('Access',option('text','Text size',['100%','110%','125%'])+option('subtitles','Subtitles',['On','Off'])+
+    add('Access',option('text','Text size',['100%','110%','125%','150%','200%'])+option('subtitles','Subtitles',['On','Off'])+
       option('caption','Subtitle size',['100%','125%','150%'])+
       ['aim','block','sprint'].map(k=>option(k,k[0].toUpperCase()+k.slice(1),['Hold','Toggle'])).join(''));
     const keys=add('Controls','<p>Choose a key or pad button, then press its replacement. Esc or B cancels. On pad, sprint doubles as the horn and Next tool talks to guests.</p><button id="defaultKeys">Reset controls</button>');
@@ -238,9 +239,11 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
 // checkpoint, then introduce each thread before its later jobs.
 export function nextStory(story,saved){
   const done=new Set(Array.isArray(saved?.done)?saved.done:[]);
-  const available=job=>!done.has(job.id)&&job.needs?.every(id=>done.has(id))!==false;
-  const resume=story.find(job=>job.id===saved?.checkpoint?.job&&available(job));
-  const job=resume??story.find(job=>!job.needs&&available(job))??story.find(available);
+  const unlocked=job=>job.needs?.every(id=>done.has(id))!==false;
+  const available=job=>!done.has(job.id)&&unlocked(job);
+  const resume=story.find(job=>job.id===saved?.checkpoint?.job&&unlocked(job));
+  const main=story.filter(job=>!job.contract);
+  const job=resume??main.find(job=>!job.needs&&available(job))??main.find(available);
   const step=resume?.steps.find(s=>s.checkpoint===saved.checkpoint.id)??job?.steps[0];
   return {job,talk:step?.do==='talk'?step.to:null,continuing:!!resume||done.size>0,objective:step?.text||job?.title||'Replay a job from the phone'};
 }

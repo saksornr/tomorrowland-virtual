@@ -365,6 +365,25 @@ Object.assign(globalThis,{
   assert.equal(getEl('card').children[1].textContent,'Beach Run');
   assert.equal(getEl('card').children[2].textContent,'+120');
 
+  const incident={id:'ferry',title:'Diverted ferry',objective:'Find the passenger',x:1,z:3};
+  world.byId.incidents={active:incident};
+  hud.status(journey);
+  assert.equal(getEl('objective').dataset.mood,'mint');
+  assert.equal(getEl('objective').querySelector('span').textContent,incident.objective);
+  job={id:'sound5',contract:true,title:'Pirate radio',objective:'Cut the feed'};
+  world.byId.jobs.running=true;
+  hud.status(journey);
+  assert.match(getEl('objective').querySelector('strong').textContent,/Contract · Pirate radio/);
+  world.emit('incident',{...incident,state:'gone'});
+  assert.notEqual(getEl('callout').children[0].textContent,'Incident over');
+  world.emit('payout',{job:'sound5',amount:31,first:false});
+  world.emit('job',{...job,state:'done',reward:120});
+  assert.equal(getEl('card').children[0].textContent,'Contract complete');
+  assert.equal(getEl('card').children[2].textContent,'+31');
+  job=null;world.byId.jobs.running=false;world.byId.incidents.active=null;
+  world.emit('incident',{...incident,state:'done',reward:43});
+  assert.equal(getEl('card').children[2].textContent,'+43 coins');
+
   // Game lifecycle
   game={id:'slalom',title:'Bay Slalom',objective:'Hit the buoys',timer:30,score:450};
   world.emit('game',{id:'slalom',state:'start',title:'Bay Slalom'});
@@ -421,7 +440,8 @@ Object.assign(globalThis,{
   world.cash=180;
   let startedJob=null,bought=null,pinned=null,dismissed=0;
   world.byId.jobs={
-    list:()=>[{id:'j1',title:'Poster Run',detail:'Put up flyers',reward:100,x:1,z:2}],
+    list:()=>[{id:'j1',title:'Poster Run',detail:'Put up flyers',reward:100,x:1,z:2},
+      {id:'sound5',title:'Dead Air',contract:true,reward:30,done:true,x:2,z:3}],
     current:null,completion:()=>.25,
     start:id=>{startedJob=id;return true}
   };
@@ -444,6 +464,10 @@ Object.assign(globalThis,{
   // Open jobs page and start a job
   getEl('panel').querySelector('[data-app="Jobs"]').click();
   assert(getEl('panel').getAttribute('aria-label')==='Phone, Jobs');
+  getEl('panel').querySelector('.chip').click();
+  assert.equal(document.activeElement.textContent,'Optional contracts');
+  assert(document.activeElement.scrolled);
+  assert(getEl('panel').querySelectorAll('em').some(el=>el.textContent.includes('Contract · 30 coins')));
   const startBtn=getEl('panel').querySelectorAll('button').find(b=>b.textContent==='Start');
   assert(startBtn,'Job start button present');
   startBtn.click();

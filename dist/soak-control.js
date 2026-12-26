@@ -34,6 +34,7 @@ import {Balls} from './soak-balls.js';
 import {People} from './soak-people.js';
 import {SoakView} from './soak-view.js';
 import {Refills} from './refill.js';
+import {price,prizes} from './island-economy.js';
 import {Stalls} from './soak-shop.js';
 import {Zone} from './soak-zone.js';
 
@@ -51,6 +52,7 @@ export const soakers=world=>{
   const {streams}=kit,balls=kit.balls=new Balls(field,targets,{burst,touch,pop,bounce});
   const people=kit.people=new People(kit),refills=kit.refills=new Refills(kit),toys=new Toys(world);
   const armed=new Map(),owned=new Set(['hands','pistol']),found=new Set();
+  kit.prizes=prizes(world,35,54);
   kit.arm=arm;kit.disarm=disarm;kit.owned=owned;kit.found=found;kit.give=give;kit.equip=equip;kit.Toys=toys;
   const gun=kit.gun=new Gun(kit,journey,'hands');
   // Used by the stalls: wait for the toy, then let the special water run.
@@ -181,7 +183,7 @@ export const soakers=world=>{
   const ready=()=>active&&journey.walking&&!world.player.down&&!world.guests?.social?.current&&!journey.trial;
   function choose(id){
     if(!owned.has(id)){
-      world.toast(arsenal[id].name+' is '+arsenal[id].price+' at the Soaker Shack by the gate');
+      world.toast(arsenal[id].name+' is '+price(world,arsenal[id].price)+' at the Soaker Shack by the gate');
       return true;
     }
     return equip(id);
@@ -398,7 +400,7 @@ export const soakers=world=>{
         if(Number.isFinite(level))k.level=clamp(level);
         if(typeof water==='string'&&Object.hasOwn(waters,water))k.water=water;
       }
-      zone.load(saved.best);
+      zone.load(saved.best);kit.prizes.load(saved.prizes);
       const id=typeof saved.tool==='string'&&owned.has(saved.tool)?saved.tool:'hands';
       gun.wanted=id;gun.change(id);
       if(id!=='hands')spare=id;
@@ -406,7 +408,7 @@ export const soakers=world=>{
     save(){
       const tanks={};
       for(const id of owned)if(id!=='hands'){const k=gun.tank(id);tanks[id]=[Math.round(k.level*1e3)/1e3,k.water]}
-      return {tool:gun.wanted,owned:[...owned],found:[...found],tanks,upgrades:{...kit.upgrades},best:zone.best};
+      return {tool:gun.wanted,owned:[...owned],found:[...found],tanks,upgrades:{...kit.upgrades},best:zone.best,prizes:kit.prizes.save()};
     },
     enter(){
       active=true;
@@ -454,7 +456,7 @@ export const soakers=world=>{
       return current;
     },
     get tools(){
-      for(const t of menu){t.owned=owned.has(t.id);t.level=t.capacity?gun.tank(t.id).level:null}
+      for(const t of menu){t.price=price(world,arsenal[t.id].price);t.owned=owned.has(t.id);t.level=t.capacity?gun.tank(t.id).level:null}
       return menu;
     },
     get target(){return aimed?landing.target:null},
@@ -465,6 +467,12 @@ export const soakers=world=>{
     wetness:t=>people.wetness(t),
     soak:(t,amount,info)=>people.soak(t,amount,info),
     dry:(t,amount=1)=>people.dry(t,amount),
+    forget(p){
+      people.records.delete(p);
+      const i=targets.people.indexOf(p);
+      if(i>=0)targets.people.splice(i,1);
+      if(landing.target===p)landing.target=null;
+    },
     nearestWater:(x=journey.x,z=journey.z)=>refills.nearest(x,z),
     // Called by heat-custody.js on arrest: stop spraying, empty every tank
     // and special water, and put away whatever toy was in hand.

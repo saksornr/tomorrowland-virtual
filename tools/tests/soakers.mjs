@@ -2,6 +2,7 @@
 // confiscation on arrest, 7-tool slots, and save/load on the real walk mesh.
 import {assert,createWorld,field,T} from './harness.mjs';
 import {soakers} from '../../dist/soakers.js';
+import {random} from '../../dist/model.js';
 import {heat} from '../../dist/heat.js';
 import {arsenal,order,upgrades,waters} from '../../dist/arsenal.js';
 import {build} from '../../dist/soak-props.js';
@@ -9,6 +10,7 @@ import {shackSpot,barSpot} from '../../dist/soak-shop.js';
 import {arena,tubs} from '../../dist/soak-zone.js';
 import {spots} from '../../dist/refill.js';
 
+Math.random=random(8118);
 function start({only=[soakers],cash=2000,saved=null}={}){
   const g=createWorld({only,saved});
   g.world.cash=cash;
@@ -296,6 +298,32 @@ const suites={
     g.run(3);
     assert.ok(g.sys.gun.level>=.99,'Tank refilled to full');
     assert.ok(g.of('refill').some(e=>e.done),'Refill done event emitted');
+  },
+
+  // Let the guest actually pick a target and sidestep before winning.
+  // Finishing the arena immediately skips this branch of the water AI.
+  duels(){
+    const g=start({cash:0}),{journey:j,sys:s,world:w}=g,loans=new Set();
+    const guest={id:1,x:j.x,y:j.y,z:j.z-.18,seed:0,heading:0};
+    w.guests={
+      around(){return []},
+      borrow(id){assert(!loans.has(id));loans.add(id);return {...guest,face:1}},
+      giveBack(id){assert(loans.delete(id))}
+    };
+    for(let i=0;i<18;i++){
+      const p=s.soak({...guest},.4,{by:j,weapon:'pistol'});
+      g.run(.7,20);
+      const a=s.kit.people.actors[0];
+      assert.equal(a.state,'fight');
+      assert(Number.isFinite(a.brain.goal.x+a.brain.goal.z));
+      s.soak(p,1,{by:j,weapon:'pistol'});g.run(.3,20);
+      assert.equal(g.of('fight').filter(e=>e.won).length,i+1);
+      g.run(9,20);
+      assert.equal(loans.size,0);
+      assert(!w.puppets.list.has(p));
+    }
+    assert.equal(w.cash,108);
+    w.leave();
   },
 
   // Splash Zone arena match: start, score without crime, win/reward, cleanup.

@@ -1,6 +1,7 @@
 // How much trouble the visitor is in, who saw it, and how it ends. The
 // guards live in guards.js, the arrest in heat-custody.js.
 import {clamp,mix} from './model.js';
+import {prizes} from './island-economy.js';
 import {pursuit} from './pursuit.js';
 import {squad as recruitSquad,sightline} from './guards.js';
 import {custody as arrests} from './heat-custody.js';
@@ -16,7 +17,7 @@ import {line} from './heat-lines.js';
 
 // Level added by crimes of severity 0 to 3, seconds to lose security and
 // the reward for doing it, by stars.
-const weights=[.12,.32,1.0,1.22],patience=[0,9,15,22,30,38],rewards=[0,0,0,60,110,180];
+const weights=[.12,.32,1.0,1.22],patience=[0,9,15,22,30,38],rewards=[0,0,0,16,23,30];
 const names={5:'The whole team',4:'All units',3:'Backup',2:'Security',1:'Security'};
 
 export const heat=world=>{
@@ -25,7 +26,7 @@ export const heat=world=>{
   let level=0,stars=0,cool=0,peak=0,chaseTime=0,quality=1,unseen=0,talk=0,fled=false,sorry=0,sampled=0,
     disguise=0,parked=0,outfit='',blending=null,cover=0,blend=1,hint=false,dragged=0,drag=1;
   let records={stars:0,time:0,escapes:0,busts:0};
-  const crowd=[],off=[];
+  const crowd=[],off=[],awards=prizes(world,30,54);
   let scrutiny=0,lastCrime=-99,exitTime=-1,exits=[];
   const area={x:0,z:0,r:0};
   const me=new Gesture();
@@ -116,7 +117,7 @@ export const heat=world=>{
   }
   function evade(){
     const {x,z}=journey,top=peak,time=Math.round(chaseTime);
-    const bonus=rewards[top];
+    const bonus=awards.take(rewards[top]);
     drop('evaded');
     if(top>=2)records.escapes++;
     let record=false;
@@ -130,11 +131,12 @@ export const heat=world=>{
   }
 
   // Blending in. A crowd hides somebody who does not run through it.
+  const duration=seconds=>Math.min(30,seconds)*(1+(world.byId.crew?.perk?.('cover')??0));
   function mingle(dt){
     disguise=Math.max(0,disguise-dt);
     const now=look();
     if(now!==outfit){
-      if(outfit&&stars&&!squad.seen){disguise=Math.max(disguise,22);scrutiny=0;cool=Math.max(cool,.45);world.toast('New outfit, new you. Act natural')}
+      if(outfit&&stars&&!squad.seen){disguise=Math.max(disguise,duration(22));scrutiny=0;cool=Math.max(cool,.45);world.toast('New outfit, new you. Act natural')}
       outfit=now;
     }
     sampled-=dt;
@@ -296,10 +298,11 @@ export const heat=world=>{
   const api={
     id:'heat',reason:'',
     load(saved){
+      awards.load(saved?.prizes);
       const n=v=>Number.isFinite(v)&&v>0?Math.round(v):0;
       if(saved&&typeof saved==='object')records={stars:Math.min(5,n(saved.stars)),time:n(saved.time),escapes:n(saved.escapes),busts:n(saved.busts)};
     },
-    save(){return {...records}},
+    save(){return {...records,prizes:awards.save()}},
     enter(){
       if(!nav)build();
       if(world.guests)nav.populate(world.guests.around(0,0,60));
@@ -330,6 +333,10 @@ export const heat=world=>{
       world.pace=undefined;
     },
     update,
+    warm(){
+      sky.warm();
+      if(!signs.icons.length)signs.mark(null,'!',0);
+    },
     frame(camera,q){quality=q;signs.frame(camera);sky?.frame(camera,q)},
     command(name,down){
       if(!custody.active)return false;
@@ -377,7 +384,7 @@ export const heat=world=>{
     conceal(seconds,reason){
       if(!world.enabled||custody?.active||!Number.isFinite(seconds)||seconds<=0||world.player.down)return false;
       if(!disguise)scrutiny=0;
-      disguise=Math.min(30,Math.max(seconds,disguise));
+      disguise=Math.max(duration(seconds),disguise);
       world.emit('disguise',{seconds:disguise,reason});
       return true;
     },

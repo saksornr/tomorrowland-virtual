@@ -15,38 +15,44 @@ export function intermission({view,halt,resume,stats}){
     if(focus?.isConnected)focus.focus({preventScroll:true});
     resume();
   }
-  function show(reason,ending){
+  function show(reason,ending,end){
     if(dialog.open||!view()?.world?.enabled)return;
     focus=document.activeElement;
     halt();view().pause(true);
     const [title,story]=endings[ending]??['Free Roam paused',reason];
-    dialog.innerHTML='<small></small><h2 id="finalTitle"></h2><p></p><p></p><button class="primary capsule" autofocus></button>';
-    const [brand,head,line,recap,button]=dialog.children;
+    dialog.innerHTML='<section><small></small><h2 id="finalTitle"></h2><p></p><p></p></section><button class="primary capsule" autofocus></button>';
+    const [storyText,button]=dialog.children;
+    const [brand,head,line,recap]=storyText.children;
     brand.textContent=ending?'TMR Lands · An independent project':'TMR Lands';
     head.textContent=title;line.textContent=story;
     if(ending){
       const s=stats(),w=view().world;
       const flags=w.byId.jobs?.flags??{};
       const choices=[{poster:'Photo on the noticeboard',security:'Photo given to security'}[flags.vance],
-        {tape:'Kit’s tape played',fight:'Vance challenged'}[flags.end]].filter(Boolean);
+        {tape:'Kit’s tape played',fight:'Vance challenged'}[end??flags.end]].filter(Boolean);
       recap.textContent=(choices.length?choices.join(' · '):'Your festival')+' · '+(w.byId.jobs?.count??s.jobs)+' jobs completed · '+s.evaded+' escapes · '+s.stunts+' stunts · '+w.cash+' tokens left';
     }
     button.textContent=ending?'Skip to Free Roam':'Resume';
     button.onclick=close;
-    dialog.showModal();button.focus();
+    dialog.showModal();button.focus({preventScroll:true});dialog.scrollTop=0;
   }
   dialog.oncancel=e=>{e.preventDefault();close()};
   return {
     bind(w){
       w?.on('cue',e=>{
         if(e.id==='credits'&&w===view()?.world)
-          queueMicrotask(()=>show('',w.byId.jobs?.ending??e.ending??'solo'));
+          queueMicrotask(()=>show('',e.ending??w.byId.jobs?.ending??'solo',e.end));
       });
     },
     pause:reason=>show(reason),
     get open(){return dialog.open},
     key(e){
       if(!dialog.open)return false;
+      if(['ArrowDown','ArrowUp','PageDown','PageUp'].includes(e.key)){
+        e.preventDefault();
+        const section=dialog.firstChild;
+        section.scrollBy(0,(e.key.endsWith('Down')?1:-1)*(e.key.startsWith('Page')?section.clientHeight*.8:70));
+      }
       if(e.key==='Tab'){e.preventDefault();dialog.querySelector('button').focus()}
       if(!e.repeat&&['Escape','Enter',' '].includes(e.key)){e.preventDefault();close()}
       return true;
@@ -54,6 +60,7 @@ export function intermission({view,halt,resume,stats}){
     pad(i){
       if(!dialog.open)return false;
       if([0,1,9].includes(i))close();
+      else if(i>=12)dialog.firstChild.scrollBy(0,i===12||i===14?-90:90);
       return true;
     }
   };

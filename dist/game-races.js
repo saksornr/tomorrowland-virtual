@@ -36,7 +36,7 @@ export const courses=[
     unit:'time',
     lower:true,
     par:{gold:42,silver:56,bronze:75},
-    reward:160,
+    reward:32,
     vehicle:'buggy',
     gates:makeGates([
       [3.0,11.6],[6.2,11.4],[8.8,10.2],[10.8,8.4],[11.6,4.2],
@@ -53,7 +53,7 @@ export const courses=[
     unit:'time',
     lower:true,
     par:{gold:30,silver:42,bronze:58},
-    reward:120,
+    reward:23,
     vehicle:'scooter',
     gates:makeGates([
       [3.6,11.6],[7.4,11.0],[10.4,9.4],[11.84,5.76],[11.6,4.2],
@@ -69,7 +69,7 @@ export const courses=[
     unit:'time',
     lower:true,
     par:{gold:26,silver:36,bronze:50},
-    reward:100,
+    reward:20,
     vehicle:'quad',
     gates:makeGates([
       [-5.8,11.2],[-7.8,11.0],[-10.0,9.5],[-13.9,7.9],[-14.3,4.8],
@@ -85,7 +85,7 @@ export const courses=[
     unit:'time',
     lower:true,
     par:{gold:24,silver:34,bronze:48},
-    reward:150,
+    reward:18,
     vehicle:'ski',
     gates:makeGates([
       [3.6,17.5],[7.0,18.6],[10.8,17.8],[14.5,16.0],
@@ -196,7 +196,9 @@ export function createRaces(world){
     const medal=medalForTime(course,rounded);
     const prev=records.get(course.id);
     const isBest=!prev||rounded<prev.best;
-    const reward=Math.round(course.reward*(medal?medalBonus[medal]:0.5));
+    // Par sets the advertised prize. A shortcut never earns more per
+    // second, even on a fresh save.
+    const reward=Math.max(1,Math.min(Math.ceil(time*1.25),Math.round(course.reward*(medal?medalBonus[medal]:.5))));
     records.set(course.id,{
       best:isBest?rounded:prev.best,
       medal:isBest&&medal?medal:prev?.medal??medal,
@@ -235,7 +237,7 @@ export function createRaces(world){
     if(!active)return;
     active.time+=dt;
     active.sampleAt+=dt;
-    if(active.sampleAt>=.25){
+    if(active.sampleAt>=.25&&active.run.length<240){
       active.sampleAt=0;
       active.run.push([Math.round(active.time*100)/100,Math.round(j.x*100)/100,Math.round(j.z*100)/100,Math.round(j.heading*100)/100]);
     }
@@ -275,7 +277,7 @@ export function createRaces(world){
       detail:'Hit the six plywood ramps around the island for air, spins and bonus cash.',
       x:worldRamps[0].x,z:worldRamps[0].z,
       best:stuntBest,medal:stuntBest>=500?'gold':stuntBest>=250?'silver':stuntBest>=100?'bronze':null,
-      unit:'pts',lower:false,reward:75,remote:false
+      unit:'pts',lower:false,reward:12,remote:false
     });
     return out;
   }
@@ -306,6 +308,10 @@ export function createRaces(world){
     return out;
   }
   return {
+    warm(){
+      if(!gates.list.length)gates.build().mesh.visible=false;
+      if(!ghost.mesh){ghost.show(0,0,0,0);ghost.hide()}
+    },
     get active(){return active},
     get current(){return currentState()},
     get ramps(){return worldRamps},

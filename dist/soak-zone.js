@@ -8,7 +8,7 @@ import {obstacle} from './job-rules.js';
 export const arena={
   x:-4.0,z:3.0,w:1.2,d:0.9,
   duration:45,targetScore:100,
-  rewardWin:60,rewardBest:20,rewardDraw:25,rewardPlay:10
+  rewardWin:30,rewardBest:5,rewardDraw:15,rewardPlay:6
 };
 export const tubs=[
   {id:'tubBlue',name:'Blue Crew Tub',kind:'tub',x:-5.0,z:3.0,yaw:-Math.PI/2,side:0,color:'#3a9aff'},
@@ -167,6 +167,7 @@ export class Zone{
       if(newBest)this.best=score;
       reward=won?arena.rewardWin:score===other?arena.rewardDraw:arena.rewardPlay;
       if(newBest&&score>0)reward+=arena.rewardBest;
+      reward=score?this.kit.prizes.take(reward):0;
       if(reward>0)world.pay(reward,'Splash Zone');
       world.emit('game',{id:'splashZone',title:'Splash Zone',state:'done',score,other,best:this.best,reward,won});
       world.toast(won?'Splash Zone win! '+score+'–'+other+' (+'+reward+' coins)':

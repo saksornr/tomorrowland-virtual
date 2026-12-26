@@ -2,6 +2,7 @@
 // opponents, rope boundaries, KO/TKO/decision rewards, and saved records.
 import {T,Batch,PI,TAU,sides,sin,cos,clamp,paint,lit,timber,alloy,brass,gold} from './model.js';
 import {lightField,glints} from './lighting.js';
+import {prizes} from './island-economy.js';
 import {obstacle} from './job-rules.js';
 
 export const ringSpot={x:-12.2,z:8.8,yaw:PI/4};
@@ -12,15 +13,15 @@ const apronHalf=.395,matH=.014,ropeHeights=[.074,.114,.154];
 export const boxers=[
   {id:'sam',name:'Noodle Sam',style:'brawler',skill:.26,health:55,rounds:2,seconds:45,reward:60,power:.78,
     look:{face:11,hair:2,seed:21.1,height:.218,shirt:0xe85c4a,accent:0xffe2a4,trousers:0x2b303a}},
-  {id:'dee',name:'Dizzy Dee',style:'jabber',skill:.42,health:70,rounds:2,seconds:45,reward:95,power:.88,
+  {id:'dee',name:'Dizzy Dee',style:'jabber',skill:.42,health:70,rounds:2,seconds:45,reward:64,power:.88,
     look:{face:24,hair:5,seed:22.4,height:.216,shirt:0x2ca6a4,accent:0xffffff,trousers:0x202c39}},
-  {id:'mook',name:'Iron Mook',style:'wall',skill:.56,health:85,rounds:3,seconds:50,reward:135,power:1,
+  {id:'mook',name:'Iron Mook',style:'wall',skill:.56,health:85,rounds:3,seconds:50,reward:67,power:1,
     look:{face:15,hair:1,seed:23.7,height:.228,shirt:0x4b5d8a,accent:0xffcf6c,trousers:0x1f2530}},
-  {id:'blaze',name:'Sunny Blaze',style:'swinger',skill:.68,health:98,rounds:3,seconds:50,reward:185,power:1.08,
+  {id:'blaze',name:'Sunny Blaze',style:'swinger',skill:.68,health:98,rounds:3,seconds:50,reward:70,power:1.08,
     look:{face:9,hair:3,seed:24.9,height:.224,shirt:0xf29f3d,accent:0x3a2018,trousers:0x2d2432},southpaw:true},
-  {id:'vic',name:'Velvet Vic',style:'dancer',skill:.8,health:112,rounds:3,seconds:60,reward:245,power:1.12,
+  {id:'vic',name:'Velvet Vic',style:'dancer',skill:.8,health:112,rounds:3,seconds:60,reward:72,power:1.12,
     look:{face:29,hair:7,seed:25.6,height:.22,shirt:0x7e4fa3,accent:0xffd6f0,trousers:0x231b36}},
-  {id:'somchai',name:'King Somchai',style:'champion',skill:.9,health:138,rounds:3,seconds:60,reward:360,power:1.22,
+  {id:'somchai',name:'King Somchai',style:'champion',skill:.9,health:138,rounds:3,seconds:60,reward:75,power:1.22,
     look:{face:4,hair:0,seed:26.8,height:.232,shirt:0xd4a438,accent:0x1c1c28,trousers:0x1a1d26}}
 ];
 
@@ -83,7 +84,7 @@ function buildRing(){
 const whole=(v,min=0,max=1e6)=>Number.isFinite(v)?Math.max(min,Math.min(max,Math.round(v))):min;
 
 export function boxingRing(scene){
-  const {world}=scene,you=scene.you;
+  const {world}=scene,you=scene.you,awards=prizes(world,75,60);
   let mesh=null,shown=false;
   let state='idle'; // 'idle' | 'countdown' | 'round' | 'rest' | 'done' | 'lost'
   let tier=0,wins=0,best=0,koCount=0;
@@ -155,10 +156,11 @@ export function boxingRing(scene){
       if(reason==='ko')koCount++;
       const nextTier=Math.min(boxers.length-1,tier+1);
       best=Math.max(best,tier+1);
-      world.pay(def.reward,'Boxing win');
-      world.emit('game',{id:'boxing',title:'Boxing Ring',state:'won',score:def.reward,best,reward:def.reward,medal:reason==='ko'?'gold':'silver'});
-      sayRef(reason==='ko'?`Knockout! ${def.name} is down! +${def.reward}`:`Split decision — you take it! +${def.reward}`);
-      world.toast(`Victory over ${def.name}! +${def.reward}`);
+      const reward=awards.take(def.reward);
+      world.pay(reward,'Boxing win');
+      world.emit('game',{id:'boxing',title:'Boxing Ring',state:'won',score:def.reward,best,reward,medal:reason==='ko'?'gold':'silver'});
+      sayRef(reason==='ko'?`Knockout! ${def.name} is down! +${reward}`:`Split decision — you take it! +${reward}`);
+      world.toast(`Victory over ${def.name}! +${reward}`);
       tier=nextTier;
       state='done';
       world.save();
@@ -310,9 +312,10 @@ export function boxingRing(scene){
     },
     update,
     frame(){},
-    save(){return wins||best||koCount?{wins,best,tier,koCount}:undefined},
+    save(){return wins||best||koCount?{wins,best,tier,koCount,prizes:awards.save()}:undefined},
     load(data){
       if(!data||typeof data!=='object')return;
+      awards.load(data.prizes);
       wins=whole(data.wins,0,9999);
       best=whole(data.best,0,boxers.length);
       tier=whole(data.tier,0,boxers.length-1);
@@ -324,7 +327,7 @@ export function boxingRing(scene){
       if(d>.85||obstacle(world))return null;
       const def=currentBoxer();
       return {
-        label:`Box ${def.name} (Win +${def.reward})`,
+        label:`Box ${def.name} (up to +${def.reward})`,
         distance:d,
         priority:.25,
         use:()=>start(tier)

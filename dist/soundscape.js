@@ -2,6 +2,7 @@
 // Render individual impacts into reusable buffers so a footfall needs
 // only a source and a pan node, even at a sprint.
 import {clamp,TAU,random} from './model.js';
+import {ports,stops} from './routes.js';
 import {stages} from './data.js';
 import {venueSound} from './stage-audio.js';
 import {footfall} from './gait.js';
@@ -103,13 +104,84 @@ function thunder(ctx){
   }
   return buffer;
 }
+// Short, non-recursive stereo reflections, in milliseconds. The gain
+// sum of even the hardest room stays below .11 on either side.
+const reflections=[
+  [[29,-.8,.019],[43,.8,.014]],                        // open paving
+  [[8,.65,.059],[13,-.9,.048],[24,.24,.023]],          // canvas and counter
+  [[17,-.4,.033],[86,.94,.019]],                       // timber and distant shore
+  [[34,-.97,.051],[53,.91,.048],[89,-.2,.027],[127,.4,.016]] // bowl
+];
+const directions=Array.from({length:8},(_,i)=>[Math.sin(i*TAU/8),Math.cos(i*TAU/8)]);
+const entrances=stops.filter(s=>s.type==='stage');
+export function roomLevels(ear,stage=false){
+  if(stage)return [0,0,0,1];
+  const {x,z,field}=ear;
+  // A probe can jump from open sky to a solid post in one grid cell.
+  // Interpolate between four listening positions to soften those edges.
+  function enclosure(x,z){
+    const head=(field.floor?.(x,z)??ear.y??0)+.2+(ear.air||0);
+    let walls=0;
+    for(const [dx,dz] of directions)for(let i=1;i<=9;i++){
+      const d=.115*i;
+      if(field.top(x+d*dx,z+d*dz)>head){walls+=(1-d*.75)/8;break}
+    }
+    return clamp(walls*3.4);
+  }
+  let walls=0;
+  if(field?.top){
+    const a=Math.floor(x),b=Math.floor(z),u=x-a,v=z-b;
+    walls=(1-v)*((1-u)*enclosure(a,b)+u*enclosure(a+1,b))+
+      v*((1-u)*enclosure(a,b+1)+u*enclosure(a+1,b+1));
+  }
+  const near=(places,radius,fade)=>clamp((radius-Math.min(...places.map(p=>Math.hypot(p.x-x,p.z-z))))/fade);
+  const pier=near(ports,3.9,1.9);
+  const bowl=(1-pier)*near(entrances,3.7,2.6);
+  const tent=(1-pier-bowl)*walls;
+  return [Math.max(0,1-pier-bowl-tent),tent,pier,bowl];
+}
+function roomSend(ctx,mix,buses){
+  if(!ctx.createDelay)return null;
+  try{
+    const send=ctx.createGain(),wet=ctx.createGain();
+    send.channelCountMode='explicit';send.channelCount=1;
+    const levels=reflections.map(taps=>{
+      const level=ctx.createGain();
+      level.gain.value=0;
+      send.connect(level);
+      for(const [ms,side,amount] of taps){
+        const delay=ctx.createDelay(.15),pan=ctx.createStereoPanner(),tap=ctx.createGain();
+        delay.delayTime.value=ms/1000;pan.pan.value=side;tap.gain.value=amount;
+        level.connect(delay).connect(pan).connect(tap).connect(wet);
+      }
+      return level.gain;
+    });
+    for(const [key,value] of Object.entries({music:.46,effects:.67,steps:1,claps:.85})){
+      const amount=ctx.createGain();
+      amount.gain.value=value;
+      buses[key].connect(amount).connect(send);
+    }
+    wet.connect(mix);
+    let next=0;
+    return {
+      update(v,stage){
+        if(ctx.currentTime<next)return;
+        next=ctx.currentTime+.163;
+        roomLevels(v,stage).forEach((v,i)=>levels[i].setTargetAtTime(v,ctx.currentTime,.115));
+      },
+      audible(on){wet.gain.setTargetAtTime(on?1:0,ctx.currentTime,.007)}
+    };
+  }catch{return null} // The direct buses are already connected.
+}
+
 export function environmentMix(ctx){
   const mix=ctx.createGain(),r=random(6195);
   mix.gain.value=0;mix.connect(ctx.destination);
   const buses={};
-  for(const name of ['music','effects','ambience','voices']){
+  for(const name of ['music','effects','ambience','voices','steps','claps']){
     buses[name]=ctx.createGain();buses[name].connect(mix);
   }
+  const room=roomSend(ctx,mix,buses);
   const source=ctx.createBufferSource(),n=Math.floor(ctx.sampleRate*7.14);
   source.buffer=ctx.createBuffer(2,n,ctx.sampleRate);
   for(let channel=0;channel<2;channel++){
@@ -156,7 +228,7 @@ export function environmentMix(ctx){
     p.pan.value=side*.169;
     volume.gain.value=strength*.24;
     src.buffer=steps[surface][Math.floor(r(0,4))];src.playbackRate.value=r(.925,1.074);
-    src.connect(volume).connect(p).connect(buses.effects);src.start();
+    src.connect(volume).connect(p).connect(buses.steps);src.start();
   }
   const report=thunder(ctx),pending=new Set();
   const palms=handclaps(ctx);
@@ -171,7 +243,7 @@ export function environmentMix(ctx){
     src.playbackRate.value=r(.922,1.077);
     if(behind>.04)src.connect(band('lowpass',Math.min(ctx.sampleRate*.476,12400-8720*behind),.636)).connect(volume);
     else src.connect(volume);
-    volume.connect(p).connect(buses.effects);
+    volume.connect(p).connect(clap?buses.claps:buses.steps);
     pending.add(src);src.onended=()=>pending.delete(src);
     src.start(ctx.currentTime+distance*8/343);
   }
@@ -222,6 +294,7 @@ export function environmentMix(ctx){
     foot=stride;previousStride=v.stride;previous=v;air=v.air||0;
     if(ctx.currentTime-last<.056)return;
     last=ctx.currentTime;
+    room?.update(v,stage);
     const distance=stage?0:v.musicDistance;
     const shore=stage?0:boat||v.island?1:clamp((Math.hypot(v.x,v.z*1.283)-12.51)/5.74);
     const audience=stage?1:clamp(1-distance/10.64);
@@ -238,9 +311,16 @@ export function environmentMix(ctx){
     set(rev,boat?.034+.024*speed:0,.074);
   }
   function channels(values){
-    for(const [key,bus] of Object.entries(buses))set(bus.gain,values[key]??1,.017);
+    for(const [key,bus] of Object.entries(buses)){
+      const k=key==='steps'||key==='claps'?'effects':key;
+      set(bus.gain,values[k]??1,.017);
+    }
   }
-  return {output:mix,buses,update,reset,boom,rally,contact,channels,level:v=>set(mix.gain,v,.036)};
+  function level(v,duck=1){
+    set(mix.gain,v*duck,.036);
+    room?.audible(v>0&&duck===1);
+  }
+  return {output:mix,buses,update,reset,boom,rally,contact,channels,level};
 }
 
 export function soundscape(){
@@ -254,8 +334,8 @@ export function soundscape(){
     clearTimeout(timer);
     if(!ctx)return;
     const live=on&&active&&!document.hidden;
-    mix.level(live?volume*duck:0);
-    speakers.live(live&&volume>0&&!radio);
+    mix.level(live?volume:0,duck);
+    speakers?.live(live&&volume>0&&!radio);
     if(!live||!volume)company?.stop();
     if(live){
       if(ctx.state==='suspended')ctx.resume().catch(()=>{});
@@ -272,7 +352,7 @@ export function soundscape(){
       mix=environmentMix(ctx);
       channels(levels);
       studio={ctx,output:mix.buses.effects};
-      speakers=venueSound(ctx,mix.buses.music);
+      if(ctx.createDelay)speakers=venueSound(ctx,mix.buses.music);
     }
     sync();
     return true;
@@ -287,7 +367,7 @@ export function soundscape(){
     volume(value){volume=value;sync()},
     dialogue(speaking){
       duck=speaking?.35:1;
-      if(mix&&active&&on&&!document.hidden)mix.level(volume*duck);
+      if(mix&&active&&on&&!document.hidden)mix.level(volume,duck);
     },
     boom(distance,side,power){
       if(on&&active&&mix&&!document.hidden)mix.boom(distance,side,power);
@@ -308,7 +388,7 @@ export function soundscape(){
     update(v,stage,yaw,index){
       if(!on||!active||!mix)return;
       mix.update(v,stage,yaw);
-      speakers.update(v,stage?index:-1,yaw);
+      speakers?.update(v,stage?index:-1,yaw);
     }
   };
 }

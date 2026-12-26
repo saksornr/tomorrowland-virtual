@@ -44,6 +44,7 @@ export const games=world=>{
     get busy(){return races.busy||stalls.busy},
     get ramps(){return races.ramps},
     races,stalls,world:items,
+    warm:races.warm,
     list:()=>[...races.list(),...stalls.list()],
     collection:()=>items.collection(),
     shop:()=>items.shop(),

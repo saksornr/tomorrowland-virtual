@@ -17,6 +17,7 @@ export const policing=world=>typeof world.byId.heat?.update==='function';
 export function obstacle(world,{sea=false,job=true,game=true}={}){
   const j=world.journey;
   if(world.player.down>0)return 'Catch your breath first';
+  if(world.byId.heat?.custody?.active)return 'Security has hold of you';
   if(j.trial)return 'Finish the Coastal Run first';
   if(j.seated)return 'Get up first';
   if(j.mode==='boat'&&!sea)return 'Go ashore first';

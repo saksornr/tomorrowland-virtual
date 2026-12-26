@@ -55,8 +55,9 @@ export function readHud(world,out={}){
     title:ring.opponent?.name??'Boxing',timer:ring.clock,
     objective:(ring.state==='rest'?'Break before round ':'Round ')+ring.round+' of '+ring.rounds,
     progress:ring.opponent?.health,total:ring.opponent?.max
-  }:null),task=job||game;
-  out.task=job?'job':game?'game':null;
+  }:null),incident=byId.incidents?.active,task=job||game||incident;
+  out.task=job?'job':game?'game':incident?'incident':null;
+  out.contract=!!(job?.contract||byId.jobs?.active?.def?.contract);
   out.title=task?.title??'';
   out.failed=job?.state==='failed';
   out.objective=(out.failed&&job.reason)||(task?.objective??task?.prompt??'');
@@ -69,7 +70,7 @@ export function readHud(world,out={}){
   out.progress=task?.progress==null?null:finite(task.progress);
   out.cargo=Number.isFinite(job?.cargo)?clamp(job.cargo):null;
   out.options=job?.options?.length?job.options:null;
-  out.target=out.failed?null:task?.target??null;
+  out.target=out.failed?null:task?.target??(out.task==='incident'?incident:null);
   out.aim=finite(world.lens?.aim);
   const combo=byId.brawl?.combo;
   out.combo=finite(combo?.count??combo);
@@ -316,13 +317,32 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       callout(e.title??(degrees>=360?'Full spin':e.air>1?'Big air':'Clean landing'),
         parts.concat(e.score?'+'+count(e.score):[]).join(' · '),2400);
     });
+    let payout=null;
+    w.on('visitCrew',()=>tab('phone','crew'));
+    w.on('upgrade',e=>{
+      const item=w.byId.crew?.list?.().find(o=>o.id===e.id);
+      if(item){callout('Upgrade fitted',item.title);announce(item.title+' · '+item.detail)}
+    });
+    w.on('payout',e=>{payout=e});
+    w.on('incident',e=>{
+      if(w.byId.jobs?.running)return;
+      if(e.state==='started'||e.state==='step')announce(e.title+' · '+e.objective);
+      else if(e.state==='done')card('Incident resolved',e.title,e.reward?'+'+count(e.reward)+' coins':'','mint');
+      else if(e.state==='failed')card('Incident failed',e.title,e.objective,'coral');
+      else if(e.state==='gone')callout('Incident over',e.title);
+    });
     w.on('job',e=>{
       if(dialogue&&['done','failed'].includes(e.state))endDialogue();
-      const pay=e.reward?'+'+count(typeof e.reward==='object'?e.reward.cash??0:e.reward):'';
-      if(e.state==='started'){card('Job',e.title??'',e.objective??'','gold',3200);suggest('job')}
+      const contract=e.contract||w.byId.jobs?.active?.def?.contract||
+        e.state!=='step'&&w.byId.jobs?.list?.().some(o=>o.id===e.id&&o.contract);
+      const kind=contract?'Contract':'Job';
+      const paid=e.state==='done'&&payout?.job===e.id?payout.amount:e.reward;
+      const pay=paid?'+'+count(typeof paid==='object'?paid.cash??0:paid):'';
+      if(e.state!=='step')payout=null;
+      if(e.state==='started'){card(kind,e.title??'',e.objective??'','gold',3200);suggest('job')}
       else if(e.state==='step')announce(e.objective??'');
-      else if(e.state==='done'){add('jobs');card('Job complete',e.title??'',pay,'gold',4600)}
-      else if(e.state==='failed')card('Job failed',e.title??'',e.reason??w.byId.jobs?.current?.reason??e.objective??'','coral',4200);
+      else if(e.state==='done'){add('jobs');card(kind+' complete',e.title??'',pay,'gold',4600)}
+      else if(e.state==='failed')card(kind+' failed',e.title??'',e.reason??w.byId.jobs?.current?.reason??e.objective??'','coral',4200);
     });
     w.on('game',e=>{
       if(/^(start|started)$/.test(e.state)){
@@ -416,18 +436,18 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     if(lastTarget&&(Math.hypot(t.x-lastTarget.x,t.z-lastTarget.z)<.4||
       now-targetAt<2500&&lastTarget.title===state.title&&Math.hypot(t.x-lastTarget.x,t.z-lastTarget.z)<3))return;
     lastTarget={x:t.x,z:t.z,title:state.title};targetAt=now;
-    setObjective({x:t.x,z:t.z,name:state.title});
+    setObjective({x:t.x,z:t.z,sea:t.sea,name:state.title});
   }
 
   function drawTask(w){
     const on=!!state.task;
     put('task',on,v=>{el.objective.hidden=!v});
     if(!on){taskKey='';return}
-    put('taskKind',state.task+state.failed,()=>{
-      el.objective.dataset.mood=state.failed?'coral':state.task==='job'?'gold':'violet';
-      task.mark.innerHTML=icon(state.task==='job'?'jobs':'games',21);
+    put('taskKind',state.task+state.failed+state.contract,()=>{
+      el.objective.dataset.mood=state.failed?'coral':state.task==='incident'?'mint':state.task==='job'?'gold':'violet';
+      task.mark.innerHTML=icon(state.contract?'flag':state.task==='incident'?'alert':state.task==='job'?'jobs':'games',21);
     });
-    text(task.title,state.title);
+    text(task.title,(state.contract?'Contract · ':state.task==='incident'?'Incident · ':'')+state.title);
     let detail=state.objective;
     if(state.timing)detail=(document.body.classList.contains('gamepad')?labelFor('f',true):matchMedia('(pointer:coarse)').matches?'Tap attack':labelFor('f'))+' · '+detail;
     if(state.failed)detail=(detail?detail+' · ':'')+(document.body.classList.contains('gamepad')?labelFor('k',true):matchMedia('(pointer:coarse)').matches?'Phone':labelFor('k'))+' to try again';
@@ -453,7 +473,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   function drawOptions(){
     const list=state.options;
     const pad=document.body.classList.contains('gamepad');
-    const answer=i=>pad&&i<3?labelFor(['u','z','r'][i],true):labelFor(String(i+1));
+    const answer=i=>pad&&i<4?labelFor(['u','z','r','v'][i],true):labelFor(String(i+1));
     put('options',list?list.map((o,i)=>answer(i)+(o.label??o)).join('|'):'',v=>{
       el.options.hidden=!v;
       el.options.replaceChildren(...(list||[]).slice(0,4).map((o,i)=>{
@@ -474,6 +494,11 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     const now=performance.now(),dt=Math.min(.2,(now-last)/1000||0);
     last=now;
     readHud(w,state);
+    put('mail',w.byId.crew?.unread??0,n=>{
+      const b=$('phoneButton');
+      if(n)b.dataset.unread=n;else delete b.dataset.unread;
+      b.setAttribute('aria-label',n?'Phone, '+n+' unread messages':'Phone');
+    });
     const a=state.awareness,exit=a?.exits?.[0];
     const warning=[state.power==='dark'?'Blackout':state.power==='backup'?'Backup power':'',
       a&&a.state!=='clear'?a.state+' · '+round(a.suspicion*100)+'% suspicion':'',
@@ -580,6 +605,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   function start(links){
     if(links)phone.connect(links);
     active=true;entered=0;last=0;
+    if(world())bind(world());
     el.stars.innerHTML=Array(5).fill('<i>'+icon('star',20)+'</i>').join('')+'<small></small>';
     for(const key in shown)delete shown[key];
   }

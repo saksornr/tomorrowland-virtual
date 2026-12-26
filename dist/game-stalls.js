@@ -4,6 +4,7 @@ import {PI,sin,cos,clamp} from './model.js';
 import {prop,metre} from './props.js';
 import {prints} from './game-prints.js';
 import {Dance} from './game-dance.js';
+import {prizes} from './island-economy.js';
 import {decoy} from './job-rules.js';
 
 const {hypot,abs,round,max}=Math;
@@ -12,27 +13,27 @@ export const stalls=[
   {
     id:'hoops',title:'Hoops',sign:0,x:-3.8,z:5.2,angle:PI/2,
     detail:'Thirty seconds on the clock. Shoot in the gold zone to sink baskets.',
-    unit:'pts',lower:false,par:{bronze:6,silver:12,gold:18},reward:70
+    unit:'pts',lower:false,par:{bronze:6,silver:12,gold:18},reward:20
   },
   {
     id:'cans',title:'Knock Em Down',sign:1,x:5.6,z:2.0,angle:0,
     detail:'Three throws, one shelf of six cans. Time your release.',
-    unit:'cans',lower:false,par:{bronze:3,silver:5,gold:6},reward:65
+    unit:'cans',lower:false,par:{bronze:3,silver:5,gold:6},reward:6
   },
   {
     id:'bell',title:'Ring The Bell',sign:2,x:7.2,z:2.0,angle:0,
     detail:'Three swings of the mallet. Strike near the peak to ring the brass bell.',
-    unit:'pts',lower:false,par:{bronze:60,silver:80,gold:95},reward:75
+    unit:'pts',lower:false,par:{bronze:60,silver:80,gold:95},reward:5
   },
   {
     id:'ducks',title:'Duck Shoot',sign:3,x:3.8,z:5.2,angle:-PI/2,
     detail:'Water guns only! Splash moving ducks and golden stars in 30 seconds.',
-    unit:'hits',lower:false,par:{bronze:6,silver:10,gold:15},reward:80
+    unit:'hits',lower:false,par:{bronze:6,silver:10,gold:15},reward:20
   },
   {
     id:'danceoff',title:'Dance-Off',sign:4,x:3.6,z:2.2,angle:-PI/2,
     detail:'Follow the arrows on the LED board and keep the combo alive.',
-    unit:'pts',lower:false,par:{bronze:600,silver:1200,gold:1800},reward:90
+    unit:'pts',lower:false,par:{bronze:600,silver:1200,gold:1800},reward:10
   }
 ];
 
@@ -44,6 +45,7 @@ function medalForScore(def,score){
 }
 
 export function createStalls(world){
+  const rapid=prizes(world,10,42);
   const records=new Map(); // id -> {best, medal}
   let active=null;
   let props=[],signMesh=null,shown=false;
@@ -180,7 +182,9 @@ export function createStalls(world){
     const medal=medalForScore(def,score);
     const prev=records.get(def.id);
     const isBest=!prev||score>prev.best;
-    const reward=Math.max(10,round(def.reward*(medal==='gold'?1.5:medal==='silver'?1.2:medal==='bronze'?1:.35)));
+    const base=round(def.reward*(medal==='gold'?1.5:medal==='silver'?1.2:medal==='bronze'?1:0));
+    const quick=def.id==='bell'||def.id==='cans';
+    const reward=quick?rapid.take(base):base;
     if(def.id==='danceoff')active.dance.close();
     if(def.id==='ducks')clearDecoys();
     records.set(def.id,{best:isBest?score:prev.best,medal:isBest&&medal?medal:prev?.medal??medal});
@@ -190,7 +194,8 @@ export function createStalls(world){
       id:def.id,title:def.title,state:'finished',
       score,best:records.get(def.id).best,medal,reward
     });
-    world.toast(`${def.title}: ${score} ${def.unit}${medal?' ('+medal+')':''} +${reward}`);
+    const result=reward?'+'+reward:medal?'Prize refills in a moment':'Reach bronze to earn coins';
+    world.toast(`${def.title}: ${score} ${def.unit}${medal?' ('+medal+')':''} · ${result}`);
     world.save();
   }
   function stop(cancelled=true){
@@ -360,9 +365,10 @@ export function createStalls(world){
     save(){
       const rec={};
       for(const [id,r] of records)rec[id]={best:r.best,medal:r.medal};
-      return Object.keys(rec).length?{records:rec}:undefined;
+      return Object.keys(rec).length?{records:rec,prizes:rapid.save()}:undefined;
     },
     load(data){
+      rapid.load(data?.prizes);
       if(!data?.records||typeof data.records!=='object')return;
       for(const s of stalls){
         const r=data.records[s.id];

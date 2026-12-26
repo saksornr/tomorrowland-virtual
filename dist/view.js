@@ -6,6 +6,8 @@ import {venue} from './venues.js';
 import {reliefs} from './reliefs.js';
 import {landmarks,movement} from './rides.js';
 import {audience} from './crowd.js';
+import {rows} from './rows.js';
+import {particles} from './particles.js';
 import {decodePeople} from './ensemble.js';
 import {volumes,decodeVolume,setField} from './tracing.js';
 import {ocean} from './ocean.js';
@@ -311,7 +313,7 @@ export async function mount(canvas,options){
     if(!world.systems.length)for(const system of systems)world.add(system);
     world.enter();
     stage=-1;shot=0;side=false;
-    gpuScene?.resetCut();
+    guests.cut=true;gpuScene?.resetCut();
     fit(true);
     return true;
   }
@@ -339,6 +341,58 @@ export async function mount(canvas,options){
   let solar=null;
   let dirty=true,pending=0,clock=0,prev=0,first=true,settled=false,fence=null;
   let lost=false,capture=null;
+  // Wait for first paint. Build hidden, reusable effects and submit at
+  // most one new shader per idle task, without advancing the simulation.
+  let warmed=false;
+  function warm(){
+    warmed=true;
+    const queue=[],seen=new Set(),known=new Set();
+    let target;
+    const idle=fn=>globalThis.requestIdleCallback?requestIdleCallback(fn,{timeout:180}):setTimeout(fn,16);
+    function add(o){
+      const m=o.material,g=o.geometry;
+      if(!m?.isShaderMaterial||!g?.attributes.position||seen.has(m))return;
+      seen.add(m);
+      if(gpu?renderer.materials.has(m):renderer.properties.get(m).currentProgram)return;
+      // Empty crowd tiers have no instance layout until their first upload.
+      if(g.isInstancedBufferGeometry&&g.instanceCount===Infinity)return;
+      const key=[m.vertexShader,m.fragmentShader,JSON.stringify(m.defines),m.side,m.blending,m.transparent,o.layers.mask].join();
+      if(known.has(key))return;
+      known.add(key);
+      queue.push(o);
+    }
+    function next(){
+      if(lost)return;
+      if(!exploring){target?.dispose();warmed=false;return}
+      const o=queue.shift();
+      if(!o)return;
+      if(gpu)Promise.resolve(renderer.warm(o)).catch(e=>{if(!lost)console.warn('Shader warmup',e)});
+      else{
+        // Three keys programs by the target colour space. The HDR lens
+        // renders the world to a linear texture, even on an sRGB canvas.
+        const saved=renderer.getRenderTarget();
+        if(U.hdr.value)renderer.setRenderTarget(target??=new T.WebGLRenderTarget(1,1,{depthBuffer:false}));
+        try{renderer.compile(o,camera,scene)}finally{renderer.setRenderTarget(saved)}
+      }
+      if(queue.length)idle(next);
+      else target?.dispose();
+    }
+    idle(()=>{
+      if(lost)return;
+      if(!exploring){warmed=false;return}
+      // A quiet gate has neither mid-range guests nor particles. Use
+      // detached samples so the live pools, RNG and cast stay untouched.
+      const samples=new T.Group();
+      if(people)rows(samples,U).take(people[0],null,0,false,false);
+      const sparks=particles({U,lights,parent:samples});
+      sparks.burst({kind:'star',x:0,y:0,z:0});
+      sparks.frame(camera,quality);
+      samples.traverse(add);
+      for(const s of world.systems)s.warm?.()?.traverse(add);
+      scene.traverse(add);
+      idle(next);
+    });
+  }
   let observer;
   function visibilityChanged(){prev=simTime=0;request()}
   function stopDrawing(){
@@ -381,7 +435,7 @@ export async function mount(canvas,options){
     base=frame(w,h,stage,shot,side,cue==='blue');
     if(current)base.angle=current.angle+shortest(base.angle-current.angle);
     target={...base};
-    if(instant||!current){current={...base};gpuScene?.resetCut()}
+    if(instant||!current){current={...base};guests.cut=true;gpuScene?.resetCut()}
     request();
   }
   function resize(){
@@ -615,7 +669,7 @@ export async function mount(canvas,options){
     social.advance(reduced);
     const k=reduced||first||software?1:1-Math.exp(-(drag?38:7.64)*Math.max(.012,dt));
     const leaning=attending()&&!reduced&&quality>0&&(cheer||hands>.001);
-    if(moving||dirty||!settled||exploring||leaning||sunMoving){
+    if(moving||dirty||!settled||exploring||leaning||sunMoving||guests.fading){
       for(const prop in current){
         const delta=target[prop]-current[prop];
         current[prop]=Math.abs(delta)<.000035?target[prop]:current[prop]+k*delta;
@@ -701,6 +755,7 @@ export async function mount(canvas,options){
     prev=now;
     settled=!moving||k===1;
     if(first){first=false;ready()}
+    if(exploring&&!warmed)warm();
     if(!pending&&(!reduced||sunMoving||traveling||exploring&&!frozen&&journey.moving))pending=requestAnimationFrame(draw);
   }
   const ray=new T.Raycaster(),hit=vector(0,0,0);
@@ -903,12 +958,12 @@ export async function mount(canvas,options){
     wet(on){
       U.wetness.value=gpu&&on?1:0;
       U.rain.value=U.wetness.value*.35;
-      gpuScene?.resetCut();
+      guests.cut=true;gpuScene?.resetCut();
       request();
     },
     tracing(on){
       tracing=on;
-      gpuScene?.resetCut();
+      guests.cut=true;gpuScene?.resetCut();
       if(on)for(let i=0;i<grids.length;i++){
         if(grids[i]===false){grids[i]=undefined;loading[i]=null}
       }
@@ -930,11 +985,11 @@ export async function mount(canvas,options){
       cheer=false;hands=0;
       spot=startingSpot(stage);
       // Cut at eye level so the lens never travels through the audience.
-      gpuScene?.resetCut();
+      guests.cut=true;gpuScene?.resetCut();
       fit(wasAttending||attending()||desk());
     },
     reset(){
-      gpuScene?.resetCut();
+      guests.cut=true;gpuScene?.resetCut();
       if(exploring){
         journey.yaw=journey.heading;journey.pitch=0;journey.zoom=1;request();return;
       }
@@ -955,7 +1010,7 @@ export async function mount(canvas,options){
     frameLimit(fps){cap=Number.isFinite(fps)&&fps>0?Math.max(1,fps):0;request()},
     renderScale(value){
       resolution=Number.isFinite(value)?clamp(value,.5,1):1;
-      applyQuality();gpuScene?.resetCut();
+      applyQuality();guests.cut=true;gpuScene?.resetCut();
     },
     quality(v){setting=v;ceiling=2;applyQuality()},
     cue(v){const reframe=stage===0&&shot===0&&((cue==='blue')!==(v==='blue'));cue=v;if(reframe)fit();else request()}

@@ -4,6 +4,7 @@ import {validate,remap,changeStory,prefs,inputKey,padIndex,hint} from '../../dis
 const defaults=validate();
 assert.deepEqual(validate({scale:2,fps:'60',subtitles:0,text:100,voices:NaN,music:2,block:'toggle',1:{f:'escape'}}),defaults);
 const custom=validate({scale:.5,fps:30,subtitles:false,music:0,ambience:.25,aim:true});
+for(const text of [1.25,1.5,2])assert.equal(validate({text}).text,text);
 assert.deepEqual(validate(custom),custom);
 assert.equal(custom.music,0);
 assert.equal(custom.subtitles,false);
@@ -43,13 +44,18 @@ assert.equal(data.sandbox.cash,99);
 console.log('Player preferences, swaps and story recovery passed.');
 
 import {firstSteps,nextStory,browserStorage} from '../../dist/settings.js';
-import {story} from '../../dist/missions.js';
+import {story,contracts} from '../../dist/missions.js';
 assert.equal(nextStory(story).job.id,'sound1');
 assert.equal(nextStory(story).talk,'cj');
 assert.equal(nextStory(story,{done:['sound1']}).job.id,'style1');
 assert.equal(nextStory(story,{done:['style1','sound1']}).job.id,'street1');
 assert.equal(nextStory(story,{done:['sound1'],checkpoint:{job:'sound2',id:'plan'}}).objective,'Choose a way to recover the drum');
 assert.equal(nextStory(story,{done:story.map(s=>s.id)}).job,undefined);
+const catalogue=[...story,...contracts],done=story.map(s=>s.id);
+assert.equal(nextStory(catalogue,{done}).job,undefined);
+const checkpoint={job:'sound5',id:'frequency'};
+assert.equal(nextStory(catalogue,{done,checkpoint}).job.id,'sound5');
+assert.equal(nextStory(catalogue,{done:[...done,'sound5'],checkpoint}).objective,'Who gets the frequency?');
 const tips=firstSteps(storage);
 assert.match(tips.message(false,false),/W A S D/);
 assert.match(tips.message(true,false),/Left stick/);

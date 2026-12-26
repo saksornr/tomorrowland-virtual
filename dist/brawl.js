@@ -414,7 +414,7 @@ export const brawl=world=>{
     }
     if(!knocked.moved&&knocked.time>blackout){
       const bed=tents.nearest(journey.x,journey.z);
-      const cost=Math.min(world.cash,bill);
+      const cost=Math.min(world.cash,Math.round(bill*(1-(world.byId.crew?.perk?.('firstaid')??0))));
       knocked.moved=true;knocked.time=0;knocked.bill=cost;
       crowd.scatter();
       you.reset();

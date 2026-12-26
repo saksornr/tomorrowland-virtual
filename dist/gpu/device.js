@@ -428,7 +428,7 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
     }
     return g;
   }
-  pipeline(p,v,kinds,material,object,pass){
+  pipeline(p,v,kinds,material,object,pass,warm=false){
     let state=0;
     for(const [k,bits] of stateLayout)state=state*(1<<bits)+(Number(material[k])&(1<<bits)-1);
     const topology=object.isLineSegments?1:object.isLine?2:0,mirrored=object.matrixWorld.determinant()<0?1:0;
@@ -443,13 +443,21 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
     const depth=pass.depth?{format:'depth32float',depthWriteEnabled:!!(material.depthTest&&material.depthWrite&&!pass.readOnly),
       depthCompare:material.depthTest?depthCompares[material.depthFunc]:'always',
       ...material.polygonOffset&&!topology?{depthBias:Math.round(material.polygonOffsetUnits),depthBiasSlopeScale:material.polygonOffsetFactor}:{}}:undefined;
-    pipeline=this.device.createRenderPipeline({
+    const descriptor={
       label:p.label,layout:this.materialLayout(p,kinds).pipeline,
       vertex:{module:p.vs,entryPoint:'vs',buffers:v.layouts},
       primitive:{topology:p.points?'triangle-strip':['triangle-list','line-list','line-strip'][topology],cullMode:cull,frontFace:ccw?'ccw':'cw'},
       ...depth?{depthStencil:depth}:{},
       fragment:{module:p.fs,entryPoint:'fs',targets}
-    });
+    };
+    if(warm){
+      // Never make a draw wait for speculative work. A synchronous miss
+      // may win the race, in which case keep its pipeline.
+      return this.device.createRenderPipelineAsync(descriptor).then(result=>{
+        if(!this.lost&&!this.pipelines.has(key)){this.pipelines.set(key,result);this.info.pipelines++}
+      });
+    }
+    pipeline=this.device.createRenderPipeline(descriptor);
     this.pipelines.set(key,pipeline);this.info.pipelines++;
     return pipeline;
   }
@@ -548,16 +556,34 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
     this.draw(e,[...lists.opaque,...lists.transparent],pass);
     e.end();
   }
+  variant(object,material,pass){
+    const points=!!object.isPoints,cutout=material.alphaToCoverage&&!material.transparent;
+    const depthOnly=material.colorWrite===false&&!pass.mode;
+    let mode=pass.mode|(points?1:0)|(cutout?8:0)|(depthOnly?16:0)|(pass.depth?0:32)|(pass.linear?material.blending===T.AdditiveBlending?64:128:0);
+    if(pass.mode&&material.colorWrite===false)mode&=~4;
+    const p=this.program(material,mode,this.integerKey(object.geometry));
+    p.points=points;p.surfaceOut=!!(mode&4);p.depthOnly=depthOnly;
+    return p;
+  }
+  warm(object){
+    const {geometry,material}=object;
+    const pass=object.layers.mask===4?{key:'beams',depth:false,mode:0,linear:false,formats:[formats.color]}:
+      material.transparent?{key:'over',depth:true,mode:0,linear:true,formats:[formats.color]}:
+      {key:'surface',depth:true,mode:6,linear:true,formats:[formats.color,formats.normal,formats.specular,formats.velocity]};
+    const p=this.variant(object,material,pass),v=this.inputs(geometry,p,material);
+    let kinds=0;
+    p.textures.forEach((t,i)=>{
+      const texture=material.uniforms[t.name]?.value;
+      const filter=this.textures.get(texture)?.filter??(texture?.type!==T.FloatType||this.filterable&&texture.magFilter!==T.NearestFilter);
+      if(!t.shadow&&!filter)kinds|=1<<i;
+    });
+    return this.pipeline(p,v,kinds,material,object,pass,true);
+  }
   draw(e,list,pass){
     const {camera}=pass;let lastPipeline,lastGroup,lastIndex,lastInputs;
     for(let n=0;n<list.length;n++){
       const {object,material}=list[n],{geometry}=object;
-      const points=!!object.isPoints,cutout=material.alphaToCoverage&&!material.transparent;
-      const depthOnly=material.colorWrite===false&&!pass.mode;
-      let mode=pass.mode|(points?1:0)|(cutout?8:0)|(depthOnly?16:0)|(pass.depth?0:32)|(pass.linear?material.blending===T.AdditiveBlending?64:128:0);
-      if(pass.mode&&material.colorWrite===false)mode&=~4;
-      const p=this.program(material,mode,this.integerKey(geometry));
-      p.points=points;p.surfaceOut=!!(mode&4);p.depthOnly=depthOnly;
+      const p=this.variant(object,material,pass),points=p.points;
       const v=this.inputs(geometry,p,material);
       const count=this.count(geometry,v);if(!count.elements||!count.instances)continue;
 

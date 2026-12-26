@@ -1,9 +1,40 @@
-// node tools/dev/opening.mjs [keys|portrait|landscape|pad|audio|ui] [/tmp]
+// node tools/dev/opening.mjs [keys|portrait|landscape|pad|audio|ui|load] [/tmp]
 // The only writes to the game page are simulated controller hardware.
 // Route planning reads the same walk mesh as the minimap.
 import {open} from '../browser.mjs';
 import assert from 'node:assert/strict';
 const [device='keys',out='/tmp']=process.argv.slice(2);
+if(device==='load'){
+  // Start on a local asset so the observer runs before the app module.
+  // A new browser and a no-store server give every run a cold cache.
+  const game=await open({page:'mark.svg',size:[1280,720],dir:process.argv[3],quality:'0',motion:false});
+  try{
+    const {page}=game;
+    await page.addInitScript(()=>{
+      performance.setResourceTimingBufferSize(2000);
+      const check=()=>{
+        if(globalThis.tmr?.world?.enabled&&document.body.classList.contains('ready'))
+          window.movable={time:performance.now(),z:tmr.journey.z};
+        else requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    });
+    await page.goto(game.url+'?debug&renderer=webgl#roam/sunset');
+    await page.waitForFunction(()=>window.movable,null,{timeout:120000});
+    await page.keyboard.down('w');
+    await page.waitForFunction(()=>tmr.journey.z!==movable.z,null,{timeout:120000});
+    await page.keyboard.up('w');
+    console.log(await page.evaluate(()=>{
+      const entries=performance.getEntries().filter(e=>['navigation','resource'].includes(e.entryType)&&e.startTime<=movable.time);
+      const done=entries.filter(e=>e.responseEnd<=movable.time);
+      return {ms:Math.round(movable.time),requests:entries.length,complete:done.length,
+        bytes:done.reduce((sum,e)=>sum+e.encodedBodySize,0),
+        artwork:entries.filter(e=>/gallery|record\.webp|album-/.test(e.name)).map(e=>new URL(e.name).pathname)};
+    }));
+    assert.deepEqual(game.errors,[]);
+  }finally{await game.close()}
+  process.exit(0);
+}
 if(device==='ui'){
   const game=await open({page:'settings.js',touch:true});
   try{await audit(game);assert.deepEqual(game.errors,[])}finally{await game.close()}
@@ -23,6 +54,14 @@ if(device==='audio'){
       }
     }
     for(const peak of Object.values(report.peaks))assert(peak>.001&&peak<1);
+    for(const [name,db] of Object.entries(report.rise))assert(db<1,name+' peak rose '+db+' dB');
+    assert.equal(new Set(Object.values(report.taps).map(t=>t.first)).size,4);
+    for(const tap of Object.values(report.taps)){
+      assert(tap.stereo>.001&&tap.tail>.001&&tap.tail<.15&&tap.last<=130);
+    }
+    assert(report.silence<1e-6,'Wet tail still audible under mute or dialogue');
+    assert(report.gates.live>.01&&report.gates.resumed>.01);
+    assert(report.gates.off<1e-6&&report.gates.hidden<1e-6);
     assert.deepEqual(game.errors,[]);
   }finally{await game.close()}
   process.exit(0);
@@ -91,7 +130,7 @@ try{
         await g.key('Tab');
         assert.equal(await page.evaluate(()=>document.activeElement.id),'storyStart');
         await g.key('Enter');
-      }else await start.click();
+      }else{await start.focus();await g.key('Enter')}
     }else await press('',0,'#storyStart');
     await page.waitForFunction(id=>tmr.world.byId.jobs?.current?.id===id,id);
     await g.frames(2);
@@ -118,7 +157,7 @@ try{
           if(clear){dx=ux;dz=uz;break}
         }
         return {done:jobs.completed.includes(id),step:c?.step,objective:c?.objective,reason:c?.reason,
-          progress:c?.total>1?c.progress:null,options:!!c?.options,prompt:j.prompt,d,
+          progress:c?.total>1?c.progress:null,options:!!c?.options,chase:jobs.active?.data.do==='chase',prompt:j.prompt,d,
           x:a*dx-b*dz,y:b*dx+a*dz,at:[j.x,j.z],target:t,time:w.time};
       },id);
       if(s.done){await steer();console.log(device,id,'completed');break}
@@ -160,7 +199,7 @@ try{
         await page.waitForFunction(()=>!tmr.world.byId.jobs.current?.objective.startsWith('Hold'),null,{timeout:120000});
         if(!pad&&!touch)await page.keyboard.up('Shift');
         await steer();
-      }else if(s.d>.085)await steer(s.x,s.y,s.d<.37);
+      }else if(s.d>.085)await steer(s.x,s.y,s.d<.37&&!s.chase); // Never slow down for a runner.
       else await steer();
       await wait(s.d>.65?180:80);
     }
@@ -176,7 +215,7 @@ finally{console.log('browser errors',g.errors);await g.close()}
 // Four integer-frequency probes separate changes to simultaneous buses.
 // A second render uses the real sources and cue handlers.
 async function measure(){
-  const {environmentMix}=await import('./soundscape.js');
+  const {environmentMix,soundscape}=await import('./soundscape.js');
   const {effectsAudio}=await import('./effects-audio.js');
   const {stageFeed,Radio}=await import('./radio.js');
   const {readBank}=await import('./speech.js');
@@ -212,12 +251,13 @@ async function measure(){
   const bank=await (await fetch('assets/voices/cj.bin')).arrayBuffer();
   const index=JSON.parse(new TextDecoder().decode(new Uint8Array(bank,4,new DataView(bank).getUint32(0,true))));
   const clip=readBank(bank)(Object.keys(index)[0]);
-  for(const id of ['dark','backup','show','all']){
+  for(const id of ['dark','backup','show','all','allDry']){
     const ctx=new OfflineAudioContext(2,rate*4,rate),events={};
+    if(id==='allDry')ctx.createDelay=undefined;
     mix=environmentMix(ctx);
     for(const k of ['master',...names])slider(k,1);
     effectsAudio({journey:{x:0,z:0,yaw:0},on:(k,f)=>events[k]=f,sounds:{studio:{ctx,output:mix.buses.effects},rally:mix.rally}});
-    if(id==='all'){
+    if(id==='all'||id==='allDry'){
       const music=await stageFeed(ctx,0).result;
       const voice=await ctx.decodeAudioData(clip.bytes());
       for(const [name,buffer,gain,offset] of [['music',music,.423,31],['voices',voice,.735,0]]){
@@ -233,7 +273,91 @@ async function measure(){
     for(let i=0;i<2;i++)for(const sample of buffer.getChannelData(i))peak=Math.max(peak,Math.abs(sample));
     peaks[id]=peak;
   }
-  return {names,levels,peaks};
+  const {terrain}=await import('./terrain.js');
+  const stream=(await fetch('assets/island.walk')).body.pipeThrough(new DecompressionStream('gzip'));
+  const field=terrain(await new Response(stream).arrayBuffer());
+  const places={tent:[2.78,10.72],pier:[0,16],plaza:[0,7],stage:[12.38,2.71]};
+  const rise={all:20*Math.log10(peaks.all/peaks.allDry)},taps={};
+  const feed=await stageFeed(new OfflineAudioContext(2,rate,rate),0).result;
+  const position=([x,z])=>({x,z,y:field.floor(x,z),field,music:2,musicDistance:0,air:0,yaw:0,speed:0,stride:0});
+  // The same PA, claps and finale effects, through the actual buses.
+  async function loud(point,dry){
+    const ctx=new OfflineAudioContext(2,rate*4,rate);
+    if(dry)ctx.createDelay=undefined;
+    const m=environmentMix(ctx),events={};
+    m.level(1);m.update(position(point));
+    effectsAudio({journey:{x:0,z:0,yaw:0},on:(k,f)=>events[k]=f,sounds:{studio:{ctx,output:m.buses.effects},rally:m.rally}});
+    const src=ctx.createBufferSource(),gain=ctx.createGain();
+    src.buffer=feed;gain.gain.value=.63;
+    src.connect(gain).connect(m.buses.music);src.start(0,31);
+    for(const id of ['dark','backup','show'])events.cue({id});
+    for(let i=0;i<8;i++)m.contact('clap',i/4-1,.07+i*.023,0);
+    m.boom(.2,1,1);
+    const buffer=await ctx.startRendering();
+    let peak=0;
+    for(let c=0;c<2;c++)for(const sample of buffer.getChannelData(c))peak=Math.max(peak,Math.abs(sample));
+    return peak;
+  }
+  let silence=0;
+  for(const [name,point] of Object.entries(places)){
+    const dry=peaks[name+'Dry']=await loud(point,true);
+    const wet=peaks[name]=await loud(point,false);
+    rise[name]=20*Math.log10(wet/dry);
+    // A unit click after settling isolates each room's stereo response.
+    const ctx=new OfflineAudioContext(2,rate*2,rate),m=environmentMix(ctx);
+    m.level(1);m.channels({ambience:0});m.update(position(point));
+    for(const at of [.7,1.2,1.7]){
+      const src=ctx.createBufferSource();
+      src.buffer=ctx.createBuffer(1,1,rate);src.buffer.getChannelData(0)[0]=1;
+      src.connect(m.buses.steps);src.start(at);
+    }
+    const duck=ctx.suspend(1.05),mute=ctx.suspend(1.55);
+    const result=ctx.startRendering();
+    await duck;m.level(1,.35);await ctx.resume();
+    await mute;m.level(0);await ctx.resume();
+    const buffer=await result,l=buffer.getChannelData(0),r=buffer.getChannelData(1);
+    let first=null,last=0,stereo=0,tail=0;
+    for(let i=1;i<rate*.18;i++){
+      const j=i+.7*rate,v=Math.max(Math.abs(l[j]),Math.abs(r[j]));
+      if(v>.0001){first??=Math.round(i*1000/rate);last=Math.round(i*1000/rate)}
+      stereo+=Math.abs(l[j]-r[j]);tail+=v;
+      for(const at of [1.2,1.7])for(const channel of [l,r])silence=Math.max(silence,Math.abs(channel[at*rate+i]));
+    }
+    taps[name]={first,last,stereo,tail};
+  }
+  // Let the actual visibility listener and Island sounds switch gate
+  // clicks already scheduled on the world output, including their tails.
+  const gates={},ctx=new OfflineAudioContext(2,rate*2.5,rate),native=window.AudioContext;
+  const times={live:.45,hidden:1,off:1.55,resumed:2.2};
+  const hide=ctx.suspend(.7),disable=ctx.suspend(1.25),resume=ctx.suspend(1.8);
+  try{
+    window.AudioContext=function(){return ctx};
+    // The offline clock advances only at the checkpoints above.
+    Object.defineProperty(ctx,'state',{value:'running'});
+    const sounds=soundscape();
+    sounds.radio(true);sounds.channels({ambience:0});
+    sounds.focus(true);sounds.enable(true);sounds.unlock();sounds.update(position(places.stage));
+    for(const at of Object.values(times)){
+      const src=ctx.createBufferSource();
+      src.buffer=ctx.createBuffer(1,1,rate);src.buffer.getChannelData(0)[0]=1;
+      src.connect(sounds.studio.output);src.start(at);
+    }
+    const result=ctx.startRendering();
+    await hide;
+    Object.defineProperty(document,'hidden',{value:true,configurable:true});
+    document.dispatchEvent(new Event('visibilitychange'));await ctx.resume();
+    await disable;
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));sounds.enable(false);await ctx.resume();
+    await resume;sounds.enable(true);await ctx.resume();
+    const rendered=await result;
+    for(const [name,at] of Object.entries(times)){
+      let peak=0;
+      for(let c=0;c<2;c++)for(let i=1;i<rate*.15;i++)peak=Math.max(peak,Math.abs(rendered.getChannelData(c)[Math.round(at*rate)+i]));
+      gates[name]=peak;
+    }
+  }finally{window.AudioContext=native;delete document.hidden}
+  return {names,levels,peaks,rise,taps,silence,gates};
 }
 
 // Isolated, renderer-free panel fixtures for repeatable layout checks.
@@ -243,15 +367,23 @@ async function audit({page,shot,key}){
   await page.setContent(html.replace(/<link rel="(?:module)?preload"[^>]*>/g,'').replace(/<script[^>]*>[\s\S]*?<\/script>/g,''));
   await page.evaluate(async()=>{
     const {intermission}=await import('./credits.js');
-    const {playerSettings}=await import('./settings.js');
+    const {playerSettings,prefs}=await import('./settings.js');
     const {phoneUI}=await import('./phone.js');
+    const {crewRoom}=await import('./crew-room.js');
     const panel=document.getElementById('panel');
     const w={enabled:true,cash:350,byId:{jobs:{count:12,flags:{vance:'poster',end:'tape'}}},on(type,f){window.credits=()=>f({id:'credits',ending:'crowd'})}};
+    w.journey={walking:true,x:2.78,z:10.72};w.distance=()=>0;w.player={down:false};
+    w.byId.jobs.crewRoom=true;
+    w.byId.crew=crewRoom(w);w.byId.crew.load();
     const overlay=intermission({view:()=>({world:w,pause(){}}),halt(){},resume(){},stats:()=>({evaded:10,stunts:3})});
     overlay.bind(w);
     const settings=playerSettings({storage:{get:k=>k==='player'?{text:1.25,caption:1.5}:null},view:()=>null,
       radio:{volume:1},surroundings:{channels(){}}});
+    window.setText=text=>{prefs.text=text;settings.apply()};
     settings.apply();
+    const {icon}=await import('./icons.js');
+    for(const i of document.querySelectorAll('[data-i]'))i.innerHTML=icon(i.dataset.i);
+    document.getElementById('loading').hidden=true;
     document.body.className='ready reduced';
     document.addEventListener('keydown',e=>{
       if(!overlay.key(e)&&settings.listen(e.key.toLowerCase(),1,e.repeat))e.preventDefault();
@@ -269,9 +401,10 @@ async function audit({page,shot,key}){
       }
     };
   });
-  for(const [width,height] of [[1280,720],[390,844],[844,390]]){
+  for(const [width,height] of [[1280,720],[390,844],[844,390],[2560,1080],[3840,2160]])for(const size of [1.25,1.5,2]){
+    await page.evaluate(size=>setText(size),size);
     await page.setViewportSize({width,height});
-    const capture=name=>shot(out+'/opening-ui-'+width+'-'+name+'.png');
+    const capture=name=>shot(out+'/opening-ui-'+width+'-'+size+'-'+name+'.png');
     const contrast=await page.evaluate(()=>{
       // Composite the translucent background over white, the worst case
       // for these light foregrounds. WCAG relative luminance uses sRGB.
@@ -289,20 +422,25 @@ async function audit({page,shot,key}){
         return [sel,Number(ratio.toFixed(2))];
       });
     });
-    console.log('Contrast',contrast);
+    console.log('Layout',width,height,size,'Contrast',contrast);
     for(const [selector,ratio] of contrast)assert(ratio>=4.5,selector);
     const layout=await page.evaluate(()=>{
       const el=id=>document.getElementById(id);
       document.body.dataset.view='roam';
       delete document.body.dataset.panel;
       el('district').textContent='Festival Gate';el('route').textContent='12 m';
-      el('objective').hidden=el('options').hidden=false;
+      el('objective').hidden=false;el('options').hidden=true;
+      el('objective').querySelector('strong').textContent='One Two, One Two';
+      el('objective').querySelector('span').textContent='Talk to Dre';
+      const rect=id=>el(id).getBoundingClientRect();
+      const place=rect('location'),job=rect('objective');
+      const separate=place.bottom<=job.top||place.right<=job.left||place.top>=job.bottom;
+      el('options').hidden=false;
       el('objective').querySelector('strong').textContent='Something Blue';
       el('objective').querySelector('span').textContent='Pick a search on your phone or turn and choose';
       el('spoken').innerHTML='<strong>Mali</strong><p>Follow the gold marks. I’ll pay you when I’ve counted all eight.</p>';
       el('spoken').classList.add('on');
       el('options').innerHTML='<button>Race the sweepers</button><button>Ask Mali to hold them back</button>';
-      const rect=id=>el(id).getBoundingClientRect();
       const objective=rect('objective'),route=rect('location'),spoken=rect('spoken'),options=rect('options');
       const clear=objective.bottom<=spoken.top&&(route.bottom<=objective.top||route.right<=objective.left||route.top>=objective.bottom);
       const visible=[...el('options').children].every(b=>{
@@ -311,11 +449,12 @@ async function audit({page,shot,key}){
       });
       el('spoken').classList.remove('on');
       const fixed=options.y===rect('options').y;
-      document.body.dataset.view='map';
-      return {clear,visible,fixed};
+      el('spoken').classList.add('on');
+      return {separate,clear,visible,fixed};
     });
-    assert.deepEqual(layout,{clear:true,visible:true,fixed:true},'Large text HUD at '+width);
-    await page.evaluate(()=>panelFor('guide'));
+    await capture('choices');
+    assert.deepEqual(layout,{separate:true,clear:true,visible:true,fixed:true},'Large text HUD at '+width);
+    await page.evaluate(()=>{document.body.dataset.view='map';panelFor('guide')});
     const nav=page.locator('.preferences button');
     for(let i=0;i<await nav.count();i++){
       await nav.nth(i).click();
@@ -329,11 +468,26 @@ async function audit({page,shot,key}){
     await page.getByRole('button',{name:'New game'}).click();
     await key('Tab');
     assert.equal(await page.evaluate(()=>document.activeElement.textContent),'New game');
+    assert(await page.locator('#playerConfirm').evaluate(el=>el.scrollHeight<=el.clientHeight&&el.scrollWidth<=el.clientWidth));
     await capture('confirm');
     await key('Escape');
     await page.evaluate(()=>panelFor('phone'));
     await capture('phone');
     assert(await page.evaluate(()=>document.activeElement.closest('.phone')!==null&&document.activeElement.getBoundingClientRect().bottom<=innerHeight));
+    for(const name of ['Crew room','Messages','Ledger']){
+      await page.getByRole('button',{name,exact:true}).click();
+      const check=await page.evaluate(()=>{
+        const box=document.querySelector('.phone'),r=document.activeElement.getBoundingClientRect();
+        const price=document.activeElement.closest('.entry')?.querySelector('em')?.getBoundingClientRect();
+        const first=box.querySelector('.entry b')?.getBoundingClientRect();
+        return [box.scrollWidth-box.clientWidth,box.contains(document.activeElement),
+          r.bottom<=innerHeight&&(!price||price.bottom<=box.getBoundingClientRect().bottom&&first.top>=box.getBoundingClientRect().top)];
+      });
+      assert.deepEqual(check,[0,true,true],name+' at '+width+' / '+size);
+      if(name==='Crew room')await capture('crew');
+      await page.locator('#phoneBack').click();
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.app),name);
+    }
     await page.evaluate(()=>{document.getElementById('panel').hidden=true;credits()});
     await key('Tab');
     await capture('credits');

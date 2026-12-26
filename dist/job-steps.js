@@ -5,6 +5,7 @@
 // plainer way through for when that system is missing.
 import {clamp,sin,cos} from './model.js';
 import {Dance} from './game-dance.js';
+import {scenes} from './job-scenes.js';
 import {decoy,fighting,mine,offAxis,policing,side,stars,wheels} from './job-rules.js';
 
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -72,6 +73,7 @@ function fragile(run,s,care=1){
 }
 
 export const steps={
+  ...scenes,
   // Walk or drive somewhere.
   goto(run,d){
     const at=run.where(d.at);
@@ -614,12 +616,14 @@ export const steps={
   // Bring somebody along at their own speed.
   escort(run,d){
     const at=run.where(d.to);
-    let who,wait=0,pests=[],sent=0;
-    const s={get objective(){return wait>1?'Wait for '+who.name:pests.some(p=>p.active)?d.warn??'Clear the way':d.text},
-      strict:true,cargo:d.trouble?1:null,target:at,marks:[{...at,radius:.2}],total:1,progress:0,
+    let who,wait=0,pests=[],sent=0,met=false;
+    const s={get objective(){return !met?'Meet '+who.name:wait>1?'Wait for '+who.name:pests.some(p=>p.active)?d.warn??'Clear the way':d.text},
+      strict:true,cargo:d.trouble?1:null,get target(){return !met||wait>1?who:at},marks:[{...at,radius:.2}],total:1,progress:0,
       enter(){
         who=run.cast.get(d.who)??run.spawn(d.who,...d.from);
-        who.after=run.me;who.pace=d.pace??.27;who.trail.length=0;
+        met=gap(who,run.me)<.8;
+        if(met)who.after=run.me;
+        who.pace=d.pace??.27;who.trail.length=0;
         s.whole=Math.max(.5,gap(who,at));
         const shoo=(e,much)=>{
           const p=pests.find(p=>p.actor.puppet===e.target);
@@ -630,6 +634,10 @@ export const steps={
       },
       update(dt){
         const far=gap(who,run.me);
+        if(!met){
+          if(far>.8)return false;
+          met=true;who.after=run.me;
+        }
         wait=far>1.15?wait+dt:0;
         for(let i=sent;i<(d.trouble?.length??0);i++){
           const t=d.trouble[i];
@@ -718,7 +726,7 @@ export const steps={
           x+=dx/(left||1)*step;z+=dz/(left||1)*step;
           if(left<.03){leg++;hop=0;rest=.55+.2*(leg%3)}
         }
-        run.move(thing,x,z,null,.05+.09*Math.abs(Math.sin(hop*5.2))*(hop>0?1:.2));
+        run.move(thing,x,z,null,run.world.reduced?.05:.05+.09*Math.abs(Math.sin(hop*5.2))*(hop>0?1:.2));
         s.target.x=x;s.target.z=z;
         s.progress=(leg-1)/d.route.length;
         return far<.115;

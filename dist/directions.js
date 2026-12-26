@@ -70,7 +70,7 @@ function gridFor(field,sea){
     }
     for(const gate of gates){
       const pier=ports[gate.port];
-      const end=sea?{x:pier.bx,z:pier.bz}:gate;
+      const end=sea&&!gate.sea?{x:pier.bx,z:pier.bz}:gate;
       const i=closest(end,gate.range,false);
       if(i<0)continue;
       ends.set(i,gate);
@@ -119,7 +119,7 @@ export function directions(field){
     const next=goal.id+'/'+(afloat?'sea':p.island);
     if(next!==key){
       let gates=[goal];
-      if(afloat&&goal.type!=='boat')gates=piers.filter(s=>islandOf(s)===islandOf(goal));
+      if(afloat&&!goal.sea&&goal.type!=='boat')gates=piers.filter(s=>islandOf(s)===islandOf(goal));
       else if(!afloat&&p.island!==islandOf(goal))gates=piers.filter(s=>islandOf(s)===p.island);
       const plan=afloat?(sea??=gridFor(field,true)):(land??=gridFor(field,false));
       route=plan(gates,goal);key=next;last=null;

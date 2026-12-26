@@ -4,6 +4,7 @@
 import {PI,sin,cos} from './model.js';
 import {prop} from './props.js';
 import {prints,muralNames} from './game-prints.js';
+import {price} from './island-economy.js';
 import {spin,hover} from './job-marker.js';
 
 const {hypot}=Math;
@@ -42,13 +43,13 @@ export const rivalPosters=[
 
 export const properties=[
   {id:'prop-noodles',kind:'property',propModel:'snackcart',sign:7,title:"Noi's Noodles",
-    detail:'Hot soup stand near the promenade. Pays 25 coins every minute.',x:2.8,z:9.6,angle:-PI/2,price:220,income:25},
+    detail:'Hot soup stand near the promenade. Adds 25 to the payment your spots make every 8 minutes.',x:2.8,z:9.6,angle:-PI/2,price:220,income:25},
   {id:'prop-merch',kind:'property',propModel:'merch',sign:9,title:'Festival Merch Stall',
-    detail:'Shirts, caps and vinyl. Pays 35 coins every minute.',x:6.4,z:11.4,angle:PI,price:300,income:35},
+    detail:'Shirts, caps and vinyl. Adds 35 to the payment your spots make every 8 minutes.',x:6.4,z:11.4,angle:PI,price:300,income:35},
   {id:'prop-club',kind:'property',propModel:'beachclub',sign:10,title:'Sunset Club',
-    detail:'Thatched bar and loungers by the water. Pays 55 coins every minute.',x:10.6,z:9.6,angle:-PI*.75,price:450,income:55},
+    detail:'Thatched bar and loungers by the water. Adds 55 to the payment your spots make every 8 minutes.',x:10.6,z:9.6,angle:-PI*.75,price:450,income:55},
   {id:'prop-sponsor',kind:'property',propModel:'sponsor',sign:11,title:'MainStage Partner Board',
-    detail:'Your name above the bowl. Pays 80 coins every minute.',x:-4.6,z:-4.0,angle:0,price:600,income:80}
+    detail:'Your name above the bowl. Adds 80 to the payment your spots make every 8 minutes.',x:-4.6,z:-4.0,angle:0,price:600,income:80}
 ];
 
 export const shopItems=[
@@ -66,8 +67,9 @@ export const shopItems=[
   ...properties.map(({id,kind,title,detail,price,income})=>({id,kind,title,detail,price,income}))
 ];
 
-const rewards={mural:25,token:20,record:30,poster:25};
-const bonuses={mural:200,token:150,record:150,poster:100};
+const pickups={mural:murals,token:tokens,record:records,poster:rivalPosters};
+const rewards={mural:9,token:6,record:10,poster:9};
+const bonuses={mural:45,token:35,record:40,poster:30};
 
 export function createWorld(world){
   const found={mural:new Set(),token:new Set(),record:new Set(),poster:new Set()};
@@ -148,10 +150,9 @@ export function createWorld(world){
   }
   function collect(kind,id){
     const set=found[kind];
-    if(!set||set.has(id))return false;
-    const totals={mural:murals.length,token:tokens.length,record:records.length,poster:rivalPosters.length};
+    if(!Object.hasOwn(found,kind)||set.has(id)||!pickups[kind].some(p=>p.id===id))return false;
     set.add(id);
-    const count=set.size,total=totals[kind];
+    const count=set.size,total=pickups[kind].length;
     world.pay(rewards[kind],`Found ${kind}`);
     world.emit('collect',{id,kind,count,total});
     if(count===total){
@@ -164,20 +165,23 @@ export function createWorld(world){
   }
   function shop(){
     return shopItems.map(item=>({
-      ...item,
+      ...item,price:price(world,item.price),
       owned:item.kind!=='paint'&&owned.has(item.id),
-      affordable:world.cash>=item.price
+      affordable:world.cash>=price(world,item.price)
     }));
   }
   function buy(id){
-    const item=shopItems.find(i=>i.id===id);
+    const item=shop().find(i=>i.id===id);
     if(!item)return false;
     if(item.kind!=='paint'&&owned.has(id))return false;
+    if(item.kind==='paint'&&(!world.byId.vehicles?.paint||world.byId.vehicles.paintWaiting)){
+      world.toast('Take a ride before the next respray');return false;
+    }
     if(!world.spend(item.price,item.title))return false;
     if(item.kind!=='paint')owned.add(id);
     if(item.kind==='paint')world.byId.vehicles?.paint?.(item.color);
     world.emit('buy',{id:item.id,kind:item.kind,title:item.title,price:item.price});
-    world.toast(`Bought ${item.title}`);
+    world.toast(item.kind==='paint'&&world.byId.vehicles.paintWaiting?'Paint ready for your next ride':`Bought ${item.title}`);
     world.save();
     return true;
   }
@@ -199,7 +203,7 @@ export function createWorld(world){
     for(const p of rivalPosters)if(!found.poster.has(p.id))check('Take down Nimbus poster',p,hypot(j.x-p.x,j.z-p.z),()=>collect('poster',p.id));
     for(const t of tokens)if(!found.token.has(t.id))check('Collect Sun Token',t,hypot(j.x-t.x,j.z-t.z),()=>collect('token',t.id),.2);
     for(const r of records)if(!found.record.has(r.id))check('Pick up Vinyl Record',r,hypot(j.x-r.x,j.z-r.z),()=>collect('record',r.id),.2);
-    for(const p of properties)if(!owned.has(p.id))check(`Buy ${p.title} (${p.price})`,p,hypot(j.x-p.x,j.z-p.z),()=>buy(p.id),.14);
+    for(const p of properties)if(!owned.has(p.id))check(`Buy ${p.title} (${price(world,p.price)})`,p,hypot(j.x-p.x,j.z-p.z),()=>buy(p.id),.14);
     return best;
   }
   function update(dt,j){
@@ -217,7 +221,7 @@ export function createWorld(world){
     if(totalIncome>0){
       incomeClock+=dt;
       if(incomeClock>=60){
-        incomeClock-=60;
+        incomeClock-=480;
         world.pay(totalIncome,'Property earnings');
         world.toast(`Your island spots earned +${totalIncome}`);
       }
@@ -242,10 +246,11 @@ export function createWorld(world){
       const f={};
       for(const k of Object.keys(found))if(found[k].size)f[k]=[...found[k]];
       if(!Object.keys(f).length&&!owned.size)return undefined;
-      return {found:f,owned:[...owned]};
+      return {found:f,owned:[...owned],incomeClock};
     },
     load(data){
       if(!data||typeof data!=='object')return;
+      if(Number.isFinite(data.incomeClock)&&data.incomeClock>=-420&&data.incomeClock<60)incomeClock=data.incomeClock;
       const validIds={
         mural:new Set(murals.map(m=>m.id)),
         token:new Set(tokens.map(t=>t.id)),

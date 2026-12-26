@@ -365,17 +365,27 @@ function anatomy(detail,mid=false,close=false){
 const vertex=head+tidalGuests+`
   uniform vec4 response;
   attribute vec3 surface;
-  attribute vec2 gait;
+  #ifdef CROWD_FADE
+    attribute vec3 gait;
+  #else
+    attribute vec2 gait;
+  #endif
   attribute vec4 place,orient,state,shelter;
   attribute vec3 shirt,skin,hair,accessory,spill,stageColor;
   varying vec3 color,skinTone;
   varying vec4 traits;
   varying vec3 localP;
   varying float vDepth,worldHeight,portraitIndex;
+  #ifdef CROWD_FADE
+    varying float vFade;
+  #endif
   #ifdef GPU
     varying vec3 worldN;
   #endif
   void main(){
+    #ifdef CROWD_FADE
+      vFade=gait.z;
+    #endif
     float slot=surface.x,part=surface.y;
     bool bare=state.w==1.||state.w==2.||(state.w==4.&&state.y<.54);
     if(bare&&part==1.&&slot==1.)slot=0.;
@@ -417,7 +427,7 @@ const vertex=head+tidalGuests+`
       dance+=cascade*.063*motion;
     }
     bool crew=state.w==5.;
-    float stroll=crew?0.:length(gait);
+    float stroll=crew?0.:length(gait.xy);
     dance*=1.-stroll;
     float jump=max(0.,sin(f))*(.026+.43*dance)*(1.-stroll)*motion;
     if(crew){dance*=.15;jump=0.;}
@@ -699,6 +709,9 @@ const fragment=head+portraitShader+`
   varying vec4 traits;
   varying vec3 localP;
   varying float vDepth,worldHeight,portraitIndex;
+  #ifdef CROWD_FADE
+    varying float vFade;
+  #endif
   #ifdef GPU
     varying vec3 worldN;
   #endif
@@ -715,6 +728,12 @@ const fragment=head+portraitShader+`
     return c*((peak-high+high/(1.+1.951*high))/max(.001,peak));
   }
   void main(){
+    // Complementary coverage keeps opaque depth and colour in agreement.
+    #ifdef CROWD_FADE
+      float grain=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+      if(vFade>0.&&grain>=vFade)discard;
+      if(vFade<0.&&grain< -vFade)discard;
+    #endif
     vec3 c=color;
     if(vDepth<5.41){
       float slot=floor(traits.x+.5);
@@ -881,9 +900,10 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
   shadeCrowd(zones[0].concat(zones[6]),stages[0]);
   for(let i=1;i<6;i++)shadeCrowd(zones[i],stages[i]||stages[0]);
   const response=new T.Vector4(0,0,0,0);
-  const material=new T.ShaderMaterial({
-    uniforms:{...uniforms,response:{value:response}},vertexShader:vertex,fragmentShader:fragment,side:T.DoubleSide
-  });
+  const shader={uniforms:{...uniforms,response:{value:response}},vertexShader:vertex,fragmentShader:fragment,side:T.DoubleSide};
+  const material=new T.ShaderMaterial(shader);
+  // Keep discard out of the opaque program for everyone else.
+  const dither=new T.ShaderMaterial({...shader,defines:{CROWD_FADE:1}});
   const shapes=[anatomy(false),anatomy(false,true),anatomy(false,true,true),anatomy(true),distantDancer()];
   const stride=36;
   const regions=zones.map((rows,zone)=>{
@@ -897,15 +917,16 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
   });
   // Compact visible actors into a few instance buffers only when the camera
   // moves. Static batches for Lite and the moving dancers share each LOD.
-  function group(shape,layer){
+  function group(shape,layer,fade=false){
+    const width=fade?stride+1:stride;
     const g=new T.InstancedBufferGeometry();
     for(const n of ['position','normal','surface'])g.setAttribute(n,shape.attributes[n]);
     g.setIndex(shape.index);
-    const mesh=new T.Mesh(g,material);
+    const mesh=new T.Mesh(g,fade?dither:material);
     mesh.frustumCulled=false;
     mesh.layers.set(layer);
     scene.add(mesh);
-    const batch={mesh,rows:[],capacity:0,buffer:null};
+    const batch={mesh,rows:[],fades:[],capacity:0,buffer:null};
     batch.allocate=n=>{
       if(batch.capacity){
         // Replace geometry so that Three.js can release the previous VBOs.
@@ -917,10 +938,10 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
       }
       const geom=mesh.geometry;
       const capacity=2**Math.ceil(Math.log2(Math.max(64,n)));
-      const floats=new Float32Array(capacity*stride);
-      const buffer=new T.InstancedInterleavedBuffer(floats,stride).setUsage(T.DynamicDrawUsage);
+      const floats=new Float32Array(capacity*width);
+      const buffer=new T.InstancedInterleavedBuffer(floats,width).setUsage(T.DynamicDrawUsage);
       let offset=0;
-      for(const [name,k] of Object.entries({place:4,orient:4,shirt:3,skin:3,hair:3,state:4,accessory:3,spill:3,shelter:4,stageColor:3,gait:2})){
+      for(const [name,k] of Object.entries({place:4,orient:4,shirt:3,skin:3,hair:3,state:4,accessory:3,spill:3,shelter:4,stageColor:3,gait:fade?3:2})){
         geom.setAttribute(name,new T.InterleavedBufferAttribute(buffer,k,offset));offset+=k;
       }
       batch.buffer=buffer;
@@ -937,7 +958,9 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
       for(let j=0;j<a.length;j+=2){
         const src=a[j],start=a[j+1];
         for(let k=start;k<start+stride;k++)buffer.array[idx++]=src[k];
+        if(fade)buffer.array[idx++]=batch.fades[j/2];
       }
+      batch.fades.length=0;
       buffer.clearUpdateRanges();buffer.addUpdateRange(0,idx);
       buffer.needsUpdate=true;
       a.length=0;
@@ -945,6 +968,8 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
     return batch;
   }
   const batches=shapes.flatMap(g=>[group(g,0),group(g,1)]);
+  const blends=shapes.map(g=>group(g,0,true));
+  blends[0].allocate(1); // A real layout for idle compilation.
   const frustum=new T.Frustum(),clip=new T.Matrix4();
   const rest=shadows(zones.slice(1,5),uniforms),slope=shadows([zones[6]],uniforms);
   const promenade=shadows([zones[5]],uniforms);
@@ -992,7 +1017,13 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
     }
   }
   const detail=regions.map(data=>new Int8Array(data.length/stride));
-  let previousMode=-1;
+  // Only the instance upload gains a fade value. Social and photo IDs
+  // still point into the same 36-float rows, even during a transition.
+  const from=detail.map(a=>new Int8Array(a.length));
+  const changed=detail.map(a=>new Float32Array(a.length));
+  const seen=detail.map(a=>new Uint32Array(a.length));
+  const lastEye=new T.Vector3(),lastLook=new T.Vector3(),look=new T.Vector3();
+  let previousMode=-1,frame=0;
   const draw=(camera,quality,concert,visitor=null,travel=false,mixing=false,anchor=camera.position)=>{
     const pov=!!visitor;
     const player=visitor?.mode?visitor:null;
@@ -1011,7 +1042,7 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
       absent=slot;
     }
     const hidden=slot?slot.index*stride:-1;
-    makeSpace(visitor,player||anchor,concert,uniforms.motion?.value?uniforms.t.value:0,social.current,hidden);
+    makeSpace(visitor,player||anchor,concert,uniforms.motion?.value?uniforms.t?.value??0:0,social.current,hidden);
     rest.visible=promenade.visible=!concert;slope.visible=concert;
     const view=camera.matrixWorldInverse,e=view.elements,eye=camera.position;
     const sound=guests?.sound;
@@ -1021,7 +1052,12 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
     const armX=(player?.x??eye.x)-eye.x,armZ=(player?.z??eye.z)-eye.z;
     const armSq=armX*armX+armZ*armZ;
     const mode=quality*16+(concert?8:0)+(travel?4:0)+(mixing?2:0)+(pov?1:0);
-    if(mode!==previousMode){
+    camera.getWorldDirection(look);
+    const cut=draw.cut||mode!==previousMode||lastEye.distanceToSquared(eye)>4||lastLook.dot(look)<.5;
+    const now=uniforms.t?.value,fade=quality>0&&uniforms.motion?.value>0&&Number.isFinite(now);
+    lastEye.copy(eye);lastLook.copy(look);frame++;
+    draw.fading=draw.cut=false;
+    if(cut){
       for(const levels of detail)levels.fill(-1);
       previousMode=mode;
     }
@@ -1054,18 +1090,35 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
         // and reserve individual facial geometry for the eye-level lens.
         const height=uniforms.pixels.value*h*(mixing?.661:1)/Math.max(.17,depth);
         const index=k/stride;
-        const lod=crowdDetail(height,detail[i][index],far,mid,near,travel||mixing,mixing);
+        const last=detail[i][index],continuous=fade&&last!==-1&&seen[i][index]===frame-1;
+        let age=continuous?now-changed[i][index]:Infinity;
+        const lod=age<1?last:crowdDetail(height,last,far,mid,near,travel||mixing,mixing);
         detail[i][index]=lod;
         // A recorded wave crosses every row. Keep its participants out
         // of the Lite scenery cache even when the lens is stationary.
         const layer=quality!==0||mixing||i===5||k%(stride*5)===0||depth<1.92?0:1;
         const batch=batches[2*lod+layer];
         if(guests&&pov&&depth<(i===5?4.37:2.52)&&guests.offer(data,k,i,depth,height,batch,quality,(x-eye.x)**2+(z-eye.z)**2))continue;
+        if(fade){
+          seen[i][index]=frame;
+          if(!continuous)changed[i][index]=-2;
+          else if(last!==lod){
+            from[i][index]=last;changed[i][index]=now;age=0;
+          }
+          if(age<.25){
+            const old=blends[from[i][index]],next=blends[lod],weight=Math.max(.001,4*age);
+            old.rows.push(data,k);old.fades.push(-weight);
+            next.rows.push(data,k);next.fades.push(weight);
+            draw.fading=true;
+            continue;
+          }
+        }
         batch.rows.push(data,k);
       }
     }
     guests?.update(quality,player);
     for(const group of batches)group.flush();
+    for(const group of blends)group.flush();
   };
   draw.social=social;
   // Everyone within a radius on the same level. Pass an array to reuse it.

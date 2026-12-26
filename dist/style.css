@@ -1405,3 +1405,78 @@ body:has(#pop:not([hidden])) #nearby{display:none!important}
 #panel .entry>div{flex-basis:135px}
 
 [data-input=keyboard] #interact kbd{display:block}
+
+/* The radio sleeve stays local until a station is opened. */
+#tune .album:has(img:not([src])){
+  background:radial-gradient(circle,#201833 5%,#ffdc8d 6% 23%,#141626 24% 40%,#39334b 41% 45%,#161728 46% 59%,#403953 60% 63%,#19172c 64%);
+}
+#cover:not([src]){visibility:hidden}
+body:not(.ready,.still) #backdrop{
+  background:radial-gradient(ellipse at 54% 92%,#935051,#372442 42%,#10172c 84%);
+}
+.gamepad :is(button,a,input,select):focus,.phone:focus-visible,.gamepad .phone:focus{
+  outline:3px solid #fff3bd;outline-offset:2px;box-shadow:0 0 0 3px #17132a;
+}
+#panel .scroller:focus{outline-offset:-7px;border-radius:18px}
+#panel button,#panel select,.preferencesBody label{min-width:0}
+#panel .headline{flex-shrink:0}
+#panel .headline>div{min-width:0}
+#panel .headline h2{overflow-wrap:anywhere}
+#panel .dismiss{flex:none}
+#playerConfirm button,#intermission button{white-space:normal;max-width:100%;height:auto;min-height:44px;padding-block:9px}
+#panel .preferencesBody label{flex-wrap:wrap}
+#panel .preferencesBody select{max-width:100%}
+#panel .preferencesBody input{min-width:120px}
+#panel :is(.legend button,.character button,.mapPin,.entry em,.nowPlaying p,.travel,.primary,.story,.phone h3,.wallet span,.character small,.waypoint b,.waypoint small,.journal p,.moment small),
+#intermission button,#playerConfirm button{
+  font-size:calc(13px * var(--text-scale,1));line-height:1.32;white-space:normal;overflow-wrap:anywhere;
+}
+#panel :is(.nowPlaying b,.wallet,.phoneTop span,.moment b,.passportText b){font-size:calc(15px * var(--text-scale,1))}
+#panel .mapPin{
+  width:100%;margin-top:12px;border:1px solid var(--edge);border-radius:16px;background:#ffffff0a;
+  justify-content:flex-start;text-align:left;padding:12px;color:#93f8da;
+}
+.mapPin span{display:grid;gap:4px}
+.mapPin small{color:#eee;font-size:1em}
+#panel .guide dl div{flex-wrap:wrap}
+#panel .app{position:relative}
+[data-unread]::after{
+  content:attr(data-unread);position:absolute;top:0;right:0;min-width:20px;padding:3px;
+  font:700 12px/1.2 DM,sans-serif;border-radius:20px;background:#94f6d0;color:#18152a;
+}
+#phoneButton{position:relative}
+#phoneButton[data-unread]::after{top:-4px;right:-5px}
+body:is([data-text="150"],[data-text="200"]) #panel:not(:has(#listBody)){
+  width:min(600px,100% - 2 * var(--gutter));max-width:none;
+}
+body:is([data-text="150"],[data-text="200"]) #panel .apps{grid-template-columns:repeat(3,minmax(0,1fr))}
+body:is([data-text="150"],[data-text="200"]) #panel :is(.entry,.place,.segmented){flex-wrap:wrap}
+body:is([data-text="150"],[data-text="200"]) #panel .entry>div{flex-basis:55%}
+body:is([data-text="150"],[data-text="200"]) #panel :is(.waypoint,.binding button){white-space:normal;overflow-wrap:anywhere}
+body:is([data-text="150"],[data-text="200"]) #panel .waypoint{flex-basis:60%}
+body:is([data-text="150"],[data-text="200"]) #panel .segmented button{flex-basis:44%}
+body:is([data-text="150"],[data-text="200"]) #panel .tally dd{flex-shrink:0}
+@media(max-width:630px){
+  body:is([data-text="150"],[data-text="200"]) #panel :is(.apps,.preferences){grid-template-columns:repeat(2,minmax(0,1fr))}
+  body[data-text="200"] #panel .preferences{grid-template-columns:1fr}
+  body[data-text="200"] #panel .binding{display:flex;flex-wrap:wrap}
+  body[data-text="200"] #panel .binding button{flex:auto}
+  body:is([data-text="150"],[data-text="200"]) #panel .character button{grid-column:1/-1}
+}
+
+#intermission[open]{display:flex;align-items:center;flex-direction:column;overflow:hidden}
+#intermission section{overflow:auto;overscroll-behavior:contain}
+#intermission button{flex:none}
+#panel .preferencesBody small{overflow-wrap:anywhere}
+@media(max-height:450px){
+  body[data-text="200"] #storyStart{max-width:200px}
+  body[data-text="200"] #storyStart i{display:none}
+  #playerConfirm,#intermission{width:min(790px,94vw);padding:12px 18px;line-height:1.2}
+  #playerConfirm button{margin-top:10px}
+  #panel:not(:has(#listBody)){top:var(--top);bottom:var(--bottom)}
+  #panel .scroller{padding-bottom:30px}
+  #panel .phone.crew .entry{padding-block:6px}
+  #panel .phone.crew .wallet{padding-bottom:4px}
+  #panel :is(.legend button,.mapPin){scroll-margin:8px}
+  #panel .passport canvas{max-height:calc(100dvh - 158px);width:auto;max-width:100%;margin-inline:auto}
+}

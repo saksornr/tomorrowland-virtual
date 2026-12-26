@@ -110,7 +110,7 @@ class Actor{
         face='cheer';
         if(wet>=1){
           this.to('laugh');people.say(this,'lost');
-          if(foe===journey)world.pay(12,'Water fight won');
+          if(foe===journey)world.pay(people.kit.prizes.take(6),'Water fight won');
           world.emit('fight',{target:p,by:foe,won:foe===journey,x:p.x,z:p.z});
         }else if(gun.level<=0||gone||this.clock>17||people.wetness(foe)>=1){
           this.to(gone?'calm':'laugh');

@@ -1,20 +1,27 @@
-// Free Roam story jobs: manages the 12-job arc around Run (job-run.js),
+// Free Roam story jobs: manages story jobs and contracts around Run (job-run.js),
 // island givers and all-day locals, progression, rewards, unlocks, phone
 // hooks, world markers/blips, and persistent saves.
-import {story,byId,locals as homeSpots,threads,optionsFor} from './missions.js';
+import {story,contracts,byId,locals as homeSpots,threads,optionsFor} from './missions.js';
 import {Run} from './job-run.js';
 import {checkpoint,resumePoint,restorePosition} from './job-checkpoint.js';
 import {Actor,named,isFriend,post,present} from './job-cast.js';
 import {Markers,Gates,hues} from './job-marker.js';
 import {obstacle,whole} from './job-rules.js';
 
+const catalogue=[...story,...contracts];
+const intros=['sound1','style1','street1'];
+const routes=new Map();
+for(const job of catalogue)for(const d of job.steps)if(d.do==='choose'){
+  for(const o of d.options)routes.set(d.flag+'='+o.value,{job:job.id,key:d.flag,value:o.value});
+}
 const reach=.48;
 const medalRank={bronze:1,silver:2,gold:3};
 const parTimes={
-  sound1:110,sound2:180,sound3:150,sound4:160,
-  style1:120,style2:130,style3:150,style4:170,
-  street1:140,street2:170,street3:150,
-  finale:300
+  sound1:345,sound2:390,sound3:380,sound4:365,
+  style1:335,style2:350,style3:395,style4:440,
+  street1:380,street2:515,street3:470,
+  finale:655,
+  sound5:145,sound6:155,style5:130,style6:120,street4:140,street5:170
 };
 const jobUnlocks={
   sound1:{id:'crew_badge',label:'Crew Badge'},
@@ -47,7 +54,7 @@ const medalFor=(def,elapsed,skipped)=>{
 };
 
 export const jobs=world=>{
-  const done=new Set();
+  const done=new Set(),visited=new Set();
   const best=new Map();
   const medals=new Map();
   const unlocks=new Set();
@@ -55,7 +62,18 @@ export const jobs=world=>{
   const counters={played:0,failed:0,skipped:0,replays:0,earned:0};
   const locals=new Map();
 
-  let pending=null,ending=null;
+  let pending=null,ending=null,restart=null;
+  // First ending follows the first photograph. In the replay menu a
+  // second finished Clean Shot route can unlock the other call for help.
+  const replayRoutes=()=>done.has('finale')?visited:null;
+  const crewRoom=()=>intros.filter(id=>done.has(id)).length>=2;
+  const completed=jobs=>jobs.filter(d=>done.has(d.id)).length;
+  function ledger(){
+    const counts={gold:0,silver:0,bronze:0};
+    for(const [id,m] of medals)if(done.has(id))counts[m]++;
+    return {story:{done:completed(story),total:story.length},contracts:{done:completed(contracts),total:contracts.length},
+      medals:counts,routes:{done:visited.size,total:routes.size}};
+  }
   let seed=1,entered=false,run=null,markers=null,gates=null,previousAct=null;
 
   // Raise both arms while carrying a job prop on foot.
@@ -85,13 +103,18 @@ export const jobs=world=>{
     return post(world,giver);
   }
 
+  let wanted=null;
+  function prefer(title){
+    const name=title?.split(' · ')[0];
+    wanted=catalogue.find(d=>d.title===name)?.id??wanted;
+  }
   // Next unlocked, unfinished job for each giver, deduplicated by giver.
   function availableByGiver(){
     const out=new Map();
-    for(const def of story){
+    for(const def of catalogue){
       if(done.has(def.id)||!isUnlocked(def))continue;
       const who=giverId(def);
-      if(!out.has(who))out.set(who,def);
+      if(!out.has(who)||def.id===wanted)out.set(who,def);
     }
     return out;
   }
@@ -100,7 +123,7 @@ export const jobs=world=>{
     const fresh=[];
     const own=jobUnlocks[def.id];
     if(own&&!unlocks.has(own.id)){unlocks.add(own.id);fresh.push(own)}
-    const group=threadUnlocks[def.thread];
+    const group=def.contract?null:threadUnlocks[def.thread];
     const members=threadJobs.get(def.thread)??[];
     if(group&&!unlocks.has(group.id)&&members.every(id=>done.has(id))){
       unlocks.add(group.id);fresh.push(group);
@@ -118,22 +141,23 @@ export const jobs=world=>{
   world.on('heat',e=>report({kind:'alarm',stars:e.stars}));
   world.on('hushed',e=>report({kind:'witness',action:e.kind,x:e.x,z:e.z}));
 
-  const payout=def=>done.has(def.id)?def.replayReward??Math.max(15,Math.round(def.reward*.4)):def.reward;
+  const payout=def=>done.has(def.id)?def.replayReward??Math.max(15,Math.round(def.reward*(def.contract?.4:.6))):def.reward;
 
   const hooks={
     facts:flags,
+    get routes(){return replayRoutes()},
     completed:id=>done.has(id),
     fact:key=>flags[key],
     restore:()=>restorePosition(world,pending),
     checkpoint(active){
       pending=checkpoint(active);
       world.save();
-      if(pending.id==='receipt')report({kind:'delivery',route:pending.route});
+      if(pending.job==='sound2'&&pending.id==='receipt')report({kind:'delivery',route:pending.route});
     },
     cue(cue,activeRun){
       if(cue==='dark')world.toast('The power just went out!');
       else if(cue==='show')world.toast('MainStage is back on!');
-      world.emit('cue',{id:cue,job:activeRun.def.id,ending:activeRun.flags.backup});
+      world.emit('cue',{id:cue,job:activeRun.def.id,ending:activeRun.flags.backup,end:activeRun.flags.end});
       report({kind:'venue',venue:'mainstage',cue});
     },
     done(finished){
@@ -145,6 +169,7 @@ export const jobs=world=>{
         world.storage?.set('sandbox-before-ending',world.saved);
         ending=finished.flags.backup;
       }
+      const wasOpen=crewRoom();
       done.add(def.id);
       const elapsed=Math.max(.1,finished.elapsed);
       const prevBest=best.get(def.id);
@@ -154,10 +179,11 @@ export const jobs=world=>{
       if(!prevMedal||medalRank[earned]>medalRank[prevMedal])medals.set(def.id,earned);
       // Only explicit choices become campaign facts. Scoring variables
       // such as cargo condition remain local to the attempt.
-      if(first)for(const step of def.steps){
+      for(const step of def.steps){
         if(step.do!=='choose')continue;
         const k=step.flag,v=finished.flags[k];
-        if(/^[a-z0-9_]+$/i.test(k)&&(typeof v==='string'||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)))
+        if(routes.has(k+'='+v))visited.add(k+'='+v);
+        if(first&&/^[a-z0-9_]+$/i.test(k)&&(typeof v==='string'||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)))
           flags[k]=v;
       }
       const fresh=grantUnlocks(def);
@@ -168,14 +194,20 @@ export const jobs=world=>{
       run=null;pending=null;
       if(reward>0)world.pay(reward,def.title);
       else world.save();
-      world.emit('job',{id:def.id,kind:'story',state:'done',title:def.title,objective:'',
+      if(reward>0)world.emit('payout',{job:def.id,amount:reward,first});
+      world.emit('job',{id:def.id,kind:'story',contract:!!def.contract,state:'done',title:def.title,objective:'',
         reward,medal:earned,best:best.get(def.id),time:elapsed,first,unlocks:fresh.map(u=>u.id)});
+      if(!wasOpen&&crewRoom()){
+        world.emit('crew',{open:true});
+        world.emit('say',{who:'bex',name:'Bex',radio:true,seconds:5,
+          text:'Two crews put your name down. Here’s the crew room key. Try the good chair.'});
+      }
       if(def.id==='finale'){
         world.emit('ending',{id:finished.flags.backup,first});
         hooks.cue('credits',finished);
       }
       if(fresh.length)world.toast('Unlocked: '+fresh.map(u=>u.label).join(', '));
-      if(first&&done.size===story.length)world.toast('All '+story.length+' island stories complete!');
+      if(first&&!def.contract&&completed(story)===story.length)world.toast('All '+story.length+' island stories complete!');
     },
     over(stopped,reason){
       const {def}=stopped;
@@ -185,7 +217,7 @@ export const jobs=world=>{
         counters.failed++;
         world.save();
       }
-      world.emit('job',{id:def.id,kind:'story',state:'failed',title:def.title,objective:'',reward:0,reason});
+      world.emit('job',{id:def.id,kind:'story',contract:!!def.contract,state:'failed',title:def.title,objective:'',reward:0,reason});
     }
   };
 
@@ -222,8 +254,8 @@ export const jobs=world=>{
   }
 
   function load(saved){
-    pending=null;ending=null;
-    done.clear();best.clear();medals.clear();unlocks.clear();
+    pending=null;ending=null;restart=null;
+    done.clear();visited.clear();best.clear();medals.clear();unlocks.clear();
     for(const k of Object.keys(flags))delete flags[k];
     counters.played=counters.failed=counters.skipped=counters.replays=counters.earned=0;
     seed=1;
@@ -238,7 +270,7 @@ export const jobs=world=>{
     }
     if(saved.medals&&typeof saved.medals==='object'){
       for(const [id,m] of Object.entries(saved.medals)){
-        if(byId.has(id)&&m in medalRank)medals.set(id,m);
+        if(byId.has(id)&&typeof m==='string'&&Object.hasOwn(medalRank,m))medals.set(id,m);
       }
     }
     if(Array.isArray(saved.unlocks)){
@@ -259,7 +291,15 @@ export const jobs=world=>{
       ending=['crowd','guards','solo'].includes(saved.ending)?saved.ending:
         flags.vance==='poster'?'crowd':flags.vance==='security'?'guards':'solo';
     }
-    const point=resumePoint(saved.checkpoint,world.field,flags);
+    // A Sprint 2 save knows the first route only. Never infer replay choices.
+    const recorded=new Set(Array.isArray(saved.routes)?saved.routes:[]);
+    for(const [key,r] of routes)if(done.has(r.job)&&(flags[r.key]===r.value||recorded.has(key)))visited.add(key);
+    const cp=saved.checkpoint,job=byId.get(cp?.job);
+    if(job&&isUnlocked(job)&&typeof cp.id==='string'&&cp.id&&!job.steps.some(d=>d.checkpoint===cp.id)){
+      restart=job;
+      return;
+    }
+    const point=resumePoint(cp,world.field,flags,replayRoutes());
     if(point){
       const def=byId.get(saved.checkpoint.job);
       if(isUnlocked(def)&&!done.has(def.steps[point.index].unlessDone))pending=saved.checkpoint;
@@ -272,7 +312,7 @@ export const jobs=world=>{
       checkpoint:pending,
       best:Object.fromEntries(best),
       medals:Object.fromEntries(medals),
-      flags:{...flags},
+      flags:{...flags},routes:[...visited],
       unlocks:[...unlocks],
       stats:{...counters},
       seed
@@ -290,8 +330,13 @@ export const jobs=world=>{
   }
 
   function afterEnter(){
-    if(pending&&!run){
-      const point=resumePoint(pending,world.field,flags);
+    if(restart&&!run){
+      const def=restart;
+      restart=null;
+      launch(def);
+      world.toast(def.title+' changed. Restarting from the briefing.');
+    }else if(pending&&!run){
+      const point=resumePoint(pending,world.field,flags,replayRoutes());
       if(point&&restorePosition(world,point)){
         launch(byId.get(pending.job),point);
         world.toast('Resumed '+run.def.title+' · '+run.current.objective);
@@ -406,13 +451,13 @@ export const jobs=world=>{
   }
 
   function list(){
-    return story.map(def=>{
+    return catalogue.map(def=>{
       const unlocked=isUnlocked(def);
       const who=giverId(def),spot=giverSpot(who);
       const ownUnlock=jobUnlocks[def.id]?.id??null;
       return {
         id:def.id,
-        kind:'story',
+        kind:'story',contract:!!def.contract,
         thread:def.thread,
         threadName:threads[def.thread]??def.thread,
         title:def.title,
@@ -421,7 +466,7 @@ export const jobs=world=>{
         detail:def.summary,
         brief:def.summary,
         reward:payout(def),
-        choices:def.steps.filter(d=>d.do==='choose').map(d=>({id:d.flag,values:optionsFor(d,flags).map(o=>o.value)})),
+        choices:def.steps.filter(d=>d.do==='choose').map(d=>({id:d.flag,values:optionsFor(d,flags,replayRoutes()).map(o=>o.value)})),
         needs:def.needs??[],
         locked:unlocked?false:lockReason(def),
         available:unlocked,
@@ -439,7 +484,8 @@ export const jobs=world=>{
   function stats(){
     const goldCount=[...medals.values()].filter(m=>m==='gold').length;
     return [
-      {label:'Story jobs done',value:done.size+' / '+story.length},
+      {label:'Contracts done',value:completed(contracts)+' / '+contracts.length},
+      {label:'Story jobs done',value:completed(story)+' / '+story.length},
       {label:'Gold medals',value:goldCount},
       {label:'Job coins earned',value:counters.earned},
       {label:'Unlocks earned',value:unlocks.size},
@@ -452,10 +498,13 @@ export const jobs=world=>{
     id:'jobs',
     load,save,enter,afterEnter,leave,update,frame,command,offer,blips,
     list,start,abandon,stop:abandon,
-    choose:i=>run?.choose(i)??false,
+    choose:i=>run?.choose(i)??false,prefer,
     retry:()=>run?.retry()??false,
     skip:()=>run?.skip()??false,
-    completion:()=>done.size/story.length,
+    completion:()=>completed(story)/story.length,
+    ledger,
+    get crewRoom(){return crewRoom()},
+    get running(){return run?.state==='active'},
     stats,
     isDone:id=>done.has(id),
     isUnlocked:id=>{const d=byId.get(id);return !!d&&isUnlocked(d)},
@@ -466,7 +515,7 @@ export const jobs=world=>{
     get ending(){return ending},
     get flags(){return {...flags}},
     get unlocks(){return [...unlocks]},
-    get count(){return done.size},
+    get count(){return completed(story)},
     get total(){return story.length},
     get completed(){return [...done]}
   };

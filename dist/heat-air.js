@@ -206,6 +206,9 @@ export function skyWatch(world,squad){
     for(;n<lamps.length;n++)lamps[n].visible=false;
   }
   return {update,frame,drone:d,
+    warm(){
+      if(!model){build();model.visible=model.userData.pool.visible=false}
+    },
     get sees(){return d.active&&d.sees},
     // Water in the electronics. True once it gives up.
     splash(amount){

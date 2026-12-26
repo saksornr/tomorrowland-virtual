@@ -257,6 +257,7 @@ export class Journey {
     this.zoom=1;this.stop();
   }
   race(){
+    if(this.ride){const ride=this.ride;this.ride=null;ride.vacate?.(this)}
     this.first=this.walkingView;
     this.board(line.x,line.z,facing(line,gates[0]));
     this.trial={index:0,time:0};

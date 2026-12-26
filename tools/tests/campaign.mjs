@@ -2,7 +2,10 @@ import {assert,createWorld} from './harness.mjs';
 import {jobs} from '../../dist/jobs.js';
 import {ports} from '../../dist/routes.js';
 import {story} from '../../dist/missions.js';
+import {playStep as play} from '../finale-play.mjs';
 
+let seed=327;
+Math.random=()=>{seed=seed*16807%2147483647;return seed/2147483647};
 const backupKey='sandbox-before-ending';
 function open(saved={cash:0},dispatch=false){
   const calls=[];
@@ -33,108 +36,6 @@ function reopen(w){
   return next;
 }
 
-function play(w,choices){
-  const {world,j,journey:p,run}=w,a=j.active,d=a.data,step=a.step;
-  const tick=()=>run(1/30,30);
-  const go=(t=j.current.target)=>{
-    const x=t.x,z=t.z;
-    const n=Math.ceil(Math.hypot(x-p.x,z-p.z)/.45);
-    for(let i=Math.max(1,n);i>0&&a.step===step;i--){
-      assert(p.reset({x:p.x+(x-p.x)/i,z:p.z+(z-p.z)/i}),d.checkpoint??d.text);
-      run(.25,4);
-    }
-  };
-  const use=()=>{
-    const o=j.offer(p);
-    assert(o,j.current.objective+' at '+p.x+', '+p.z);
-    o.use();tick();
-  };
-  const lines=()=>{
-    for(let i=0;i<24&&a.step===step&&a.talk.active;i++){a.talk.skip();tick()}
-  };
-  switch(d.do){
-    case 'talk':go();use();lines();break;
-    case 'say':lines();break;
-    case 'choose':{
-      lines();
-      const i=d.options.findIndex(o=>o.value===choices[d.flag]);
-      assert(i>=0,d.flag);
-      assert(j.choose(i));tick();lines();break;
-    }
-    case 'ride':tick();break;
-    case 'goto':go();break;
-    case 'deliver':
-      if(d.prop==='amp')assert.equal(a.time,j.isDone('street1')?65:50);
-      for(let i=0;i<6&&a.step===step;i++){
-        go();
-        if(d.verb&&a.step===step)use();
-      }
-      break;
-    case 'collect':
-      if(d.prop==='gem')assert.equal(a.time,null);
-      if(d.help)assert.equal(step.total,choices.backup==='guards'?1:4);
-      for(let i=0;i<12&&a.step===step;i++){
-        go();
-        if(d.verb&&a.step===step)use();
-      }
-      break;
-    case 'photo':
-      for(const q of d.shots){
-        go();
-        const look=a.where(q.of);
-        p.yaw=Math.atan2(p.x-look.x,p.z-look.z);use();
-      }
-      break;
-    case 'hold':
-      go();
-      for(let i=0;i<100&&a.step===step;i++){lines();run(.2,30)}
-      break;
-    case 'chase':
-      for(let i=0;i<20&&a.step===step;i++)go();
-      break;
-    case 'stunt':
-      go();
-      for(let i=0;i<3;i++){assert(p.jump());run(.75,30)}
-      break;
-    case 'lose':
-      assert(p.reset({x:-7.2,z:1.9}));run(4.2,30);break;
-    case 'soak':
-      if(d.help)assert.equal(step.total,choices.backup==='crowd'?1:3);
-      for(let i=0;i<6&&a.step===step;i++){
-        go();use();use();
-      }
-      break;
-    case 'brawl':
-      for(let i=0;i<10&&a.step===step;i++){go();use()}
-      break;
-    case 'protect':
-      for(let i=0;i<500&&a.step===step;i++){
-        run(.1,30);
-        for(const actor of a.crew)world.emit('soak',{target:actor.puppet,amount:1,by:p});
-      }
-      break;
-    case 'dance':
-      go();use();
-      for(let i=1;i<=400&&a.step===step;i++){
-        p.stop();
-        if(i>=60&&i%15===0){
-          const prompt=j.current.objective;
-          p.forward=prompt.includes('up')?1:prompt.includes('down')?-1:0;
-          p.right=prompt.includes('right')?1:prompt.includes('left')?-1:0;
-        }
-        tick();
-      }
-      break;
-    case 'escort':{
-      go();
-      const dao=[...a.crew].find(actor=>actor.id==='dao');
-      dao.puppet.place(p.x,p.z);tick();break;
-    }
-    default:assert.fail(d.do);
-  }
-  assert.notEqual(j.current?.state,'failed',a.def.id+' '+d.do+' '+j.current?.reason);
-  assert(a.step!==step,a.def.id+' '+d.do+' '+d.text);
-}
 
 const orders=['sound style street','sound street style','style sound street','style street sound','street sound style','street style sound'];
 const snapshots=new Map();
@@ -142,6 +43,9 @@ for(const [i,order] of orders.entries()){
   const backup=['crowd','guards','solo'][i%3];
   const choices={cable:'spare',gems:'steady',soup:'walk',drum:'badge',floor:'fight',
     vance:backup==='guards'?'security':'poster',paint:['disguise','dance','lane'][i%3],
+    feed:i%2?'live':'local',debt:i%2?'duel':'tips',source:i%2?'cover':'witness',valve:i%2?'band':'archive',
+    pattern:i%2?'sky':'sea',garden:i%2?'roots':'cuttings',class:i%2?'new':'rain',colour:i%2?'wear':'show',
+    fare:i%2?'line':'bait',broadcast:i%2?'edit':'raw',load:i%2?'flags':'cart',
     generator:['crew','road','waterfront','road','crew','waterfront'][i],backup,end:i%2?'fight':'tape'};
   let w=open(),earned=0;
   for(const thread of [...order.split(' '),'finale']){
@@ -149,7 +53,7 @@ for(const [i,order] of orders.entries()){
       assert(w.j.start(job.id),job.id);
       while(w.j.active){
         const cp=w.j.active.data.checkpoint;
-        if(cp&&job.id!=='sound2'){
+        if(cp){
           const key=job.id+'/'+cp;
           if(!snapshots.has(key))snapshots.set(key,w.store.get('sandbox'));
           if(i<3||cp==='cool'||cp==='starter')w=reopen(w);
@@ -161,8 +65,8 @@ for(const [i,order] of orders.entries()){
             assert.equal(w.world.puppets.list.size,before);
             if(cp==='cool'&&backup!=='solo')assert(w.calls.includes(backup));
           }
-          if(cp==='wash')assert(w.calls.includes('coat'));
-          if(cp==='help')assert.deepEqual(w.j.active.data.options.map(o=>o.value),[choices.vance==='poster'?'crowd':'guards','solo']);
+          if(job.id==='style4'&&cp==='wash')assert(w.calls.includes('coat'));
+          if(job.id==='finale'&&cp==='help')assert.deepEqual(w.j.active.data.options.map(o=>o.value),[choices.vance==='poster'?'crowd':'guards','solo']);
         }
         play(w,choices);
       }
@@ -195,14 +99,14 @@ for(const [i,order] of orders.entries()){
   assert(w.j.start('sound3'));
   while(w.j.active)play(w,choices);
   assert.equal(w.j.flags.vance,oldPhoto);
-  assert.equal(w.world.cash,earned+60);
+  assert.equal(w.world.cash,earned+141);
   assert(w.j.start('finale'));
   choices.backup=backup==='solo'?'crowd':'solo';
   choices.end=choices.end==='tape'?'fight':'tape';
   while(w.j.active)play(w,choices);
   assert.deepEqual(w.j.flags,flags);
   assert.equal(w.j.ending,backup);
-  assert.equal(w.world.cash,earned+60+400);
+  assert.equal(w.world.cash,earned+141+400);
   assert.deepEqual(w.store.get(backupKey),before);
   assert.deepEqual(w.events.filter(e=>e.type==='ending').map(e=>[e.id,e.first]),[[backup,true],[choices.backup,false]]);
 }
@@ -254,8 +158,8 @@ for(const [id,power] of [['cool','dark'],['breakers','backup'],['confront','back
   assert.equal(w.j.current.state,'failed');
   assert(w.j.retry());
   assert(w.journey.field.floor(w.journey.x,w.journey.z));
-  while(w.j.active)play(w,{});
-  assert.equal(w.world.cash,180);
+  while(w.j.active)play(w,{load:'cart'});
+  assert.equal(w.world.cash,370);
 }
 {
   const w=open(snapshots.get('street3/crossing'));
@@ -277,5 +181,65 @@ for(const [id,power] of [['cool','dark'],['breakers','backup'],['confront','back
   while(w.j.active)play(w,{backup:'crowd',end:'tape'});
   assert.equal(w.j.ending,'crowd');
   assert.equal(w.world.cash,cash+1000);
+}
+// JSON fields from the shipped Sprint 2 build, a18f9c6. These predate
+// the route ledger, contracts and checkpoints in the introductory jobs.
+{
+  const saved={cash:310,jobs:{done:['sound1'],ending:null,checkpoint:{job:'sound2',id:'theft',route:'pursuit',
+    elapsed:142.69999999999618,skipped:0,at:{x:-12.621172768246295,z:1.0841831145409755,yaw:1.2513288304903327},slot:null},
+    best:{sound1:99.6},medals:{sound1:'gold'},flags:{cable:'spare'},unlocks:['crew_badge'],
+    stats:{played:1,failed:0,skipped:0,replays:0,earned:60},seed:3}};
+  for(const removed of [false,true]){
+    const data=structuredClone(saved);
+    if(removed)data.jobs.checkpoint.id='retired-step';
+    const {world,notes,store}=createWorld({saved:data}),j=world.byId.jobs;
+    assert(j.running);
+    assert.equal(j.current.id,'sound2');
+    assert.equal(world.cash,310);
+    assert.equal(j.active.data.checkpoint,removed?'briefing':'theft');
+    assert.equal(j.active.flags.drum,removed?undefined:'pursuit');
+    assert.equal(j.ledger().routes.done,1);
+    assert.equal(notes.some(t=>/restarting from the briefing/i.test(t)),removed);
+    world.leave();
+    const {routes,...snapshot}=store.get('sandbox').jobs;
+    assert.deepEqual(routes,['cable=spare']);
+    if(!removed)assert.deepEqual(snapshot,saved.jobs);
+    else{
+      assert.equal(snapshot.checkpoint.id,'briefing');
+      assert.deepEqual(snapshot.stats,saved.jobs.stats);
+      assert.deepEqual(snapshot.done,saved.jobs.done);
+      assert.deepEqual(snapshot.flags,saved.jobs.flags);
+    }
+  }
+}
+for(const id of ['sound4/deliver','street1/soup','style2/blossoms','sound3/sleeve']){
+  const saved=structuredClone(snapshots.get(id));
+  const base=open(saved).j.current.timer;
+  assert(base>0);
+  const w=createWorld({only:[()=>({id:'crew',perk:name=>name==='delivery'?.25:0}),jobs],saved});
+  assert.equal(w.world.byId.jobs.current.timer,base*1.25);
+  w.world.leave();
+}
+// A first ending keeps its original helper. A replay after a second
+// photograph must let a single save earn every route milestone.
+{
+  const w=open(snapshots.get('finale/help'));
+  const old=w.j.flags.vance;
+  const other=old==='poster'?'security':'poster';
+  assert.equal(w.j.current.options.length,2);
+  const data=w.store.get('sandbox');
+  data.jobs.routes.push('vance='+other);
+  assert.equal(open(data).j.current.options.length,2);
+  data.jobs.done.push('finale');
+  data.jobs.ending='solo';
+  const replay=open(data);
+  assert.equal(replay.j.current.options.length,3);
+  assert(replay.j.choose(other==='security'?1:0));
+  while(replay.j.active.talk.active)replay.j.active.talk.skip();
+  replay.run(.1,10);
+  const next=reopen(replay);
+  assert.equal(next.j.active.flags.backup,other==='security'?'guards':'crowd');
+  assert.equal(next.j.ending,'solo');
+  assert.equal(next.j.flags.vance,old);
 }
 console.log('Campaign passed.');

@@ -73,13 +73,27 @@ The island reacts to what you do. Press **K** or tap the phone to see jobs, game
 
 Try **Phone → Games → Grand Island Loop** to start in a buggy facing the next gate. At Hoops, Knock Em Down or Ring The Bell, press **F**, pull **RT** or tap the attack button when the meter reaches gold.
 
-- **Jobs and games.** Gold diamonds on the map are the 12 story jobs and violet stars are games. Play island races, the water slalom, stunt ramps, carnival stalls and the dance-off, hunt collectibles and buy properties for passive income. The objective, its timer and your progress appear at the top, and a marker shows the way. After a failed job, the phone lets you try again.
+- **Jobs and games.** Gold diamonds mark the 12 story jobs. Blue flags mark six optional contracts, two per thread. Choose **Phone → Jobs** to check requirements and replay pay. Violet stars mark games. Play island races, the water slalom, stunt ramps, carnival stalls and the dance-off, hunt collectibles and buy properties for passive income. The objective, its timer and your progress appear at the top, and a marker shows the way. After a failed job, the phone lets you try again.
 - **Fist fights.** Punch with **F** or the left mouse button. Hold **Q** to block, or press it while moving to dodge. Step into the West Gardens boxing ring for ranked rounds, or heal up at the First Aid tents. The left arc around the radar is your health and the right one your stamina.
 - **Water.** Pick a water toy with **Z**, the mouse wheel or **1–7**. Hold **F** or the left button to spray or throw, and **X** or the right button to aim. Buy toys and upgrades at the Soaker Shack, grab special pours at the Fizz Bar and join a match at the Splash Zone. The panel on the right shows the tank and the pressure. Pump with **R**, and hold it at a blue drop on the map to refill.
 - **Vehicles.** Cyan squares are vehicles. Get in or out with **E**. **Space** is the handbrake and **H** the horn. Jet skis wait at the water.
 - **Security.** Trouble brings up to five stars. The stars blink while security is searching. Keep out of sight and away from the search area on the radar until they go out. Getting caught costs a fine.
 
 The passport map shows the same markers. Use the buttons below it to choose which kinds appear on the map and the radar. Select any place on the map to pin it. First-time tips explain each activity when you first meet it, and **Phone settings** can show them again.
+
+### Crew room and side work
+
+Finish the opening job in any two of Sound, Colours and Street. Look for the house on the radar or pin **Crew room** in the passport. The green tent is east of the festival gate, just north of the race starts. Walk up to its sign and press **E**, **X** on a controller, or the gold action button. **Phone → Crew room** lists the prices anywhere. Buy upgrades at the counter.
+
+| Upgrade | Coins | Effect |
+| --- | ---: | --- |
+| Market pass | 260 | Island shop prices drop by 20%. The phone shows the discounted price. |
+| Tool bench | 175 | Parked repairs take half as long. |
+| Costume rack | 145 | Disguises last 30% longer. |
+| Dispatch desk | 220 | Timed deliveries allow 25% more time. |
+| Medic bag | 110 | First aid costs half as much. |
+
+A cross on the radar marks an incident. Follow the objective to help or walk away. **Phone → Messages** keeps notes from the crew. **Phone → Ledger** tracks the story, contracts, different routes finished on replays, job medals, six kinds of incident, venues, upgrades and 15 milestones. Existing saves get credit for completed work and recorded choices.
 
 ### Settings and story progress
 
@@ -89,12 +103,14 @@ Use the gear or open **Phone → Settings → All settings and controls**. Chang
 
 - **Display** offers full screen where supported, resolution from 50% to 100% and a frame cap of 30, 60 or off. Off leaves pacing to the renderer and browser.
 - **Audio** adjusts master volume and the music, effects, ambience and voices separately. Turn on Island sounds for the world mix. External streaming players have their own controls.
-- **Access** adjusts HUD and panel text, subtitles, motion, and hold or toggle for aim, block and sprint. Motion follows the browser’s reduced motion preference until you change it.
+- **Access** adjusts HUD and panel text from 100% to 200%, subtitles, motion, and hold or toggle for aim, block and sprint. Motion follows the browser’s reduced motion preference until you change it.
 - **Controls** lets you select a key or pad button and press its replacement. Choose **Swap** to exchange occupied bindings. Escape or B cancels. The phone always has a shortcut, and menus keep their standard navigation. **Reset controls** restores the bindings below.
 - **Story → New game** starts Free Roam over after confirmation. Jobs, choices, tokens, equipment, vehicles and game records are replaced. The passport, album, friends, plans and settings stay. **Restore backup** replaces the current story with the one saved before the last new game.
 - **Guide** lists your current controls. When you leave the tab or disconnect an active controller, choose **Resume** to continue. Press Enter, Escape, A or B or tap the button to leave the ending credits.
 
 The dashed circle on the radar and map marks the search area. Arrows mark potential exits. Watch suspicion and disguise time on the HUD. Check the phone or passport for venue control. **N** marks Nimbus, **?** means contested and **✓** means free.
+
+Use **Tab** and **Shift+Tab** or the D-pad to move between controls. Press **Enter** or **A** to choose and **Escape** or **B** to go back. D-pad left and right adjust sliders and lists. **LB** and **RB** scroll panels. Up and down scroll messages, the ledger and the credits. Choose **Phone → Pause** for a break. With a keyboard you can also press **Pause** in Free Roam.
 
 ### Default controls
 
@@ -128,6 +144,7 @@ The dashed circle on the radar and map marks the search area. Arrows mark potent
 | Dance or raise hands in a crowd | G | RB |
 | Talk in first person | T or click a guest | D-pad right near a guest |
 | Festival friends | J | Friends in the phone |
+| Choose a job answer | 1–4 | D-pad left, right, down or up |
 | Choose a reply | Number keys or click | D-pad, then A |
 | End a dance or step back | Escape | B |
 | Open the passport | M | Menu, then D-pad and A |
@@ -211,12 +228,12 @@ Character detail loads independently. A slow or failed download leaves a lighter
 - Drag to orbit, scroll or pinch to zoom. Shift-drag or use two fingers to pan. Select a venue on the map or switch from the venue menu. The address keeps the selected stage, lighting preset and camera.
 - In an orbit view, use the arrow keys to rotate, W A S D to pan and + and − to zoom. F requests full screen outside Free Roam. Space toggles the current player outside Free Roam.
 - Open the lighting menu at a stage or in Free Roam. Select a preset or drag **Festival time** to a particular minute. Play advances four festival minutes per second for a six-minute day. Links containing `time-HHMM` hold a time and `cycle-HHMM` start a running clock.
-- Turn on **Island sounds** with the speaker button in Free Roam or Attendee POV. The V key also works at the light desk. Listen for changes in footfall, crowd noise, boat speed and nearby music. In Free Roam you also hear fights, water, vehicles, security and jobs. Island Radio takes over the music while playing. Its volume slider controls both.
+- Turn on **Island sounds** with the speaker button in Free Roam or Attendee POV. The V key also works at the light desk. Listen for changes in footfall, crowd noise, boat speed and nearby music. Try clapping near a tent, on a pier, in the plaza and by the stage. The island mixes short stereo reflections from nearby surfaces when the browser supports them. In Free Roam you also hear fights, water, vehicles, security and jobs. Island Radio takes over the music while playing. Its volume slider controls both.
 - Start Island Radio to hear a different synthesized track for each venue. With Music sync and Motion enabled, the MainStage sunset show follows the arrangement and switches to blue during the drops. Midnight holds the blue show. The audio clock drives the cue sheet, including after seeking.
 - Filter Lineup by day or venue and use the heart to save a set. My Plan marks overlapping picks. The planner, passport, outfit, best time and preferences use browser storage when available. Clearing site data removes them.
 - Each photo saves a clean PNG. For a challenge shot, the album also keeps a smaller copy in browser storage when available. Retaking a shot replaces its album copy. Switching browsers or moving an offline file may start a new collection.
 - Auto selects a graphics preset. Lite caches stationary color and depth, cuts the pixel budget and keeps a moving subset of the crowd. High and Ultra redraw the full scene. All modes select actor detail from the height in screen pixels and keep the same number of people in the scene. Motion can be disabled independently and defaults to the device's reduced-motion preference.
-- Free Roam and walking in Attendee POV use WebGPU on hardware GPUs and fall back automatically to WebGL 2. Add `?renderer=webgpu` or `?renderer=webgl` to force a backend. A responsive gallery covers initial loading and browsers without 3D support, including context loss. A fresh page load retries the renderer. Stage switching, camera presets, lighting presets, radio and planner remain available in gallery mode.
+- Free Roam and walking in Attendee POV use WebGPU on hardware GPUs and fall back automatically to WebGL 2. Add `?renderer=webgpu` or `?renderer=webgl` to force a backend. Gallery stills load on demand if 3D is unavailable or the graphics context is lost. A fresh page load retries the renderer. Stage switching, camera presets, lighting presets, radio and planner remain available in gallery mode.
 
 ## Ray tracing
 
@@ -249,7 +266,7 @@ The renderer uses WebGPU by default on hardware GPUs, with automatic WebGL 2 fal
 - `fountain.js` simulates arcing jets, droplets and impact rings at the Sun Fountain. `desk.js` builds the control surface. `show.js` records cue combinations and follows the playback clock across seeks and track changes.
 - `journey.js`, `routes.js`, `terrain.js`, `navigation.js`, `directions.js` and `coastal.js` handle motion, collision, routes, rides and the race. `soundscape.js` and `stage-audio.js` position the sound sources around the listener. `effects-audio.js` synthesizes the Free Roam effects for the same mix.
 - `journal.js` checks the activity at exposure time, stores the six photos locally and lays out the souvenir.
-- `actions.js` turns keys, mouse, touch and controller input into named actions. `hud.js`, `phone.js`, `roam-ui.js` and `hud.css` draw the Free Roam display, the phone and the maps.
+- `actions.js` turns keys, mouse, touch and controller input into named actions. `hud.js`, `phone.js`, `roam-ui.js` and `hud.css` draw the Free Roam display, the phone and the maps. `crew-room.js` runs the upgrade counter and builds the inbox and ledger from game progress.
 - `app.js`, `view.js`, `preview.js`, `controls.js`, `data.js`, `radio.js` and `schedule.js` contain navigation, preset lenses, user input, audio and planning. The game assets load from the site itself. The optional streaming players connect to their providers on demand. The About link opens the official photographs on request.
 
 The timetable and player are in `timetable.js`, `schedule.js`, `concert.js`, `stream.js` and `audio-stream.js`. Recording IDs, source labels and timing live in `videos.js`, `recordings.js`, `mixes.js` and `set-clock.js`. Run `node tools/concert.mjs` for the schedule, source and clock checks.
@@ -258,7 +275,9 @@ The timetable and player are in `timetable.js`, `schedule.js`, `concert.js`, `st
 
 Run `node tools/test.mjs` for the Node suites. With Playwright Chromium available, run `node tools/dev/opening.mjs keys /tmp` for the three opening jobs from a fresh map. Use `portrait`, `landscape` or `pad` in place of `keys` for touch or a simulated standard controller. Each run uses real-time input, reads the minimap route and saves captures in the requested directory. Software rendering can take several minutes per run.
 
-Use `node tools/dev/opening.mjs ui /tmp` for large-text panel fixtures and `node tools/dev/opening.mjs audio` for offline Web Audio measurements. The audio check measures four probes through the mixer, the finale cues and a combined sample with a local voice and stage feed. It excludes system audio, external players and hardware output.
+Use `node tools/dev/opening.mjs load` for cold Free Roam startup, or pass an exported `dist` directory after `load` for comparison. It counts requests and completed response body bytes at the first ready frame with an active world, then verifies that W moves the player.
+
+Use `node tools/dev/opening.mjs ui /tmp` for large-text panel fixtures and `node tools/dev/opening.mjs audio` for offline Web Audio measurements. The audio check measures four probes through the mixer, the finale cues and a combined sample with a local voice and stage feed. It also compares dry and reflected peaks at four locations and measures the stereo tails under mute and dialogue. It excludes system audio, external players and hardware output.
 
 ## Check or rebuild assets
 

@@ -3,13 +3,13 @@
 import {clamp} from './model.js';
 
 const {abs,hypot,atan2,round,max}=Math;
-export function stunts(world,api){
+export function stunts(world,api,awards){
   let chain=0,rest=0,slide=0,slip=0,quiet=0,wheel=0,calls=0;
   function award(v,title,points,extra={}){
     chain=rest>0?Math.min(4,chain+.5):1;rest=5.5;
     const score=round(points*chain/10)*10;
     world.emit('stunt',{title,score,chain,x:v.x,y:v.y,z:v.z,speed:hypot(v.vx,v.vz),vehicle:v,air:0,spin:0,...extra});
-    world.pay(clamp(round(score/20),1,75),'stunt');
+    world.pay(awards.take(clamp(round(score/45),1,12)),'stunt');
   }
   function endSlide(v){
     if(slide>.75)award(v,slide>2.4?'Epic drift':slide>1.4?'Long drift':'Drift',70*slide+90*slip/slide);

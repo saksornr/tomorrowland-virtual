@@ -1,11 +1,11 @@
 # Realism engineering notes
 
-The [release plan](REALISM.md) owns scheduling and scope. These investigations use develop at `7444f4f` as the baseline. Hardware measurements remain open.
+The [release plan](REALISM.md) owns scheduling and scope. The earlier investigations use develop at `7444f4f` as the baseline. Sprint 3 uses `a18f9c6`. Hardware measurements remain open.
 
 ## Progress on develop
 
 - R0 now has a reference runner. Run `node tools/dev/reflections.mjs` for wet Tidal at sunset or add `--all` for all 12 combinations of view, cue and rain. Add `--software` for Chromium with SwiftShader. The JSON buckets group pixels by minimum reference luminance and report the sums of rendered and reference luminance.
-- R4 now keeps each guest’s mesh stable within 6% on either side of each size threshold. The three crowd detail shaders also use the pearl’s position for rim light at Tidal. Cross-fades and brightness matching are still open.
+- R4 now keeps each guest’s mesh stable within 6% on either side of each size threshold. The three crowd detail shaders also use the pearl’s position for rim light at Tidal. Sprint 3 adds a quarter-second dithered transition and measures brightness below.
 - The table below records separate R1 experiments on SwiftShader at 320 × 180, quality 1, gold, wet, 48 reference samples and 31 additional frames. The reference mean was 0.1846 over 21,548 pixels.
 
 | Experiment | Mean | Error | Flicker |
@@ -196,3 +196,83 @@ One complete WebGL 2 submission per case in Chromium with SwiftShader, 320 × 18
 | MainStage | 5 | 381 → 382 | 1,824,230 → 1,824,638 |
 | Grove | 0 | 247 → 248 | 927,580 → 927,988 |
 | Grove | 5 | 258 → 259 | 950,271 → 950,679 |
+
+## Sprint 3 · Browser Island
+
+Tests here compare a separate `git archive a18f9c6` export with a copy carrying the Island changes, the new system registrations and the crew provider. Campaign and the browser shell stay at the baseline for those comparisons. The long mixed soak and incident captures use the shared checkout. All browser figures are Chromium with SwiftShader via `tools/browser.mjs`. Host load varied substantially. These are software results only.
+
+### First use of a shader
+
+Free Roam queues hidden scene materials and reusable effect samples in idle callbacks after the first draw. It submits one new variant per callback. WebGL 2 compiles against the same linear target type as the HDR lens. The earlier canvas-only attempt still linked ten programs on the route and was dropped. WebGPU uses asynchronous pipeline creation with the same layout, render targets and depth state as live draws. A draw that arrives first can still build a pipeline synchronously.
+
+The cold run intercepted `linkProgram` or both render pipeline creation methods. Seed 8118 started at the gate at sunset, quality 1, 320 × 180, reduced motion, tracing off. After people loaded, the paused view had four frames and 3.4 s to prepare. The test then moved to Tidal, Grove and MainStage, started a west race, fired a pistol with sparks and raised a five-star alarm. Counts in route order are requests during the first draw of each step. The warm count includes all requests since navigation, including 31 WebGPU post-processing requests.
+
+| Renderer | First world draw | Requests before route | Late requests before → after | Median navigation to ready, s |
+| --- | ---: | ---: | --- | ---: |
+| WebGL 2 | 34 → 34 | 37 → 59 | 1, 0, 0, 1, 4, 4 → all 0 | 8.549 → 8.894 |
+| WebGPU | 35 → 35 | 68 → 92 | 1, 0, 0, 1, 4, 4 → all 0 | 10.119 → 9.892 |
+
+The route and two additional cold launches per build completed without browser or validation errors. Preparation shifted work off the measured route and requested some variants the route never used. First-draw request counts were unchanged across all launches. Median time to the ready class rose by 345 ms on WebGL and fell by 227 ms on WebGPU. The ranges overlapped on each backend. Three loads under variable contention cannot establish how noticeable the difference will be. Other cameras, rare effects and immediate travel before idle work finishes can still compile on demand.
+
+After the alarm, 12 small turns gave the following wall times in ms, median / p95. Draw callback time includes driver backpressure. Intervals are between successive draw starts. With only 11 intervals the p95 is the maximum.
+
+| Renderer | Draw callback before → after | Interval before → after |
+| --- | ---: | ---: |
+| WebGL 2 | 10.8 / 37.0 → 11.7 / 27.2 | 4,700 / 9,659 → 5,391 / 10,544 |
+| WebGPU | 11.2 / 28.4 → 16.9 / 36.0 | 1,621 / 1,764 → 2,099 / 2,251 |
+
+Long stalls remain on this software renderer even with zero late links. The first WebGL race draw took 7.64 s. Pipeline counts alone cannot establish smooth frame delivery.
+
+### R4 · Changing crowd detail
+
+The five instanced shapes retain the 6% hysteresis on either side of a threshold. Visible guests keep their selection for at least one second. For 0.25 seconds after a change the old and new meshes draw with opposite tests against the same screen-space noise. Only those two small batches need the discard shader. They write ordinary opaque depth and use the same lighting as the steady crowd. There is no translucent sorting. A first version put discard in every crowd fragment, including stationary guests. It was removed after high software frame intervals.
+
+The 36-float source rows, guest IDs and social lookups stay unchanged. The transition upload adds one signed coverage value. A guest must be visible in the instanced pass on successive draws to participate. Guests moving to individual animation, conversations, photos or borrowed puppet slots have just one owner. Lite, reduced motion, missing animation clocks, explicit camera cuts, changes of mode, eye jumps over two world units and turns over 60° switch immediately. The static concert camera keeps updating until the last fade ends.
+
+The Node comparison loaded the shipped walk mesh and decoded people, used a 65° lens at 16:9, a 720-pixel virtual height and quality 1. After 20 warm frames each path ran for 360 frames at 30 Hz. Tidal walked from (11.8, 7) to (11.8, 3). MainStage turned from −0.6 to +0.6 radians at (0, 2). Counts include the five instanced detail levels. The comparison follows consecutive visible rows by their stored seed, height and style. It excludes the separately animated neighbours.
+
+| Walk | Mean instances before → after | Extra mean / maximum | Changes before → after | Reversals in under 1 s |
+| --- | ---: | ---: | ---: | ---: |
+| Tidal | 1,412.3 → 1,429.6 | 1.20% / 2.73% | 829 → 829 | 0 → 0 |
+| MainStage | 2,625.3 → 2,660.8 | 1.35% / 2.10% | 1,559 → 1,629 | 0 → 0 |
+
+For brightness, an isolated WebGL 2 pass rendered 24 real crowd rows with evenly spaced headings and a fixed pose against transparent black. The 160 × 160 target used a 565-pixel focal length. The camera put each guest at the nominal switch height. Each guest contributed the mean Rec.709-weighted RGB of its covered pixels. The table shows the relative change in the sample mean from the coarser to the finer silhouette. The two builds agreed at the endpoints, so no gain adjustment was applied. This measures average lit colour, not individual outliers, silhouette area, temporal reconstruction or post-processing. WebGPU colour equivalence remains unmeasured.
+
+| Boundary | Day | Sunset | Blue |
+| --- | ---: | ---: | ---: |
+| 14 px | +0.21% | +0.33% | +0.29% |
+| 23 px | +1.79% | +1.45% | +2.32% |
+| 46 px | −0.62% | −1.39% | −1.84% |
+| 101 px | −2.65% | −4.02% | −3.50% |
+
+An isolated Tidal walk alternated which build drew first for each paired frame in one browser. Both drew the crowd at quality 1 without individual neighbours or post-processing. Each build warmed for six frames, then ran three sets of 20 frames. The camera moved 1/90 unit per frame at 30 Hz. Timing includes submission through a one-pixel readback on WebGL or queue completion on WebGPU. Both targets were 320 × 180. The native lens started at z = 3.8. The stress pass used a 565-pixel focal length for detail selection and started at z = 5.2. Fades ran on 63 and 59 of the 66 frames respectively.
+
+| Lens | Renderer | Median of three p95 times, ms | Change |
+| --- | --- | ---: | ---: |
+| Native | WebGL 2 | 156.1 → 166.7 | +6.8% |
+| Native | WebGPU | 194.8 → 198.4 | +1.8% |
+| Stress | WebGL 2 | 301.3 → 326.2 | +8.3% |
+| Stress | WebGPU | 347.5 → 367.6 | +5.8% |
+
+Three of four isolated comparisons exceed the 5% timing budget. Baseline native WebGL p95 ranged from 138.2 to 383.4 ms. The instance and brightness limits passed on the sampled paths. Timing still needs a controlled hardware run with GPU timestamps. R6 and the next reflection experiment remain open.
+
+### Simulation cost
+
+The same Node 24 method used above ran six warm pairs and 48 measured pairs per location and heat level, alternating order with seed 8118. Each run discarded 20 ticks, then averaged 60 at 1/60 s. Entries are median / p95 microseconds of main-thread CPU from `process.threadCpuUsage()`. The frame column covers `world.frame(camera,0)` with decoded people. Journey, DOM and rendering are excluded.
+
+| Place | Stars | Step before → after | Frame before → after | Combined before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Gate | 0 | 33.4 / 100.0 → 50.0 / 83.3 | 38.7 / 66.7 → 43.5 / 82.8 | 83.3 / 150.0 → 83.3 / 149.9 |
+| Gate | 5 | 116.6 / 216.6 → 108.2 / 230.6 | 64.0 / 150.1 → 50.1 / 116.6 | 166.6 / 297.7 → 166.7 / 333.0 |
+| MainStage | 0 | 50.0 / 87.2 → 50.0 / 83.3 | 97.6 / 133.4 → 84.8 / 150.0 | 133.3 / 183.3 → 133.4 / 183.4 |
+| MainStage | 5 | 116.7 / 200.1 → 116.7 / 199.9 | 92.2 / 165.7 → 100.0 / 200.1 | 208.0 / 365.8 → 216.7 / 350.0 |
+| Grove | 0 | 16.7 / 50.0 → 33.3 / 59.9 | 16.7 / 66.7 → 33.3 / 50.0 | 50.0 / 66.7 → 50.0 / 83.3 |
+| Grove | 5 | 98.3 / 166.7 → 83.3 / 200.0 | 50.0 / 100.0 → 65.9 / 113.3 | 133.1 / 216.6 → 133.4 / 250.0 |
+
+Combined medians increased by 0–8.7 µs. The largest combined p95 increase was 35.3 µs at the gate during pursuit. The short samples show coarse timer steps of about 16.7 µs per mean on this host.
+
+### Long mixed soak
+
+Seed 8118 ran 53,939 simulation ticks at 10 Hz for 5,393.9 s, about 90 minutes. A second run on the updated checkout produced an identical log. Every second the test ran a quality 0 puppet frame with decoded meshes, checked finite player, actor, ride, cash and lens values and sampled population, scene children, listeners and vehicle count. The 48 cycles alternated reduced motion and changed time of day. They included 48 mounts and dismounts, 48 boxing starts, 977 punches, 409 hits, 25 KOs, 44 arrests, four escapes and ten venue changes driven by loading milestones and issuing completion events. The harness scripted approaches and reset the player between activities. A security escort put the player back near the gate for one additional call. Walking away ended it normally.
+
+Of 49 calls, 31 finished, 17 were abandoned and one failed. Across the last ten rests the world held 19–20 puppets depending on shift, 199 scene children, 59 listeners including the observer and 24 rides. Peaks were 23, 207, 65 and 26. Reusable visual pools filled during the first 24 cycles. Leaving removed all puppets. No non-finite value or stuck activity was observed. The separate incident suite checks exact object identity and guest return on all seven exit paths.

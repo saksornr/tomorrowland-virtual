@@ -10,22 +10,38 @@ const [shard,count]=(process.env.SHARD??'0/1').split('/').map(Number);
 const orders=['sound style street','sound street style','style sound street','style street sound','street sound style','street style sound'];
 const listeners=w=>[...w.listeners].filter(([,set])=>set.size).map(([key,set])=>[key,...set]);
 const temporary=w=>[...w.puppets.list].filter(p=>p.decoy||p.cast&&!['noi','bex'].includes(p.cast));
-function audit(w){
+function audit(w,baseline=listeners(w.world)){
+  // A nearby incident can borrow the very same props later in the tick.
+  // Check the campaign at job completion, before those actors appear.
   const {world,events}=w,j=world.byId.jobs;
   const actors=new Set(),props=new Set(),runs=new Set();
-  const watch=world.on('job',()=>{
+  let finished=false;
+  const check=e=>{
+    if(e.state==='done'){
+      const snapshot=listeners(world);
+      // The observer in play() records cues through credits.
+      const all=snapshot.find(([key])=>key==='*');
+      assert.equal(all.length,baseline.find(([key])=>key==='*').length+1);
+      all.pop();
+      const onJob=snapshot.find(([key])=>key==='job');
+      onJob.splice(onJob.indexOf(check),1);
+      assert.deepEqual(snapshot,baseline);
+      assert.equal(temporary(world).length,0);
+      finished=true;
+    }
     const a=j.active;
     if(!a)return;
     runs.add(a);
     for(const c of a.crew)actors.add(c.puppet);
     for(const t of a.things)props.add(t.mesh);
     if(a.load)props.add(a.load);
-  });
-  const before=listeners(world);
+  };
+  const watch=world.on('job',check);
   return ()=>{
     assert.equal(j.active,null);
-    assert.deepEqual(listeners(world),before);
-    assert.equal(temporary(world).length,0);
+    assert(finished);
+    watch();
+    if(!world.byId.incidents?.active)assert.deepEqual(listeners(world),baseline);
     for(const p of actors){
       assert(!world.puppets.list.has(p),p.cast);
       assert(!p.fighter,'Orphan fighter '+p.cast);
@@ -36,7 +52,6 @@ function audit(w){
       assert(!a.load&&!a.crew.size&&!a.cast.size&&!a.things.size&&!a.off.length);
     }
     assert(!events.some(e=>e.type==='crime'&&e.victim?.decoy),'Water target reported a crime');
-    watch();
   };
 }
 async function campaign(i){
@@ -47,16 +62,20 @@ async function campaign(i){
     drum:['pursuit','badge','diversion'][i%3],floor:i%2?'dance':'fight',paint:['disguise','dance','lane'][i%3],
     vance:backup==='guards'?'security':'poster',generator:['road','crew','waterfront','road','crew','waterfront'][i],
     backup,end:i%2?'fight':'tape'};
-  const times={};
+  for(const [flag,pair] of Object.entries({feed:['live','local'],debt:['tips','duel'],source:['cover','witness'],
+    valve:['archive','band'],pattern:['sky','sea'],garden:['roots','cuttings'],class:['rain','new'],colour:['show','wear'],
+    fare:['bait','line'],broadcast:['raw','edit'],load:['cart','flags']}))choices[flag]=pair[i%2];
+  const times={},baseline=listeners(world);
   let earned=0,lost=0;
   for(const thread of [...orders[i].split(' '),'finale'])for(const job of story.filter(j=>j.thread===thread)){
-    const check=audit(w),start=world.time,from=events.length;
+    const check=audit(w,baseline),start=world.time,from=events.length;
     const result=await play(w,{id:job.id,choices,trace:!!process.env.TRACE});
     lost+=result.failedTime;
     times[job.id]=+(world.time-start-result.failedTime).toFixed(1);
     check();
     const during=events.slice(from),done=during.filter(e=>e.type==='job'&&e.state==='done');
     assert.deepEqual(done.map(e=>[e.id,e.first,e.reward]),[[job.id,true,job.reward]]);
+    assert.deepEqual(during.filter(e=>e.type==='payout').map(e=>[e.job,e.first,e.amount]),[[job.id,true,job.reward]]);
     assert.deepEqual(during.filter(e=>e.type==='cash'&&e.reason===job.title).map(e=>e.amount),[job.reward]);
     assert(during.filter(e=>e.type==='job'&&e.state==='failed').length<3);
     assert.equal(store.get('sandbox').jobs.stats.earned,earned+=job.reward);
@@ -75,6 +94,14 @@ async function campaign(i){
     if(job.id==='street3'&&choices.generator==='waterfront')assert(result.sailed);
   }
   assert.equal(jobs.count,12);
+  assert.equal(jobs.ledger().story.done,12);
+  assert.equal(jobs.ledger().contracts.done,0);
+  assert.equal(jobs.ledger().routes.done,Object.keys(choices).length);
+  assert.equal(jobs.ledger().routes.total,58);
+  assert.equal(jobs.crewRoom,true);
+  assert.deepEqual(events.filter(e=>e.type==='crew').map(e=>e.open),[true]);
+  for(const key of ['thread_style','thread_sound','thread_street'])assert(jobs.unlocks.includes(key));
+  assert.equal(jobs.running,false);
   for(const [key,value] of Object.entries(choices))assert.equal(jobs.flags[key],value,key);
   assert.equal(jobs.ending,backup);
   assert.equal(store.get('sandbox').jobs.ending,backup);
@@ -83,6 +110,7 @@ async function campaign(i){
   assert.equal(island.power,'main');
   assert.deepEqual(island.venues.map(v=>v.control),Array(5).fill('free'));
   console.log(i,orders[i],times,(world.time-lost).toFixed(1),'seconds, retries',lost.toFixed(1),events.filter(e=>e.type==='job'&&e.state==='failed').map(e=>e.reason));
+  assert(world.time-lost>=90*60,'The story fell below 90 minutes');
   w.run(37,10);assert(!island.busy);
   world.leave();assert.equal(world.puppets.list.size,0);
 }
@@ -136,10 +164,70 @@ async function arrests(id,until,choices,cash){
   world.leave();assert.equal(world.puppets.list.size,0);
 }
 if(!process.env.BALANCE){
-  if(shard===0)await arrests('sound1','deliver',{cable:'drum'},30);
-  if(1%count===shard)await arrests('style4','wash',{paint:'disguise'},0);
+  if(shard===0)await arrests('sound1','deliver',{cable:'drum',feed:'live'},30);
+  if(1%count===shard)await arrests('style4','wash',{paint:'disguise',colour:'wear'},0);
   if(2%count===shard)await arrests('finale','cool',{backup:'crowd',end:'tape'},0);
 }
+
+// Exercise a second choice and a moving scene with an occupied loan and
+// the real vehicle, guard and crew systems. A fresh process only gets JSON.
+async function recovery(){
+  seed=501;
+  const id='street3',choices={generator:'crew',load:'cart'};
+  const done=story.filter(d=>d.id!==id&&d.id!=='finale').map(d=>d.id);
+  let w=createWorld({saved:{cash:0,jobs:{done}}});
+  const checkLoan=()=>{
+    const horn=w.events.find(e=>e.type==='horn'&&e.vehicle===w.world.byId.jobs.active.lent);
+    assert(horn?.kind==='cart');
+    assert(w.events.some(e=>e.type==='dismount'&&e.vehicle===horn.vehicle));
+  };
+  for(const abandon of [true,false]){
+    const {world,events,store}=w,j=world.byId.jobs;
+    await play(w,{id,choices,until:'battery'});
+    checkLoan();
+    const a=j.active;
+    w.run(1,10);
+    assert(a.step.progress>0);
+    assert(j.running);
+    assert(!events.some(e=>e.type==='payout'));
+    if(abandon){
+      const loan=a.lent;
+      assert(j.abandon());
+      assert.equal(j.save().checkpoint,null);
+      assert.equal(j.save().stats.failed,1);
+      assert(!j.running&&!j.isDone(id));
+      assert(!world.byId.vehicles.list().includes(loan));
+      assert.equal(temporary(world).length,0);
+    }
+    world.leave();
+    assert.equal(world.puppets.list.size,0);
+    assert(!a.crew.size&&!a.off.length&&!a.things.size&&!a.load);
+    w=createWorld({saved:JSON.parse(JSON.stringify(store.get('sandbox')))});
+    const next=w.world.byId.jobs;
+    assert.equal(next.running,!abandon);
+    if(!abandon){
+      assert.equal(next.active.data.checkpoint,'battery');
+      assert.equal(next.active.flags.generator,'crew');
+      assert.equal(next.active.step.progress,0);
+    }
+  }
+  await play(w,{id,choices,until:'parallel'});
+  const cp=w.store.get('sandbox');
+  assert.equal(cp.jobs.checkpoint.choices.load,'cart');
+  w.world.leave();
+  w=createWorld({saved:cp});
+  const j=w.world.byId.jobs;
+  assert.equal(j.active.flags.load,'cart');
+  await play(w,{id,choices});
+  assert(j.isDone(id));
+  assert.equal(j.flags.load,'cart');
+  assert.equal(j.save().stats.earned,370);
+  assert.equal(j.save().checkpoint,null);
+  assert.deepEqual(w.events.filter(e=>e.type==='payout').map(e=>[e.job,e.amount,e.first]),[[id,370,true]]);
+  w.world.leave();
+  assert.equal(w.world.puppets.list.size,0);
+}
+if(!process.env.BALANCE&&4%count===shard)await recovery();
 
 // Each sample starts in a fresh world. Reach Eight Counts on foot and
 // reload the game's own pre-fight save for the longer finale.

@@ -155,7 +155,8 @@ export class Dance{
     for(;n<12;n++)this.marks[n].visible=false;
   }
   close(){
-    this.world.pace=this.pace;
+    // Never bring back a hold that somebody else has already let go of.
+    this.world.pace=this.pace===0?undefined:this.pace;
     this.world.journey.dancing=false;
     if(!this.group)return;
     this.group.parent?.remove(this.group);

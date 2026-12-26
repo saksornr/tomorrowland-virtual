@@ -3,6 +3,7 @@
 // the HUD shows. jobs.js decides which job runs and what it pays.
 import {Actor,Dialogue,named,isFriend,post,present} from './job-cast.js';
 import {steps} from './job-steps.js';
+import {mainland} from './job-checkpoint.js';
 import {places,optionsFor} from './missions.js';
 import {prop,known} from './props.js';
 import {prints} from './game-prints.js';
@@ -24,7 +25,7 @@ export class Run{
     this.step=null;this.state='active';this.wait=0;this.skipped=0;this.over=false;
     this.at={x:this.me.x,z:this.me.z};
     this.lent=null;this.load=null;
-    this.current={id:def.id,kind:def.kind??'story',title:def.title,objective:'',timer:null,progress:null,total:0,
+    this.current={id:def.id,contract:!!def.contract,kind:def.kind??'story',title:def.title,objective:'',timer:null,progress:null,total:0,
       state:'active',reason:'',target:null,options:null,cargo:null,step:0,steps:def.steps.length};
     this.spot={x:0,z:0};
     this.retryOptions=[{label:'Try again'},{label:'Skip this part'}];
@@ -107,16 +108,16 @@ export class Run{
     if(id&&known(id)){this.load=prop(this.world,id);this.world.parent.add(this.load)}
   }
   // Leave a vehicle nearby, once per job.
-  lend(kind,p){
+  lend(kind,p,heading=0){
     if(this.lent)return;
     const place=this.world.field.nearest(p.x,p.z,.6);
-    if(place)this.lent=this.world.byId.vehicles?.spawn?.(kind,place.x,place.z,0,{owned:true})??null;
+    if(place)this.lent=this.world.byId.vehicles?.spawn?.(kind,place.x,place.z,heading,{owned:true})??null;
   }
 
   listen(type,f){this.off.push(this.world.on(type,f))}
   limit(time){return time==null?null:Array.isArray(time)?time[this.me.riding?1:0]:time}
   emit(state,extra={}){
-    this.world.emit('job',{id:this.def.id,kind:this.current.kind,state,title:this.def.title,objective:this.current.objective,reward:0,...extra});
+    this.world.emit('job',{id:this.def.id,kind:this.current.kind,contract:this.current.contract,state,title:this.def.title,objective:this.current.objective,reward:0,...extra});
   }
 
   // Progress --------------------------------------------------------------
@@ -142,7 +143,7 @@ export class Run{
     this.fails=0;
     if(this.index>=this.def.steps.length){this.finish();return}
     const {me}=this;
-    this.at={x:me.x,z:me.z,yaw:me.yaw};
+    this.at=mainland(me);
     this.enter();
     if(this.data.checkpoint&&!resuming)this.hooks.checkpoint?.(this);
   }
@@ -150,10 +151,15 @@ export class Run{
     let d=this.def.steps[this.index];
     if(d.do==='choose'){
       delete this.flags[d.flag];
-      d={...d,options:optionsFor(d,this.hooks.facts??{})};
+      d={...d,options:optionsFor(d,this.hooks.facts??{},this.hooks.routes)};
     }
     if(d.untimed&&this.flags[d.untimed[0]]===d.untimed[1])d={...d,time:null};
     if(d.assist&&this.hooks.completed?.(d.assist.job))d={...d,...d.assist};
+    if(d.do==='deliver'&&d.time){
+      const factor=1+Math.max(0,Math.min(.25,this.world.byId.crew?.perk?.('delivery')??0));
+      d={...d,time:Array.isArray(d.time)?d.time.map(t=>t*factor):d.time*factor};
+    }
+    if(d.free&&this.world.byId.island?.control?.(d.free.venue)==='free')d={...d,...d.free};
     if(d.help&&this.flags.backup===d.help){
       d={...d,items:d.items.slice(0,1),text:d.help==='crowd'?'The crowd has two units. Cool the last with spray or a cup':'Security has three breakers. Throw the plaza breaker'};
     }
@@ -172,7 +178,7 @@ export class Run{
         this.world.byId.island?.dispatch?.(help);
       }
     }
-    if(d.conceal)this.world.byId.heat?.conceal?.(d.conceal,'Cleaner’s coat');
+    if(d.conceal)this.world.byId.heat?.conceal?.(d.conceal,d.coat??'Cleaner’s coat');
     this.step=steps[d.do](this,d.panel?{...d,panel:this.panels[d.panel]}:d);
     if(d.prop&&(d.do==='hold'||d.do==='lose'))this.carry(d.prop);
     this.time=this.limit(d.time);
@@ -310,7 +316,7 @@ export class Run{
     c.objective=s.objective??'';
     c.progress=s.progress??null;c.total=s.total??0;c.cargo=s.cargo??null;c.options=s.options??null;
     const t=s.target;
-    if(t){this.spot.x=t.x;this.spot.z=t.z;c.target=this.spot}else c.target=null;
+    if(t){this.spot.x=t.x;this.spot.z=t.z;this.spot.sea=!!t.sea;c.target=this.spot}else c.target=null;
   }
   // Where the hands and the load go. Called once per displayed frame.
   frame(){
@@ -320,7 +326,7 @@ export class Run{
         const m=o.mesh;
         m.rotation.y=world.reduced?0:t*1.5+o.seed;
         m.position.y=world.field.floor(m.position.x,m.position.z)+.03+(world.reduced?0:.01*Math.sin(t*2.2+o.seed));
-      }else if(o.spin)o.mesh.rotation.y=t*o.spin;
+      }else if(o.spin&&!world.reduced)o.mesh.rotation.y=t*o.spin;
     }
     if(!load)return;
     const ride=me.riding,forward=ride?-.085:.052,h=me.heading;

@@ -4,6 +4,7 @@
 import {T,cos,sin} from './model.js';
 import {arsenal,model,order,upgrades,waters} from './arsenal.js';
 import {toolMaterial} from './soak-material.js';
+import {price as quote} from './island-economy.js';
 import {crewShirt} from './island-crew.js';
 import {Acting} from './soak-poses.js';
 
@@ -91,13 +92,13 @@ export class Stalls{
     const {owned,upgrades:levels}=this.kit;
     const unowned=toyIds.filter(id=>!owned.has(id));
     if(unowned.length){
-      const affordable=unowned.filter(id=>this.kit.world.cash>=arsenal[id].price);
+      const affordable=unowned.filter(id=>this.kit.world.cash>=quote(this.kit.world,arsenal[id].price));
       const id=(affordable.length?affordable:unowned).reduce((a,b)=>arsenal[a].price<=arsenal[b].price?a:b);
-      return {id,name:arsenal[id].name,price:arsenal[id].price};
+      return {id,name:arsenal[id].name,price:quote(this.kit.world,arsenal[id].price)};
     }
     const open=upgradeIds.filter(k=>levels[k]<upgrades[k].levels);
     if(open.length){
-      const ranked=open.map(k=>({id:'upgrade:'+k,name:upgrades[k].name,price:upgrades[k].price[levels[k]]}));
+      const ranked=open.map(k=>({id:'upgrade:'+k,name:upgrades[k].name,price:quote(this.kit.world,upgrades[k].price[levels[k]])}));
       const affordable=ranked.filter(o=>this.kit.world.cash>=o.price);
       return (affordable.length?affordable:ranked).reduce((a,b)=>a.price<=b.price?a:b);
     }
@@ -132,7 +133,7 @@ export class Stalls{
     const dBar=this.near(this.bar,body);
     if(dBar<interact){
       const id=this.nextWater(),w=waters[id];
-      return {label:'Fill with '+w.name+' ('+w.price+')',distance:dBar,priority:.5,use:()=>{
+      return {label:'Fill with '+w.name+' ('+quote(this.kit.world,w.price)+')',distance:dBar,priority:.5,use:()=>{
         if(this.buy(id))this.waterPick=(this.waterPick+1)%waterIds.length;
       }};
     }
@@ -141,22 +142,22 @@ export class Stalls{
   list(){
     const {owned,upgrades:levels,world}=this.kit,cash=world.cash,out=[];
     for(const id of toyIds){
-      const t=arsenal[id],have=owned.has(id);
+      const t=arsenal[id],have=owned.has(id),price=quote(world,t.price);
       out.push({id,name:t.name,title:t.name,kind:'toy',shop:'shack',note:t.note??'',detail:t.note??'',
-        price:t.price,owned:have,affordable:have||cash>=t.price});
+        price,owned:have,affordable:have||cash>=price});
     }
     for(const k of upgradeIds){
       const u=upgrades[k],lvl=levels[k],maxed=lvl>=u.levels;
-      const price=maxed?0:u.price[lvl];
+      const price=maxed?0:quote(world,u.price[lvl]);
       const pct=Math.round(u.step*100);
       const detail=maxed?'Max level ('+u.levels+'/'+u.levels+')':'Level '+lvl+'/'+u.levels+' · +'+pct+'% per level';
       out.push({id:'upgrade:'+k,name:u.name,title:u.name,kind:'upgrade',shop:'shack',level:lvl,maxLevel:u.levels,
         note:detail,detail,price,owned:maxed,affordable:maxed||cash>=price});
     }
     for(const id of waterIds){
-      const w=waters[id];
+      const w=waters[id],price=quote(world,w.price);
       out.push({id,name:w.name,title:w.name,kind:'water',shop:'bar',note:w.note??'',detail:w.note??'',
-        price:w.price,owned:false,affordable:cash>=w.price});
+        price,owned:false,affordable:cash>=price});
     }
     return out;
   }
@@ -166,9 +167,9 @@ export class Stalls{
     // Water toy.
     if(Object.hasOwn(arsenal,id)&&arsenal[id].price>0){
       if(owned.has(id))return false;
-      const t=arsenal[id];
-      if(!world.spend(t.price,'Bought '+t.name)){
-        world.toast('Need '+t.price+' coins for '+t.name);
+      const t=arsenal[id],price=quote(world,t.price);
+      if(!world.spend(price,'Bought '+t.name)){
+        world.toast('Need '+price+' coins for '+t.name);
         return false;
       }
       owned.add(id);
@@ -176,7 +177,7 @@ export class Stalls{
       tank.level=1;
       if(t.pressure)tank.pressure=.8;
       this.kit.equip(id);
-      world.emit('buy',{id,kind:'toy',title:t.name,price:t.price});
+      world.emit('buy',{id,kind:'toy',title:t.name,price});
       world.save();
       return true;
     }
@@ -185,7 +186,7 @@ export class Stalls{
     if(Object.hasOwn(upgrades,key)){
       const u=upgrades[key],lvl=levels[key];
       if(lvl>=u.levels)return false;
-      const price=u.price[lvl];
+      const price=quote(world,u.price[lvl]);
       if(!world.spend(price,u.name)){
         world.toast('Need '+price+' coins for '+u.name);
         return false;
@@ -202,9 +203,9 @@ export class Stalls{
         world.toast('Equip a water toy first');
         return false;
       }
-      const w=waters[id];
-      if(!world.spend(w.price,w.name)){
-        world.toast('Need '+w.price+' coins for '+w.name);
+      const w=waters[id],price=quote(world,w.price);
+      if(!world.spend(price,w.name)){
+        world.toast('Need '+price+' coins for '+w.name);
         return false;
       }
       const atBar=this.near(this.bar,world.journey)<interact+.18;
@@ -212,7 +213,7 @@ export class Stalls{
       const poured=atBar&&typeof this.kit.treat==='function'&&this.kit.treat(this.bar,id,null,spoutOf[id],targetId);
       if(poured)gun.tank(targetId).water=id;
       else gun.pour(1,id,targetId);
-      world.emit('buy',{id,kind:'water',title:w.name,price:w.price,weapon:targetId});
+      world.emit('buy',{id,kind:'water',title:w.name,price,weapon:targetId});
       world.save();
       return true;
     }

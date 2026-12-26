@@ -1,6 +1,6 @@
 // Somebody with a water toy who is trying to soak somebody else: keep a
 // good distance, sidestep, hide behind things while the tank fills up.
-import {clamp,sin} from './model.js';
+import {clamp,sin,cos} from './model.js';
 
 const clear=(field,ax,ay,az,bx,by,bz)=>{
   const n=Math.ceil(Math.hypot(bx-ax,bz-az)/.05);

@@ -227,4 +227,54 @@ for(const beams of [true,false]){
   }
   assert.equal(events.filter(e=>e.type==='busted').length,30);
 }
+
+// Inspect the actual instance buffers. Both copies must refer to the
+// same guest and split pixel coverage exactly once for a quarter second.
+{
+  const {audience}=await import('../../dist/crowd.js');
+  const {worldUniforms,lightField}=await import('../../dist/lighting.js');
+  const scene=new T.Scene(),u=worldUniforms(),camera=new T.PerspectiveCamera(65,16/9,.01,66);
+  const draw=audience(scene,lightField([]),u,field);
+  camera.position.set(0,1.27,2);
+  function sample(t,pixels,quality=1,motion=1){
+    u.motion.value=motion;u.t.value=t;u.pixels.value=pixels;
+    camera.updateMatrixWorld(true);
+    draw(camera,quality,false);
+    const pairs=new Map();
+    for(const m of scene.children){
+      const g=m.geometry,{gait,place}=g.attributes;
+      if(!m.visible||!gait)continue;
+      if(!m.material.defines.CROWD_FADE){assert.equal(gait.itemSize,2);continue}
+      assert.equal(gait.itemSize,3);
+      for(let k=0;k<g.instanceCount;k++){
+        const a=gait.getZ(k);
+        if(!a)continue;
+        const id=[place.getX(k),place.getY(k),place.getZ(k)].join();
+        if(!pairs.has(id))pairs.set(id,[]);
+        pairs.get(id).push(a);
+      }
+    }
+    for(const [id,pair] of pairs){
+      assert.equal(pair.length,2,id);
+      assert.equal(pair[0],-pair[1],id);
+    }
+    assert.equal(draw.fading,pairs.size>0);
+    return pairs;
+  }
+  assert.equal(sample(1,350).size,0);
+  const starts=sample(1.1,480);
+  assert(starts.size>10);
+  const mid=sample(1.225,480);
+  assert.equal(mid.size,starts.size);
+  for(const [id,pair] of mid)assert(starts.has(id)&&Math.abs(Math.abs(pair[0])-.5)<.001);
+  assert.equal(sample(1.36,480).size,0);
+  assert.equal(sample(1.5,350).size,0,'No immediate reversal');
+  assert(sample(2.2,350).size>0);
+  camera.position.z+=2.1;
+  assert.equal(sample(2.25,350).size,0,'Camera cut');
+  assert.equal(sample(3,500,0).size,0);
+  assert.equal(sample(4,350,0).size,0);
+  assert.equal(sample(5,500,1,0).size,0);
+  assert.equal(sample(6,350,1,0).size,0);
+}
 console.log('Five venues, power, patrols and two-hour island soak passed.');

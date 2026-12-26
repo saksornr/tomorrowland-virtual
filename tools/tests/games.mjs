@@ -2,6 +2,7 @@
 // game-world.js, brawl-ring.js, and brawl-tents.js.
 import {assert,createWorld,field} from './harness.mjs';
 import {games} from '../../dist/games.js';
+import {random} from '../../dist/model.js';
 import {courses,rampDefs} from '../../dist/game-races.js';
 import {stalls} from '../../dist/game-stalls.js';
 import {murals,tokens,records as vinylRecords,rivalPosters,properties,shopItems} from '../../dist/game-world.js';
@@ -11,6 +12,7 @@ import {tents,aidTents} from '../../dist/brawl-tents.js';
 import {ringSpot,ringHalf,boxers} from '../../dist/brawl-ring.js';
 import {water} from '../../dist/navigation.js';
 
+Math.random=random(8118);
 function checkGeometry(geo,label){
   assert.ok(geo&&geo.attributes?.position,`${label}: has position attribute`);
   const pos=geo.attributes.position.array;
@@ -356,5 +358,98 @@ function checkGeometry(geo,label){
   assert(!g.start('race-grand'));
   run(.6);
   assert.equal(soakers.current.id,'hands');
+}
+
+// A fresh wallet, every shelf, and a receipt that matches the phone.
+// The upgrade comes from the crew room in production.
+{
+  const {world:w,run,events,store}=createWorld();
+  const {games:g,vehicles:v,soakers:s,heat:h,brawl:b}=w.byId;
+  const base=[...g.shop(),...s.shop()];
+  w.byId.crew.perk=id=>({discount:.2,repair:.5,cover:.3,firstaid:.5}[id]??0);
+  for(const item of [...g.shop(),...s.shop()]){
+    assert.equal(item.price,Math.round(.8*base.find(o=>o.id===item.id).price));
+  }
+  for(const [shelf,id] of [[g,'merch-tee'],[g,'prop-noodles'],[s,'pump'],[s,'glow'],[s,'upgrade:tank'],[g,'paint-gold']]){
+    const {price}=shelf.shop().find(o=>o.id===id);
+    w.cash=price-1;
+    assert(!shelf.shop().find(o=>o.id===id).affordable);
+    assert(!shelf.buy(id));
+    w.cash++;
+    assert(shelf.shop().find(o=>o.id===id).affordable);
+    assert(shelf.buy(id));
+    assert.equal(w.cash,0);
+    assert.equal(events.findLast(e=>e.type==='buy').price,price);
+  }
+  assert.equal(s.tools.find(o=>o.id==='pump').price,96);
+  assert(v.paintWaiting);
+  const copy=createWorld({only:[vehicles],saved:store.get('sandbox')}).world.byId.vehicles;
+  const ride=copy.list()[0];
+  assert(copy.mount(ride));
+  assert.equal(ride.colors[0],0xffb52e);
+  assert(!copy.paintWaiting);
+  assert(!g.collect('mural','mural-500'));
+  assert(!g.collect('constructor','xxx'));
+  assert(h.conceal(20,'coat'));assert.equal(h.awareness.disguised,26);
+  assert(h.conceal(60,'coat'));assert.equal(h.awareness.disguised,39);
+  const parked=v.list()[0];parked.damage=1;
+  run(6.25,20);assert(Math.abs(parked.damage-.5)<1e-6);
+  run(6.3,20);assert.equal(parked.damage,0);
+  w.cash=100;b.hurt(999,{x:0,z:10});run(8,20);
+  assert.equal(events.findLast(e=>e.type==='recovered').bill,13);
+  assert.equal(w.cash,87);
+  w.leave();
+}
+
+// A perfect player uses the phone to repeat games as soon as they finish.
+// Exclude auto-collected items from their winnings. The last two minutes
+// must be sustainable without an entry fee, even starting from zero.
+for(const id of ['bell','cans','hoops','ducks','danceoff']){
+  const {world:w,journey:j,events,run,store}=createWorld({only:[games]});
+  const g=w.byId.games,hit=()=>{w.command('attack',true);w.command('attack',false)};
+  w.cash=0;
+  if(id==='bell'){
+    assert(g.start(id));hit();hit();hit();
+    assert.equal(w.cash,0,'No prize for three misses');
+  }
+  let won=0,played=0,start=0,last=0;
+  for(let i=0;i<180*20;i++){
+    if(!g.current)assert(g.start(id));
+    const a=g.stalls.active,d=a.dance;
+    if(d){
+      const next=d.steps[d.next];
+      j.move(...(next&&Math.abs(next.at-d.clock)<.11?[[-1,0],[0,1],[0,-1],[1,0]][next.side]:[0,0]));
+    }else if(a.meter>=.95||id==='ducks'&&i%10===0)hit();
+    run(.05,20);
+    if(!g.current){
+      const e=events.findLast(e=>e.type==='game');
+      assert.equal(e.state,'finished');assert.equal(e.medal,'gold',id);
+      if(!start)start=w.time;
+      else {won+=e.reward;played++;last=w.time}
+    }
+  }
+  const wins=events.filter(e=>e.type==='game'&&e.state==='finished'&&e.medal==='gold').length;
+  assert(played>3&&wins===played+1);
+  assert(won>0&&won<=(w.time-start)*1.15,id+' earned '+won);
+  if(id==='bell'){
+    const copy=createWorld({only:[games],saved:store.get('sandbox')});
+    const s=copy.world.byId.games;
+    assert(s.start('bell'));copy.run(.55,20);
+    copy.world.command('attack');
+    assert.equal(copy.events.findLast(e=>e.type==='game').reward,0,'No reload bonus');
+  }
+  console.log(id,played,won,'coins in',(last-start).toFixed(2),'s after first win');
+}
+
+{
+  const {world,run,store}=createWorld({only:[games]});
+  const g=world.byId.games;
+  world.cash=2000;
+  for(const p of properties)assert(g.buy(p.id));
+  const before=world.cash;
+  run(61,5);assert.equal(world.cash-before,195);
+  const copy=createWorld({only:[games],saved:store.get('sandbox')});
+  copy.run(479,5);assert.equal(copy.world.cash-before,195);
+  copy.run(2,5);assert.equal(copy.world.cash-before,390);
 }
 console.log('Games, stunts, collectibles, shops, tents, and boxing ring work.');

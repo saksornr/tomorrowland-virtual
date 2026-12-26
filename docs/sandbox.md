@@ -20,6 +20,7 @@ How the open-world part of the game fits together. Read this before you add a sy
 | `enter()` / `leave()` | Systems enter in registration order and leave in reverse order. Each system restores the hooks and removes the objects it installed on entry. |
 | `afterEnter()` | After all systems have entered. Restored jobs can safely send cues or dispatch allies here. |
 | `update(dt,journey)` | Every simulation step, `dt` up to .34 s. Substep anything stiff. |
+| `warm()` | Once after the first Free Roam frame. Prepare hidden materials, optionally returning a detached group to compile. |
 | `frame(camera,quality)` | Once per displayed frame, for visuals only. Quality is 0, 1 or 2. |
 | `command(name,down)` | A button changed. Return `true` to consume it. |
 | `offer(journey)` | Return `{label,distance,use(),priority?}` for the E prompt, or null. |
@@ -52,7 +53,7 @@ A completed finale frees every venue. Finished jobs take precedence over the sav
 
 `island.power` starts at `main`. A `dark` or `backup` cue changes the local lighting. A `show` cue restores mains and sets the closing look for the chosen ending. The `credits` cue arms a 30-second encore. Its clock advances only during simulation, so dialogue, the credits overlay and other pauses do not consume it. Over the last five seconds `closingMix` eases from 1 to 0. Then `closing` returns to null. Each replay starts its own clock. A `clear` cue or leaving Free Roam immediately restores ordinary lights. Only an active job can reapply its cue on resume. `dispatch('crowd')` and `dispatch('guards')` return true when a party sets out. `dismiss()` sends them back along the walk mesh. Dismissed allies release their guest loans on arrival or after 35 seconds, even when knocked down. Leaving releases all loans immediately.
 
-`heat.conceal(seconds,reason)` returns whether a disguise took effect. It lasts up to 30 seconds. A witnessed offence or 2.4 seconds under close guard observation breaks it. Witnesses remember the same look for up to 55 seconds. Hiding or changing before they finish calling weakens identification.
+`heat.conceal(seconds,reason)` returns whether a disguise took effect. It lasts up to 30 seconds before the crew bonus. A witnessed offence or 2.4 seconds under close guard observation breaks it. Witnesses remember the same look for up to 55 seconds. Hiding or changing before they finish calling weakens identification.
 
 `heat.awareness` gives the HUD `{state,suspicion,area,disguised,exits}`. State is `clear`, `noticed`, `searching` or `chase`. Suspicion runs from 0 to 1, area is `{x,z,r}` or null, and disguised is seconds remaining. Up to three `{x,z,label}` exits point down clear, connected walking lanes. Patrols read the committed ending even during a replay.
 
@@ -62,7 +63,7 @@ On either renderer, `view.frameLimit(fps)` caps submitted frames, with 0 removin
 
 ## Vehicles
 
-Hard impacts reduce throttle by up to 32 percent. Parking repairs a ride within 25 seconds. Calling an available ride repairs it immediately. After arrest, a recently used fleet vehicle nearby can be impounded for 45 seconds. `vehicles.recover(vehicle)` returns it to its stand for free. `recover(vehicle,true)` releases it in place for 12 coins. The prompt offers a free return when short of cash, and waiting out the timer is always free.
+Hard impacts reduce throttle by up to 32 percent. Parking repairs a ride within 25 seconds, or 12.5 with the tool bench. Calling an available ride repairs it immediately. After arrest, a recently used fleet vehicle nearby can be impounded for 45 seconds. `vehicles.recover(vehicle)` returns it to its stand for free. `recover(vehicle,true)` releases it in place for 12 coins. The prompt offers a free return when short of cash, and waiting out the timer is always free.
 
 
 `journey.mode==='ride'` with `journey.ride` set to the vehicle. The vehicle implements `step(journey,dt)` (owns `x,y,z,heading,speed`; reads `journey.forward`, `right`, `running`), `settle(journey,elapsed,seaTime)`, `viewpoint(journey,aspect)` (returns `{x,y,z,tilt,yaw,roll,hero,fov}`), `pose(matrices,pivot,body,phase)`, `seat(body,mesh)` (sets the rider's position and quaternion) and `vacate(journey)`. `journey.reset()` calls `vacate`.
@@ -106,8 +107,9 @@ Bind space faces -z, and 1 unit is the person's height. A positive `rx` on an ar
 | `heat` | `stars,previous` | heat |
 | `busted`, `evaded` | `x,z,fine?` | heat |
 | `job` | `id,state (offered,started,step,done,failed),title,objective,reward` | jobs |
-| `cue` | `id (dark,backup,show,credits,clear),job,ending?` | jobs |
+| `cue` | `id (dark,backup,show,credits,clear),job,ending?,end?` | jobs |
 | `ending` | `id,first` | jobs |
+| `incident` | `id,state (started,step,done,failed,gone),title,objective,reward?` | incidents |
 | `venue` | `id,control,previous,reason` | island |
 | `power` | `state,previous` | island |
 | `disguise` | `seconds,reason` | heat |
@@ -145,3 +147,106 @@ Imports are relative with a `./` prefix and must not form a cycle. The offline e
 ## Tests
 
 `node tools/test.mjs` runs all suites side by side in about 20 seconds. Name suites to run a selection. Add yours as `tools/tests/<name>.mjs`. `tools/tests/harness.mjs` creates a world in Node with the shipped walk mesh. `tools/browser.mjs` opens the real game: `globalThis.tmr` has `journey`, `world`, `command()`, `camera`. Two browsers may run at once on a machine. Others wait for their turn, so check several things per session.
+
+## Calls for help
+
+Walk within 2.85 units on the same level after the first 12 seconds. The nearest eligible site gets a pink radar mark, a helper, a sound cue and an objective. A call cannot start during a job, chase, arrest, fight, conversation, game, trial or boat trip. Finishing or abandoning one starts a shared 60-second cooldown. Leave the 3.6-unit area before repeating that site. The clock, previous site, seed and completion counts survive saving. An interrupted scene never respawns its cast on load.
+
+| ID and location (x, z) | How to help | Base deadline | Coins | Solve time | Coins/min |
+| --- | --- | ---: | ---: | ---: | ---: |
+| cart (−0.49, 9.81) | Release the brake and push toward the flag | 38 s | 40 | 5.2 s | 36.8 |
+| soundcheck (−0.70, 1.58) | Mute one speaker in each quiet gap. A loud press ends the show | 38 s | 42 | 2.6 s | 40.3 |
+| dancer (−11, 2.30) | Read the card and dance beside the guest in pink for 1.6 s | 46 s | 45 | 7.2 s | 40.2 |
+| mural (−10.60, 9.20) | Wash the three splashes with a jet or wipe them by hand | 40 s | 44 | 2.2 s | 42.5 |
+| generator (11.56, 4.75) | Combine 1, 2 and 4 units. A wrong switch trips the breaker | 46 s | 48 | 2.2 s | 46.3 |
+| ferry (0.26, 14.72) | Lead both passengers to the flag. Getting too far ahead loses them | 52 s | 52 | 8.7 s | 45.4 |
+
+Contested venues give four extra seconds, free venues eight. Night changes the soundcheck rhythm and circuit request. Every call can time out. Walking away, accepting another activity or leaving Free Roam ends it. Arrest and knockdown interrupt it. The system releases borrowed guests, wet targets, interactions, scene objects and event subscriptions together. `incidents.active` has `id,title,objective,x,z,state` while helping and is otherwise null. `ledger()` counts every success by ID in `finished` and sums them in `total`.
+
+The incident suite ran 120 calls twice with seed 8118, 5 Hz between calls and 20 Hz for walking and actions. Both runs took 7,667 simulated seconds, paid 83 successes and returned to zero puppets, zero scene children and one test listener after each call. The table uses mean successful solve time plus the full cooldown, assuming the next site is reached in that minute. It excludes failures and time spent looking for a call.
+
+## Coin economy
+
+New visitors get 250 coins. A player at zero can start a stall or race for free, use the free pistol with plain water, take a call, walk to a pickup or recover a vehicle at its stand. A failed stall pays nothing. Players can never owe money for first aid or a fine. Crew discounts apply to goods and property. Fines, impound, care and crew upgrades have their own prices.
+
+### Purchases
+
+Both columns follow the order of the names in each row. The 20% market pass rounds each price to the nearest coin. Phone, proximity offers, affordability, charges and receipts use the same quote.
+
+| Purchase | Coins | With pass |
+| --- | --- | --- |
+| Tee, hat, vinyl, lanyard | 45, 60, 85, 120 | 36, 48, 68, 96 |
+| Coral, teal, gold, plum resprays | 35, 35, 40, 40 | 28, 28, 32, 32 |
+| Noodles, merch stall, beach club, sponsor board | 220, 300, 450, 600 | 176, 240, 360, 480 |
+| Pistol, pump, triple, cannon, balloon, bubbles | 0, 120, 220, 480, 340, 260 | 0, 96, 176, 384, 272, 208 |
+| Tank levels 1–3 | 90, 170, 290 | 72, 136, 232 |
+| Quick-fill levels 1–3 | 60, 120, 210 | 48, 96, 168 |
+| Nozzle levels 1–3 | 110, 200, 330 | 88, 160, 264 |
+| Plain, glow, foam, fizz refills | 0, 18, 22, 28 | 0, 14, 18, 22 |
+| Market pass, tool bench, costume rack, dispatch desk, medic bag | 260, 175, 145, 220, 110 | Same |
+| Park, call or tow home. Release in place | 0, 0, 0, 12 | Same |
+| First aid after knockout | 25 or remaining balance | 13 with medic bag, capped at cash |
+| Security, one through five stars | 15, 40, 80, 150, 240 | Same, capped at cash |
+
+A respray bought before the first ride waits for the next mount, including after reload. Only one can be pending. The bench halves the 25-second parked repair time. The rack extends disguise time by 30% after the 30-second base cap, up to 39 seconds. The desk grants 25% longer timed deliveries in Campaign. All perks default to zero.
+
+### Repeatable earnings
+
+These are simulated gross rates. They exclude fines, travel between games and purchases. The time basis matters for short games. A prize fund starts full, refills during simulation and is saved with the activity. It can pay only whole coins, up to the amount available. Fast retries, leaving and reloading cannot create a fresh fund.
+
+| Activity | Payout | Measured coins/min | Method |
+| --- | --- | ---: | --- |
+| Bell, cans | 5, 6 at bronze | 42.5, 42.2 | 299 and 256 repeat gold finishes, earning 127 in 179.4 s and 126 in 179.2 s after the opening win. Shared 10-coin fund refills at 42/min |
+| Hoops, ducks | 20, 20 at bronze | 60, 60 | Five further gold finishes at 30 s each |
+| Dance-Off | 10 at bronze | 63.6 | 11 further 15-coin wins in 155.65 s on the silent clock |
+| Boxing, six tiers | Up to 60, 64, 67, 70, 72, 75 | 65.0 | 44 forced KOs, 191 coins in 176.3 s after the first win. 75 available, refills at 60/min |
+| Splash Zone | Win 30, draw 15, play 6, record +5, no score 0 | 53.9 | 90 scripted two-second victories, 160 coins in 178 s after the opener. Normal 45 s win pays 40/min |
+| Water fight | 6 per won duel | 36 | 18 scripted guest duels at ten-second intervals, 108 coins in 180 s. Shares the 35-coin Splash Zone fund at 54/min |
+| Vehicle stunts | Score / 45 rounded, 1–12 | 27.3 | 90 two-second close calls, 81 coins in 178 s after the opener. All tricks share 12 coins at 24/min |
+| Evade security at 3, 4, 5 stars | 16, 23, 30 | 62.3, 67.3, 70.6 | First escapes in 15.4, 20.5, 25.5 s with a move to the far shore after 0.5 s. Shared 30 at 54/min limits repeat escapes with cover |
+| Noodles, merch, club, board | 25, 35, 55, 80 | 3.125, 4.375, 6.875, 10 | One shared settlement after the first minute of ownership, then every 480 s. All four together sustain 24.375/min, down from 195 |
+
+Stall runs use 20 Hz scripted inputs and exclude pickups. Bronze, silver and gold pay 1, 1.2 and 1.5 times base, rounded to the nearest coin. Race finishers outside bronze get half base. Race payouts are bounded by elapsed seconds × 1.25 rounded up. Gate playback below places the rider on each checkpoint at equal intervals for the medal time. It measures payouts at par. Clean lap difficulty was outside this test.
+
+| Race | Bronze / silver / gold seconds | Coins | Coins/min |
+| --- | --- | --- | --- |
+| Grand Island | 75 / 56 / 42 | 32 / 38 / 48 | 25.6 / 40.7 / 68.6 |
+| East Coast | 58 / 42 / 30 | 23 / 28 / 35 | 23.8 / 40.0 / 70.0 |
+| West Garden | 50 / 36 / 26 | 20 / 24 / 30 | 24.0 / 40.0 / 69.2 |
+| Bay slalom | 48 / 34 / 24 | 18 / 22 / 27 | 22.5 / 38.8 / 67.5 |
+
+Single-use collections pay only for known IDs. The walking model starts each set at the gate, chooses the nearest remaining item by straight-line distance, measures paths on the shipped pursuit mesh, walks at 0.222 units/s and adds 0.3 s per pickup. Picking up items on the way to another job can be much faster.
+
+| Set | Item × count + completion bonus | Total | Seconds | Coins/min |
+| --- | --- | ---: | ---: | ---: |
+| Murals | 9 × 10 + 45 | 135 | 426.4 | 19.0 |
+| Tokens | 6 × 12 + 35 | 107 | 318.9 | 20.1 |
+| Vinyl | 10 × 8 + 40 | 120 | 317.9 | 22.6 |
+| Posters | 9 × 6 + 30 | 84 | 165.6 | 30.4 |
+
+### Jobs and replays
+
+Snapshot of the shared checkout while Campaign was extending the routes. Each run starts at the gate with prerequisites already complete. The harness uses `tools/finale-play.mjs` with seed 47 for story jobs and 99 plus the contract index for contracts. Story choices include the drum, steady route, walking delivery, dance, disguise, posters, waterfront, crowd and tape. Contracts take the first choice on a new run and the second on replay. The table excludes failed attempts and counts only the completion payout. Passive income, pickups and stunts remain separate. The Paid columns show the payouts when measured. Since then the story jobs pay the first amount in the last column and 60% of it on a replay. The finale and contracts keep their measured pay, and Wrong Drum still pays once.
+
+| Job | First / replay seconds | Paid | Coins/min | Target first / replay |
+| --- | --- | --- | --- | --- |
+| sound1 | 377.6 / 377.6 | 60 / 24 | 10 / 4 | 250 / 150 |
+| sound2 | 417.4 / 417.4 | 120 / 0 | 17 / 0 | 280 / 165 |
+| sound3 | 353.7 / 353.7 | 150 / 60 | 25 / 10 | 235 / 140 |
+| sound4 | 363.8 / 363.4 | 220 / 88 | 36 / 15 | 245 / 145 |
+| style1 | 386.4 / 386.4 | 60 / 24 | 9 / 4 | 255 / 155 |
+| style2 | 345.9 / 345.9 | 110 / 44 | 19 / 8 | 230 / 140 |
+| style3 | 378.9 / 378.9 | 150 / 60 | 24 / 10 | 250 / 150 |
+| style4 | 611.8 / 611.5 | 200 / 80 | 20 / 8 | 405 / 245 |
+| street1 | 392.9 / 392.9 | 70 / 28 | 11 / 4 | 260 / 155 |
+| street2 | 510.7 / 510.7 | 140 / 56 | 16 / 7 | 340 / 205 |
+| street3 | 557.4 / 557.4 | 180 / 72 | 19 / 8 | 370 / 225 |
+| finale | 760.7 / 760.7 | 1,000 / 400 | 79 / 32 | 1,000 / 400 |
+| sound5 | 86.4 / 78.2 | 85 / 34 | 59 / 26 | 75 / 35 |
+| sound6 | 75.1 / 147.5 | 105 / 42 | 84 / 17 | 75 / 45 |
+| style5 | 176.5 / 67.5 | 80 / 32 | 27 / 28 | 80 / 32 |
+| style6 | 61.4 / 55.9 | 90 / 36 | 88 / 39 | 60 / 30 |
+| street4 | 183.6 / 200.4 | 95 / 38 | 31 / 11 | 125 / 75 |
+| street5 | 114.7 / 117.9 | 115 / 46 | 60 / 23 | 100 / 50 |
+
+This targets roughly 40/min for ordinary first story clears and 24/min for replays. The finale keeps its one-time premium. Short contract branches set the upper bound on replay rewards.

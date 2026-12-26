@@ -130,6 +130,7 @@
 #callout strong{font:700 27px/1.12 Cinzel,serif;letter-spacing:.045em;color:#ffe6ae}
 #callout span{font-size:14px;font-weight:650;color:#fff}
 #callout.on{opacity:1;animation:callout .34s cubic-bezier(.2,1.5,.4,1)}
+[data-panel=phone] #callout.on{visibility:hidden}
 @keyframes callout{from{opacity:0;scale:.72}}
 
 /* Security, money and the tool in hand collapse when they have no news. */
@@ -508,3 +509,29 @@
 }
 /* Keep answers fixed under the thumb as the last subtitle expires. */
 #options{order:1}
+
+#objective[data-mood=mint]{--c:var(--mint)}
+#roamHud:has(#options:not([hidden])) #firstStep{display:none}
+#location :is(strong,span){white-space:normal;overflow-wrap:anywhere}
+#interact span{overflow-wrap:anywhere}
+#low :is(button,#spoken){min-width:0}
+#low #options button{white-space:normal;overflow-wrap:anywhere}
+body:is([data-text="150"],[data-text="200"]) #feed{width:min(740px,calc(100% - 520px))}
+body:is([data-text="150"],[data-text="200"]) #low{width:min(760px,calc(100% - 480px))}
+body:is([data-text="150"],[data-text="200"]) #roamHud:has(#options:not([hidden])) #low{bottom:calc(var(--bottom) + 8px)}
+body:is([data-text="150"],[data-text="200"]) #location{max-width:235px}
+@media(max-width:760px) and (min-height:571px){
+  #location{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px}
+  #roamHud #feed{top:calc(var(--top) + 218px)}
+  body:is([data-text="150"],[data-text="200"]) #roamHud #feed{top:calc(var(--top) + 243px)}
+  body:is([data-text="150"],[data-text="200"]) #roamHud :is(#low,#feed){width:calc(100% - 2*var(--gutter))}
+  body:is([data-text="150"],[data-text="200"]) #location{max-width:calc(100% - 2 * var(--gutter))}
+  body:is([data-text="150"],[data-text="200"]) #roamHud:has(#options:not([hidden])) :is(#location,#dial,#standing,#card){display:none}
+  body:is([data-text="150"],[data-text="200"]) #roamHud:has(#options:not([hidden])) #feed{top:calc(var(--top) + 58px)}
+  body:is([data-text="150"],[data-text="200"]) #playfield:has(#options:not([hidden])) :is(#walkPad,#radio,#card){display:none!important}
+}
+@media(max-height:570px) and (orientation:landscape){
+  body:is([data-text="150"],[data-text="200"]) #roamHud:has(#options:not([hidden])) :is(#standing,#dial,#location){display:none}
+  body:is([data-text="150"],[data-text="200"]) #playfield:has(#options:not([hidden])) :is(#walkPad,#card){display:none!important}
+  body:is([data-text="150"],[data-text="200"]) #roamHud:has(#options:not([hidden])) :is(#low,#feed){width:calc(100% - 2*var(--gutter))}
+}

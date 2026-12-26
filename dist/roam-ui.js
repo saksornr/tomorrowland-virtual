@@ -9,6 +9,7 @@ import {gates,clock} from './coastal.js';
 import {journal} from './journal.js';
 import {hint as bindings} from './settings.js';
 import {sandboxHud} from './hud.js';
+import {obstacle} from './job-rules.js';
 
 const $=id=>document.getElementById(id);
 const distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
@@ -63,6 +64,9 @@ function chart(){
 // not depend on color alone.
 export const layers=[
   {id:'jobs',name:'Jobs',icon:'jobs',color:'#ffc04c'},
+  {id:'contracts',name:'Contracts',icon:'flag',color:'#89caff'},
+  {id:'incidents',name:'Incidents',icon:'alert',color:'#79edbc'},
+  {id:'crew',name:'Crew room',icon:'friends',color:'#74ffda'},
   {id:'games',name:'Games',icon:'games',color:'#c9a6ff'},
   {id:'vehicles',name:'Vehicles',icon:'car',color:'#7edff7'},
   {id:'soakers',name:'Water',icon:'drop',color:'#6fb7ff'},
@@ -71,6 +75,9 @@ export const layers=[
 ];
 const layerOf=new Map(layers.map(l=>[l.id,l]));
 const outlines={
+  crew:[[0,-1.4],[1.25,-.3],[.95,-.3],[.95,1],[-.95,1],[-.95,-.3],[-1.25,-.3]],
+  incidents:[[-.4,-1.25],[.4,-1.25],[.4,-.4],[1.25,-.4],[1.25,.4],[.4,.4],[.4,1.25],[-.4,1.25],[-.4,.4],[-1.25,.4],[-1.25,-.4],[-.4,-.4]],
+  contracts:[[-1,-1.15],[1.15,-1.15],[.62,-.35],[1.15,.4],[-.6,.4],[-.6,1.25],[-1,1.25]],
   jobs:[[0,-1.3],[1.3,0],[0,1.3],[-1.3,0]],
   heat:[[0,-1.25],[1.2,.95],[-1.2,.95]],
   vehicles:[[-1.05,-.8],[1.05,-.8],[1.05,.8],[-1.05,.8]],
@@ -94,13 +101,36 @@ export function marker(c,kind,x,y,size,color){
   c.fillStyle=color;c.fill();
   c.restore();
 }
+// Don't rebuild every choice and reward on every radar frame. Givers
+// change with the lead, and locks change with completed jobs.
+const listings=new WeakMap();
+function contractsOf(world,jobs){
+  if(!jobs?.list)return [];
+  const old=listings.get(jobs),lead=world.journey?.lead;
+  if(old&&old.lead===lead&&jobs.isDone&&old.all.every(o=>o.done===jobs.isDone(o.id)))return old.contracts;
+  const all=jobs.list(),contracts=all.filter(o=>o.contract);
+  listings.set(jobs,{all,contracts,lead});
+  return contracts;
+}
 // Ask each system for its points and remember which layer they belong to.
 export function blipsOf(world,hidden=new Set()){
-  const list=[];
+  const list=[],systems=world?.byId,jobs=systems?.jobs;
+  const contracts=contractsOf(world,jobs);
   for(const s of world?.systems||[])for(const b of s.blips?.()||[]){
     if(!Number.isFinite(b?.x)||!Number.isFinite(b?.z))continue;
-    const kind=layerOf.has(b.layer)?b.layer:s.id;
-    if(!hidden.has(kind))list.push({...b,kind,color:b.color??layerOf.get(kind)?.color??'#e8ecff'});
+    let kind=layerOf.has(b.layer)?b.layer:s.id;
+    if(kind==='jobs'&&contracts.some(o=>o.title===b.label?.split(' · ')[0]))kind='contracts';
+    if(hidden.has(kind))continue;
+    if(kind==='contracts'||kind==='incidents')list.push({...b,kind,color:layerOf.get(kind).color,size:9,edge:true});
+    else list.push({...b,kind,color:b.color??layerOf.get(kind)?.color??'#e8ecff'});
+  }
+  const incident=systems?.incidents?.active;
+  if(incident&&!hidden.has('incidents')&&!list.some(b=>b.kind==='incidents'))
+    list.push({...incident,kind:'incidents',edge:true,label:incident.title,size:10,color:'#79edbc'});
+  // A giver may also have a story job. Keep both routes available.
+  if(!hidden.has('contracts')&&!jobs?.current)for(const job of contracts){
+    if(job.locked||!job.at||job.done||list.some(b=>b.kind==='contracts'&&b.label?.split(' · ')[0]===job.title))continue;
+    list.push({...job.at,label:job.title,kind:'contracts',size:9,color:'#89caff',edge:true});
   }
   if(hidden.has('heat'))return list;
   const awareness=world?.byId.heat?.awareness;
@@ -236,20 +266,30 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
   const tour=()=>renderer()?.journey;
   const guide=directions(tour().field);
   const hud=sandboxHud({world:()=>renderer()?.world,renderer,tab,toast,storage,dismiss,tip:showTips,
-    setWaypoint(p){waypoint=p&&placeOf(p);last=0},
+    setWaypoint(p){if(p)prefer(p);waypoint=p&&placeOf(p);last=0},
     setObjective(p){objective=p&&placeOf(p);last=0}});
   // Any place can be a goal. The route planner needs a name for the place
   // and which of the three islands it is on.
+  // One person can have two jobs. Offer the one on the pin.
+  const prefer=p=>tour().world?.byId.jobs?.prefer?.(p.name);
   function placeOf(p){
     if(stops.includes(p))return p;
     const out=shoreIslands.find(i=>distance(i,p)<i.r+.5);
     return {id:'at'+Math.round(p.x*4)+','+Math.round(p.z*4),name:p.name||'Marked place',
-      type:'mark',x:p.x,z:p.z,range:1.3,port:out?.dock??0};
+      type:'mark',sea:!!p.sea,x:p.x,z:p.z,range:1.3,port:out?.dock??0};
   }
   function showTips(text){
     clearTimeout(hideTips);
     tips.textContent=bindings(text,document.body.classList.contains('gamepad'));
     hideTips=setTimeout(()=>{tips.textContent=''},7600);
+  }
+  // The passport and a shared link follow the same rules as other games.
+  function coastalRun(){
+    const body=tour(),world=body.world;
+    const blocked=!body.trial&&world?.enabled&&obstacle(world,{sea:true});
+    if(blocked){toast(blocked);return false}
+    body.race();
+    return true;
   }
   function start(from,first,links){
     map??=chart();
@@ -258,7 +298,7 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
     const destination=gate?{type:gate.id,play:!!lead}:typeof from==='string'?stops.find(s=>address(s)===from):
       stops.find(s=>s.type==='stage'&&s.stage===from);
     renderer().explore(destination,first);
-    if(from==='coastal-run')tour().race();
+    if(from==='coastal-run')coastalRun();
     if(destination||from==='coastal-run')waypoint=null;
     hud.start(links);
   }
@@ -409,8 +449,9 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
       (body.best?'Best '+clock(body.best):'Boat time trial')+'</small></span><strong>'+
       (body.trial?'Restart':'Race')+' '+icon('right',15)+'</strong>';
     race.onclick=()=>{
+      if(!coastalRun())return;
       waypoint=null;last=0;tips.textContent='';
-      body.race();dismiss();viewChange('coastal-run');
+      dismiss();viewChange('coastal-run');
     };
     node.append(race);
     const desk=document.createElement('button');
@@ -436,10 +477,29 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
     };
     const pin=s=>{
       const goal=placeOf(s);
-      waypoint=waypoint&&goal.id===waypoint.id?null:goal;
+      waypoint=waypoint&&goal.id===waypoint.id&&goal.name===waypoint.name?null:goal;
+      if(waypoint)prefer(s);
       last=0;
       dismiss();toast(waypoint?'Pinned '+s.name+(body.trial?' for after the run':''):'Pin removed');
     };
+    const systems=body.world?.byId;
+    const c=systems?.crew,i=systems?.incidents?.active;
+    const points=[
+      c?.place&&{...c.place,detail:c.open?'Open · '+c.list().filter(o=>o.owned).length+' upgrades fitted':c.locked},
+      i&&{...i,name:i.title,detail:i.objective},
+      ...(systems?.jobs?.list?.()??[]).filter(j=>j.contract&&!j.locked&&!j.done&&j.at)
+        .map(j=>({...j.at,name:j.title,detail:'Contract · '+j.giverName}))
+    ];
+    for(const point of points.filter(Boolean)){
+      const b=document.createElement('button');
+      b.className='mapPin';
+      b.innerHTML=icon('pin',18)+'<span><b></b><small></small></span>';
+      b.querySelector('b').textContent=point.name;
+      b.querySelector('small').textContent=point.detail;
+      b.setAttribute('aria-label','Pin '+point.name+' · '+point.detail);
+      b.onclick=()=>pin(point);
+      node.querySelector('.passportText').before(b);
+    }
     const scale=redraw();
     node.firstChild.onclick=e=>{
       const rect=node.firstChild.getBoundingClientRect();
