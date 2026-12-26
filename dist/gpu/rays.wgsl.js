@@ -1,3 +1,5 @@
+import {shaderFunctions} from './glsl.js';
+import {tidalShader} from '../tidal.js';
 // Shaders of the reflection passes. rays.js describes how they fit together.
 //
 // Units: 1 is 8 metres. The game's palette stores the square root of a
@@ -314,7 +316,7 @@ fn trace(o:vec3f,d:vec3f,limit:f32,any:bool)->bool{
 
 // Light a point of the island from its baked attributes. This follows the
 // fragment shader in lighting.js without its close-range texture detail.
-export const shading=/* wgsl */`
+export const shading=shaderFunctions(tidalShader)+/* wgsl */`
 struct Surface{p:vec3f,n:vec3f,kind:u32,base:vec3f,props:vec2f,spill:vec3f,access:vec2f,transfer:vec4f}
 struct Matter{base:vec3f,rough:f32,metal:f32,wet:f32}
 fn unpackRGB(x:u32)->vec3f{return vec3f(vec3u(x,x>>8u,x>>16u)&vec3u(255u))/255.;}
@@ -479,13 +481,16 @@ fn shade(s:Surface,m:Matter,v:vec3f,sunlit:f32)->vec3f{
   let wall=screens*s.transfer.a*mix(.393,1.158,dark)*pulse*mix(.871,1.299,R.more.x);
   var around=s.transfer.rgb*mix(.284,.464,room)*mix(.811,1.,dark);
   if(room>.5){around=mix(around,vec3f(.199,.569,1.177)*length(around)*.603,q);}
+  if(room<.5){around=tidalReturn(P,around,frame.time.x,R.show.z,dark);}
   bounce=bounce*select(.877,1.,leaf)+sqrt(around*around+wall*wall);
   ambient*=mix(.896,.947,dark);
   let evening=dark*max(room,.482*R.key.w)*(1.-q);
   ambient+=vec3f(1.,.489,.189)*evening*sunlit*sat(dot(N,R.dusk.xyz))*.83;
   if(moonlight>.001){ambient+=sat(dot(N,R.moon.xyz))*vec3f(.209,.348,.613)*moonlight*ao*.7;}
   if(isLeaf(s.kind)){ambient+=vec3f(.109+.118*up);}
-  let light=ambient*ambient+bounce*bounce+1.26*ambient*bounce;
+  var direct=bounce;
+  if(s.kind==6u&&N.y>.8){direct+=tidalFloor(P,ao,frame.time.x,R.show.z,dark);}
+  let light=ambient*ambient+direct*direct+1.26*ambient*direct;
   let f0=mix(vec3f(select(.038,.052,s.kind==5u)),clamp(base*base,vec3f(.029),vec3f(.957)),m.metal);
   var c=base*base*light*(1.-.78*m.metal);
   if(leaf&&s.kind!=17u){let k=mix(vec3f(1.),vec3f(.679,.768,.946),dark)*(1.-.737*q*room);c*=k*k;}
@@ -496,7 +501,14 @@ fn shade(s:Surface,m:Matter,v:vec3f,sunlit:f32)->vec3f{
   let shine=(f0+(1.-f0)*pow(1.-facing,5.)*(1.-m.rough))*glow*ao*ao*max(max(m.metal,m.wet*m.wet),select(.3,1.,s.kind==5u));
   c=sqrt(c*c+shine);
   if(s.kind==13u){c=portal(s.props/255.,P);}
-  else if(s.kind==8u){c=display(P,s.props.y,s.base)*mix(.657,.918,dark);}
+  else if(s.kind==8u){
+    if(P.x>10.&&abs(P.z)<2.6){c=tidalBlade(P,s.base,s.props.y,frame.time.x,R.show.z,thump);}
+    else{c=display(P,s.props.y,s.base);}
+    c*=mix(.657,.918,dark);
+  }else if(s.kind==5u&&dot(P-tidalCenter(),P-tidalCenter())<.647){
+    let pearl=tidalPearl(P-tidalCenter(),refract(-v,N,.677),facing,frame.time.x,R.show.z,thump);
+    c=pearl*(.859*(1.-pow(1.-facing,5.)))+sqrt(shine);
+  }
   else if(s.kind==14u||s.kind==15u){
     c=base*mix(vec3f(.64,.756,.956),vec3f(.954,.932,.976),up)*(.801+.267*facing)+bounce*.14;
   }else if(s.kind==9u){

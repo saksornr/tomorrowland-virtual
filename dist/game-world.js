@@ -16,7 +16,7 @@ export const murals=[
   {id:'mural-4',name:muralNames[4],x:-10.6,z:9.2,angle:0},
   {id:'mural-5',name:muralNames[5],x:10.6,z:8.8,angle:0},
   {id:'mural-6',name:muralNames[6],x:-12.4,z:3.6,angle:PI/2},
-  {id:'mural-7',name:muralNames[7],x:13.4,z:3.2,angle:-PI/2},
+  {id:'mural-7',name:muralNames[7],x:13.48,z:4.21,angle:PI-.22},
   {id:'mural-8',name:muralNames[8],x:-2.6,z:6.8,angle:PI/2},
   {id:'mural-9',name:muralNames[9],x:2.6,z:6.8,angle:-PI/2}
 ];

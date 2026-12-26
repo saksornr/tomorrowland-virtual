@@ -2,6 +2,24 @@ import {assert,createWorld} from './harness.mjs';
 import {systems} from '../../dist/systems.js';
 
 {
+  // Leave for a concert, return to Free Roam, and draw the visitor again.
+  // The water toy pose lives for the whole session. Security and jobs add
+  // their own layers for each visit.
+  const {world,journey}=createWorld({only:[]});
+  world.leave();
+  let calls=0;
+  journey.act=()=>calls++;
+  for(const system of systems)world.add(system);
+  const basePose=journey.act;
+  for(let visit=1;visit<=3;visit++){
+    world.enter();
+    journey.act([],()=>{},journey,0);
+    assert.equal(calls,visit,'Exactly one pose chain per visit');
+    world.leave();
+    assert.equal(journey.act,basePose,'Restore the original pose between visits');
+  }
+}
+{
   const {world,journey,events,store,run}=createWorld();
   assert.equal(world.systems.length,systems.length);
   const x=journey.x,z=journey.z;

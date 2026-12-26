@@ -1,3 +1,4 @@
+import {tidalGuests} from './tidal.js';
 // Middle-distance guests share draws and a small palette of affine bone
 // transforms. This allows the same motion, clothes and faces to carry
 // beyond the front rows without repeating the full close-up shader.
@@ -15,7 +16,7 @@ const outputs=clothInputs('varying')+`
     varying vec3 worldN;
   #endif
 `;
-const vertex=head+outputs+`
+const vertex=head+tidalGuests+outputs+`
   attribute vec4 chart;
   attribute vec3 bone,strength;
   attribute float serial;
@@ -105,8 +106,11 @@ const vertex=head+outputs+`
     float wrap=kind<2.?.233:.078;
     vec3 lit=ambient*ambient*access+light*light*sat(dot(N,axisLight)*(1.-wrap)+wrap);
     vec3 bounce=mix(mix(vec3(.346,.352,.434),vec3(.739,.516,.352),night),vec3(.093,.458,1.06),blue);
+    float wash=tidalWash(world);
+    bounce=mix(bounce,vec3(.157,.546,.731),wash*.83);
     lit+=bounce*bounce*.524*sat(.85*dot(normalize(vec3(-.836,.563,.559)),N)+.15);
     vec3 edge=mix(mix(vec3(.731,.562,.394),vec3(.372,.581,.979),night),vec3(.126,.893,1.504),blue);
+    edge=mix(edge,vec3(.247,.911,1.24),wash);
     lit+=edge*edge*.163*high*sat(dot(N,normalize(vec3(.862,.253,-.476))));
     illumination=sqrt(max(vec3(.0),lit))*(.671+.329*high)*chart.y;
   }

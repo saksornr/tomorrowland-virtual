@@ -5,16 +5,16 @@ const unit=x=>Math.max(0,Math.min(1,x));
 // Measure the direct path to a suspended speaker cluster, including the
 // ridge, stalls and pier walls in the elevation grid. Bass diffracts past
 // these obstructions much more easily than a snare or a lead synth.
-export function acousticPath(ear,stage){
+function pathTo(ear,stage){
   const dx=ear.x-stage.x,dz=ear.z-stage.z;
-  const speaker=stage.y+.595,y=ear.y+.207+(ear.air||0);
+  const speaker=stage.y+(stage.rig?1.4:.595),y=ear.y+.207+(ear.air||0);
   const d=Math.hypot(dx,dz,y-speaker);
   if(d>=19)return {level:0};
   const azimuth=Math.atan2(dx,dz);
   const facing=unit(.42+.73*Math.cos(azimuth-stage.angle));
   let obstruction=0;
   if(ear.field?.top){
-    const steps=Math.ceil(5*d);
+    const steps=Math.ceil((stage.rig?15:5)*d);
     for(let i=1;i<steps-2;i++){
       const t=i/steps;
       const top=ear.field.top(ear.x-dx*t,ear.z-dz*t);
@@ -26,6 +26,27 @@ export function acousticPath(ear,stage){
   const pressure=unit((19-d)/6)/(1+(d/radius)**3);
   return {level:pressure*(.28+.72*path),clarity:unit(pressure*1.41)*(.16+.84*path),
     angle:ear.yaw-azimuth,distance:d};
+}
+
+// Tidal's suspended line arrays flank the pearl. A source inside the
+// booth is intermittently hidden by its own deck when walking past it.
+// Mix the two visible paths in power, with a single delay for the PA feed.
+const tidal=stages.find(s=>s.id==='tidal');
+const arrays=[-1,1].map(side=>{
+  const a=side*2.185*.835,b=1.112*.56+.282,c=Math.cos(tidal.angle),s=Math.sin(tidal.angle);
+  return {x:tidal.x+c*a+s*b,z:tidal.z-s*a+c*b,y:tidal.y,angle:tidal.angle-side*.14,rig:true};
+});
+export function acousticPath(ear,stage){
+  if(stage!==tidal)return pathTo(ear,stage);
+  const a=pathTo(ear,arrays[0]),b=pathTo(ear,arrays[1]);
+  const power=a.level*a.level+b.level*b.level;
+  if(!power)return {level:0};
+  const w=a.level*a.level/power;
+  const blend=key=>w*(a[key]??0)+(1-w)*(b[key]??0);
+  // Average directions on the circle so the pan stays continuous across north.
+  const x=a.level*Math.sin(a.angle??0)+b.level*Math.sin(b.angle??0);
+  const z=a.level*Math.cos(a.angle??0)+b.level*Math.cos(b.angle??0);
+  return {level:Math.sqrt(.5*power),clarity:blend('clarity'),distance:blend('distance'),angle:Math.atan2(x,z)};
 }
 
 // Keep the five PA systems on one audio clock, even between visits. Their

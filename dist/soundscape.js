@@ -198,7 +198,7 @@ export function environmentMix(ctx){
     // Eight metres per world unit, with the sound arriving after the flash.
     src.start(ctx.currentTime+distance*8/343);
   }
-  let previous,foot=-1,air=0,last=-1;
+  let previous,foot=-1,air=0,last=-1,previousStride=0;
   function reset(){
     previous=null;foot=-1;air=0;last=-1;
     for(const source of pending)source.stop();
@@ -207,12 +207,15 @@ export function environmentMix(ctx){
   function update(v,stage=false,yaw=0){
     const walking=stage||v.walking,boat=v.mode==='boat';
     const stride=footfall(v.stride,v.speed??0);
-    const landing=air>.006&&v.air===0;
-    if(walking&&!v.air&&v===previous&&(landing||stride!==foot&&(stage||v.speed>.04))){
+    // Speed decays for a few frames against a barrier. The gait threshold
+    // can move through a stationary foot during that decay.
+    const stepped=stride!==foot&&v.stride>previousStride;
+    const landing=air>0&&v.air===0;
+    if(walking&&!v.air&&v===previous&&(landing||stepped&&(stage||v.speed>.04))){
       const surface=stage?0:v.field.surface(v.x,v.z);
       strike(surface,stride%2?1:-1,landing?1.239:stage?.518:clamp(.426+.927*v.speed));
     }
-    foot=stride;previous=v;air=v.air||0;
+    foot=stride;previousStride=v.stride;previous=v;air=v.air||0;
     if(ctx.currentTime-last<.056)return;
     last=ctx.currentTime;
     const distance=stage?0:v.musicDistance;

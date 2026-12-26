@@ -13,6 +13,14 @@ try{
   await page.keyboard.press('Escape');
   await frames(5);
   assert.equal(await page.evaluate(()=>tmr.uniforms.wetness.value),1);
+  // Reusing the same world must leave the visitor pose chain and GPU intact.
+  for(const hash of ['tidal/sunset','roam/sunset/eyes/tidal']){
+    await page.evaluate(hash=>location.hash=hash,hash);
+    await page.waitForFunction(roaming=>tmr.world.enabled===roaming,hash.startsWith('roam'));
+    await frames(12);
+    assert.equal(await renderer(),'webgpu');
+    assert.equal(await page.evaluate(()=>tmr.uniforms.wetness.value),1);
+  }
   for(const quality of ['0','2','1']){
     await page.evaluate(q=>tmr.quality(q),quality);
     await frames(6);

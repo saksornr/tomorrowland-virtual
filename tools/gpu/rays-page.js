@@ -203,7 +203,8 @@ export async function start(canvas,{width=320,height=180,quality='1',scene:kind=
   const problems=[];
   device.addEventListener('uncapturederror',e=>problems.push(e.error.message));
   device.lost.then(i=>problems.push('lost: '+i.message));
-  const format='rgba8unorm',context=canvas.getContext?.('webgpu');
+  const context=canvas.getContext?.('webgpu');
+  const format=context?navigator.gpu.getPreferredCanvasFormat():'rgba8unorm';
   context?.configure({device,format,alphaMode:'opaque'});
   const U=worldUniforms();
   Object.assign(U.roam,{value:1});U.gi.value=1;U.viewDepth.value=7.8;
@@ -368,6 +369,7 @@ export async function start(canvas,{width=320,height=180,quality='1',scene:kind=
   const places={
     gate:[[-.443,.93+.2075,11.52],[-.6,1.05,4]],
     square:[[-.3,1.15,6.2],[-.2,1.6,-4]],
+    tidal:[[15.74,1.252,2.9],[13.16,1.84,.39]],
     props:[[0,.55,2.6],[0,.12,-1]]
   };
   // Compare the pass with the reference, over the pixels that trace.

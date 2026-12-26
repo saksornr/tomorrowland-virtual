@@ -3,6 +3,29 @@
 The six handoff workstreams are integrated. The site serves `dist/` directly.
 Vercel builds production from `main` at [tomorrowland.saksorn.com](https://tomorrowland.saksorn.com/).
 
+## Local preview · Tidal at sunset
+
+Production remains at `b61fad0`. The [Tidal plan and results](PLAN.md) cover
+the local changes, camera positions, frame timings and remaining checks.
+Serve `dist/` as described in the [README](../README.md). Open
+`#roam/sunset/eyes/tidal` at eye level or `#tidal/sunset` for the full stage.
+Press **V** for island sound and **H** to hide the controls. On WebGPU,
+turn on **After the rain** to see the shell reflected in the paving.
+
+- The glass centerpiece, animated LED blades, paving and crowd share the
+  stage cue. The visible surface and secondary ray hits use the same
+  functions from `dist/tidal.js`. The existing island bake still matches.
+- Walk from Tidal Taps past the security post. The promenade is open.
+  Marigold Road is beside the tents and retains its saved ID, `mural-7`.
+  The two suspended speaker arrays now drive Tidal's sound on the island.
+- Reproduce the 30-second approach with `node tools/dev/tidal.mjs /tmp/tidal --wet`.
+  Use `--clip --hd` for video and sound or `--bench` for three timed passes.
+  Chrome and Playwright are required. Keep recordings outside `dist/`.
+- All 21 suites passed. Native Chrome passed WebGPU, WebGL 2 recovery
+  and offline startup. The next device check is a physical phone.
+  Keep the shell artwork local to Tidal. Review the remaining reflection
+  error before extending the lighting treatment to another venue.
+
 ## Playing
 
 - Open [Free Roam at sunset](https://tomorrowland.saksorn.com/#roam/sunset).

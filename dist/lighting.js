@@ -1,3 +1,4 @@
+import {tidalShader} from './tidal.js';
 import {filmShader} from './film.js';
 import {solarUniforms,solarShader} from './sunlight.js';
 import {groundingUniforms,groundingShader} from './grounding.js';
@@ -223,7 +224,7 @@ const dropShader=`
 const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundingShader+castShader+hullLevel+`
   uniform float reclining;
   uniform sampler2D limestone,visions,botanical,dayMap,duskMap,surfaces;
-`+materialShader+`
+`+materialShader+tidalShader+`
   #ifdef SCULPTED
     uniform sampler2D ceramic,statues;
   #endif
@@ -434,7 +435,9 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
       wet=smoothstep(.316,.859,.47*weather+.53*(wide+.5)+.087*(block-.5)-pits*.21)*(1.-edge);
       height=.00096*pore-.00196*edge+.00073*block+.0025*pits;
       base*=.871+.148*block+.146*fine+.175*wide-.276*edge-.194*wet+pits;
-      rough=.693-.327*wet+.067*scratches-.132*pits;
+      // Worn crowns take a polish while recessed joints stay granular.
+      float worn=close*(1.-edge)*smoothstep(.26,.79,block*.38+.62*weather);
+      rough=.693-.327*wet+.067*scratches-.132*pits+.104*edge-.149*worn;
     }else if(type==25.){
       // Glazed ceramic following the two circular friezes at the fountain.
       // Align the pattern at the seam and roll it off below a pixel.
@@ -533,7 +536,12 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
         float drains=type==22.?.13:type==7.?.1:type==23.?.07:0.;
         float basin=noise(P.xz*1.31)*.56+noise(P.xz*3.73+11.7)*.27+noise(P.xz*13.1+4.1)*.09+grain.a*.08;
         float level=mix(.97,.535,wetness)+drains;
-        basin+=height*4.;
+        // Grooves fill before the raised centers of the stones.
+        basin+=height*(type==6.?-4.:4.);
+        if(type==6.){
+          vec2 delta=P.xz-tidalCenter().xz;
+          basin+=.085*(1.-smoothstep(10.,24.,dot(delta,delta)))*wetness;
+        }
         pool_=smoothstep(level,level+.05,basin)*smoothstep(.86,.97,faceNormal.y);
         film_=max(pool_,smoothstep(level-.28,level+.02,basin)*(1.-drains*3.));
         height*=1.-pool_;
@@ -644,6 +652,9 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
       vec3 screen=mix(vec3(1.38,.586,.164),vec3(.435,1.084,1.691),cue);
       vec3 wall=screen*indirect.a*mix(.393,1.158,night)*pulse*mix(.871,1.299,fan);
       vec3 incoming=indirectRGB*amount*mix(.811,1.,night);
+      #ifndef THEATER
+        incoming=tidalReturn(P,incoming,t,phase,night);
+      #endif
       bounce*=mix(.877,1.,float(leaf));
       ambient*=mix(.896,.947,night);
       bounce+=sqrt(incoming*incoming+wall*wall);
@@ -732,6 +743,9 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
       ambient+=scatter*(.19+.81*ao)*(.33+.67*max(-lambert,0.));
       ambient+=vec3(.62,.387,.096)*sunset*sat(-dot(N,sunsetSun));
     }
+    #ifndef THEATER
+      if(type==6.&&faceNormal.y>.8)flood+=tidalFloor(P,ao,t,phase,night);
+    #endif
     vec3 direct=bounce+flood;
     vec3 irradiance=ambient*ambient+direct*direct+1.26*ambient*direct;
     vec3 energyRGB=base*base*irradiance*(1.-.78*metal);
@@ -768,32 +782,25 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
             // Tidal's clear ellipsoid sits on a lacquered disk. Intersect
             // the refracted ray with the actual backing plane instead of
             // picking up the voxelized rear of the crystal as a reflection.
-            vec3 axis=vec3(sin(-.34),0.,cos(-.34));
-            vec3 lensOrigin=vec3(13.35,2.532,-.05)+axis*.40;
-            vec3 rel=P-lensOrigin;
-            if(rt>.5&&dot(rel,rel)<.647){
-              float path=clamp((dot(rel,axis)+.16)/max(.18,-dot(d,axis)),.0,1.4);
-              vec3 inside=rel+d*path;
-              vec2 uv=vec2(dot(inside,vec3(axis.z,0.,-axis.x)),inside.y);
-              float caustics=.5+.5*sin(length(uv)*18.+3.4*noise(uv*7.1+t*.321)+phase*.51);
-              float central=exp(-dot(uv,uv)*8.);
-              vec3 core=mix(vec3(.044,.323,.473),vec3(.066,.784,.889),caustics*central);
-              core+=vec3(.126,.767,.994)*pow(1.-facing,2.)*.63;
-              core*=exp(-vec3(1.35,.443,.22)*path);
+            vec3 axis=tidalAxis();
+            vec3 rel=P-tidalCenter();
+            if(dot(rel,rel)<.647){
+              vec3 core=tidalPearl(rel,d,facing,t,phase,thump);
               float F=.141+.859*pow(1.-facing,5.);
               // Trace the DJ, control surface and light bars at full mesh
               // resolution. The far field takes over beyond the stage.
               #ifndef GPU
-              vec4 detail=meshRay(int(glassRoots.y),P+N*.002,r,5.);
+              vec4 detail=vec4(0.);
+              if(rt>.5)detail=meshRay(int(glassRoots.y),P+N*.002,r,5.);
               if(detail.w>.0)reflected=detail.rgb;
-              else if(dot(r,axis)>.0){
+              else if(rt>.5&&dot(r,axis)>.0){
                 float gap=clamp((P.y-1.31)/max(.01,-r.y),.32,2.59);
                 vec3 start=P+r*gap;
                 vec3 farHit=sceneRay(start,r,23.,false);
                 reflected=glossyLight(farHit,start,r,raySky(r));
               }
               #endif
-              col=core*(1.-F)+reflected*sqrt(F)*1.12+keySpec;
+              col=core*(1.-F)+reflected*sqrt(F)*.69+keySpec;
               col+=vec3(.167,.525,.697)*pow(clamp(dot(N,normalize(vec3(.13,.71,.68))),.0,1.),21.);
             }
           #endif
@@ -843,7 +850,9 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
     }else if(type==13.){
       col=portal(vProps.yz/255.,P);
     }else if(type==8.){
-      col=display(P,vProps.z,vBase)*mix(.657,.918,night);
+      if(P.x>10.&&abs(P.z)<2.6)col=tidalBlade(P,vBase,vProps.z,t,phase,thump);
+      else col=display(P,vProps.z,vBase);
+      col*=mix(.657,.918,night);
     }else if(bulb>.0){
       float strength=vProps.z==0.?1.:abs(vProps.z-1.)<.5?.84+thump*.33:.77+.275*cos(phase*1.48+P.x*2.1+P.y+P.z);
       col+=vBase*bulb*strength*mix(.16,.766,night);
@@ -951,6 +960,9 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
     #ifdef GPU
       float unused_;
       gNormal=N;gRoughness=rough;gSpecular=f0;gClass=leaf?3.:1.;
+      // An LED has its own emission even during the dark part of a
+      // wave. Mark it unlit so stochastic contact shadows cannot speckle it.
+      if(type==8.)gClass=0.;
       if(type==9.){
         float sway=noise(tex*vec2(5.,22.)+t*vec2(.36,-.69))-.5;
         gNormal=normalize(N+vec3(sway,.0,.3*sway)*.17);

@@ -83,7 +83,9 @@ export class Sandbox{
   leave(){
     if(!this.enabled)return;
     this.release();
-    for(const s of this.systems)s.leave?.();
+    // Later systems wrap earlier hooks (jobs wraps the security pose).
+    // Unwind them in reverse so a return visit starts with the base hooks.
+    for(let i=this.systems.length-1;i>=0;i--)this.systems[i].leave?.();
     this.enabled=false;
     this.save();
   }

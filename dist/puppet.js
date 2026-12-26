@@ -187,7 +187,11 @@ export class Puppets{
       const {actor,pose,shade}=slot,{mesh}=actor;
       const phase=U.motion.value?U.phase.value+p.look.seed:0;
       slot.animate(p,phase,U.motion.value,0,people.curves);
-      mesh.visible=true;
+      // At a patrol crossing the first-person lens can briefly be
+      // inside a guard's head or cap. Keep the rig and its shadow alive.
+      const eyeHeight=eye.y-p.y-p.lift-p.air;
+      mesh.visible=!(this.world.journey.first&&eyeHeight>0&&eyeHeight<p.look.height+.035&&
+        (p.x-eye.x)**2+(p.z-eye.z)**2<.052**2);
       mesh.position.set(p.x,p.y+p.air+p.lift,p.z);
       if(p.orientation)mesh.quaternion.copy(p.orientation);
       else mesh.rotation.set(0,p.heading,0);

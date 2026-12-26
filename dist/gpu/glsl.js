@@ -778,6 +778,15 @@ const memberType=type=>{
   return `array<vec4<${{float:'f32',int:'i32',uint:'u32'}[baseOf(a.base)]}>,${a.size}>`;
 };
 
+// Compile pure material functions for reuse at secondary ray hits. These
+// functions receive their inputs as arguments and need no graphics bindings.
+export function shaderFunctions(source){
+  const stage=new Stage('fragment',preprocess(source,{}));
+  for(const group of stage.functions.values())for(const fn of group)stage.request(fn);
+  if(stage.uniforms.size||stage.used.size)throw Error('Expected self-contained shader functions');
+  return [...stage.helpers.values(),...stage.out].join('\n');
+}
+
 // options:
 //   points      gl_PointSize becomes a quad for each instance
 //   velocity    write the motion since the last frame

@@ -1,3 +1,4 @@
+import {tidalGuests} from './tidal.js';
 import {T} from './model.js';
 import {head} from './lighting.js';
 import {brdf} from './materials.js';
@@ -192,7 +193,7 @@ const vertex=`
   }
 `;
 
-const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+streetShader+silverShader+screenShader+badgeShader+handShader+`
+const fragment=head+tidalGuests+brdf+solarShader+castShader+faceShader+fabricShader+streetShader+silverShader+screenShader+badgeShader+handShader+`
   uniform vec3 expression;
   varying vec4 details;
   varying vec3 world,norm,rest,local;
@@ -583,10 +584,13 @@ const fragment=head+brdf+solarShader+castShader+faceShader+fabricShader+streetSh
     vec3 bounceL=normalize(vec3(-.836,.563,.559));
     vec3 bounce=mix(vec3(.346,.352,.434),vec3(.739,.516,.352),night);
     bounce=mix(bounce,vec3(.093,.458,1.06),blue);
+    float stageWash=tidalWash(world);
+    bounce=mix(bounce,vec3(.157,.546,.731),stageWash*(.83-.33*skin));
     irradiance+=bounce*bounce*.524*sat(.85*dot(bounceL,N)+.15);
     vec3 edge=normalize(vec3(.862,.253,-.476));
     vec3 kick=mix(vec3(.731,.562,.394),vec3(.372,.581,.979),night);
     kick=mix(kick,vec3(.126,.893,1.504),blue);
+    kick=mix(kick,vec3(.247,.911,1.24),stageWash);
     float edgeLight=sat(dot(edge,N))*high;
     irradiance+=kick*kick*(.092+.417*rim)*edgeLight;
     vec3 specular=ggx(N,V,main,specColor,rough)*light*light;

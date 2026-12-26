@@ -1,3 +1,4 @@
+import {tidalGuests} from './tidal.js';
 import {residents,leads} from './leads.js';
 import {T,PI,TAU,sides,cos,sin,sqrt,random,pick,rgb,clamp,tint,Batch,paint} from './model.js';
 import {stages} from './data.js';
@@ -361,7 +362,7 @@ function anatomy(detail,mid=false,close=false){
   }
   return b.finish().geometry;
 }
-const vertex=head+`
+const vertex=head+tidalGuests+`
   uniform vec4 response;
   attribute vec3 surface;
   attribute vec2 gait;
@@ -659,6 +660,9 @@ const vertex=head+`
     glint+=mix(vec3(.908,.519,.301),vec3(.172,.356,.632),blue)*
              (.091*sunlight+visibleRim*.13)*sky;
     moon+=gel*diffuse*(.39+.66*band);
+    float blueWash=tidalWash(world);
+    stageRim+=vec3(.036,.278,.422)*blueWash*visibleRim*shoulder;
+    moon+=vec3(.013,.109,.191)*blueWash*(1.-.5*sky);
     vec3 litCloth=albedo*moon+glint+stageRim;
     // Grazing fibres reflect the key above the darker mass of the hair.
     float sheen=pow(sat(1.-abs(dot(N,V))),2.4)*shoulder*hairMask;

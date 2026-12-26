@@ -35,6 +35,7 @@ Open [the island](http://127.0.0.1:8586/) or choose a starting point below. The 
 | View | Local link |
 | --- | --- |
 | Walk in from the festival gates | [Free Roam](http://127.0.0.1:8586/#roam/sunset) |
+| Visit Tidal at sunset | [In the crowd](http://127.0.0.1:8586/#roam/sunset/eyes/tidal) or [view the whole stage](http://127.0.0.1:8586/#tidal/sunset) |
 | Play as CJ with the stage behind you | [Meet the crew](http://127.0.0.1:8586/#roam/sunset/play-cj) |
 | Meet CJ at the gate | [First-person conversation](http://127.0.0.1:8586/#roam/sunset/eyes/cj) |
 | Find Dre and Toni | [Drummer](http://127.0.0.1:8586/#roam/sunset/eyes/dre) and [Photographer](http://127.0.0.1:8586/#roam/sunset/eyes/toni) |

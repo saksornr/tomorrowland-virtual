@@ -17,7 +17,7 @@ How the open-world part of the game fits together. Read this before you add a sy
 | Member | Called |
 | --- | --- |
 | `load(saved)` / `save()` | Once at creation, with what `save()` last returned. Keep it small and validate it. |
-| `enter()` / `leave()` | When Free Roam starts and ends. `leave()` must undo everything visible. |
+| `enter()` / `leave()` | Systems enter in registration order and leave in reverse order. Each system restores the hooks and removes the objects it installed on entry. |
 | `update(dt,journey)` | Every simulation step, `dt` up to .34 s. Substep anything stiff. |
 | `frame(camera,quality)` | Once per displayed frame, for visuals only. Quality is 0, 1 or 2. |
 | `command(name,down)` | A button changed. Return `true` to consume it. |
