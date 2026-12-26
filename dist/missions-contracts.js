@@ -16,7 +16,7 @@ export const contracts=[
           ['vera','I read the ferry times. Nimbus buys the gaps.'],
           ['kit','There are no gaps. She’s reading them over me.']],
         options:[{value:'weather',label:'Cut the pirate feed'},{value:'ferry',label:'Share the hour with Vera'}]},
-      {do:'deliver',checkpoint:'seize',if:['transmitter','weather'],prop:'fuse',to:'tent',time:[46,39],
+      {do:'deliver',checkpoint:'seize',retryAt:[-9.6,8.6],if:['transmitter','weather'],prop:'fuse',to:'tent',time:[46,39],
         text:'Get the fuse to security before the next advert'},
       {do:'say',checkpoint:'forecast',if:['transmitter','weather'],lines:[['kit','Wind from the west. No promotional code.']]},
       {do:'circuit',checkpoint:'split',if:['transmitter','ferry'],items:[[-9.7,8.6],[-8.6,8.5],[-7.5,8.7]],

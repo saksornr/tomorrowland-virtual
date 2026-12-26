@@ -1480,3 +1480,18 @@ body:is([data-text="150"],[data-text="200"]) #panel .tally dd{flex-shrink:0}
   #panel :is(.legend button,.mapPin){scroll-margin:8px}
   #panel .passport canvas{max-height:calc(100dvh - 158px);width:auto;max-width:100%;margin-inline:auto}
 }
+
+#saveWarning.persistent{top:auto;bottom:var(--bottom);translate:-50% 0}
+#loadProblem{
+  width:min(430px,92vw);margin:auto;padding:22px;border:1px solid var(--edge);
+  border-radius:20px;background:#19172f;color:#fffbf2;text-align:center;line-height:1.45
+}
+#loadProblem::backdrop{background:#090b20dc}
+#loadProblem button{margin-top:16px}
+
+#panel .notices{margin-top:22px}
+#panel .notices a{
+  display:flex;min-height:44px;line-height:1.35;font-size:calc(14px * var(--text-scale,1));
+  color:var(--gold);white-space:normal;overflow-wrap:anywhere
+}
+#panel .notices pre{white-space:pre-wrap;overflow-wrap:anywhere}

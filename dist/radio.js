@@ -386,6 +386,11 @@ export class Radio {
     this._music = 1;
     this.duck = 1;
   }
+  // A system interruption can suspend a track without a Pause press.
+  unlock(){
+    const ctx=this.context;
+    if(this.playing&&(ctx?.state==='suspended'||ctx?.state==='interrupted'))ctx.resume().catch(()=>{});
+  }
   get playing() { return this._playing; }
   get timing() { return this.show?.current?this.show:this; }
   get index() { return this._index; }

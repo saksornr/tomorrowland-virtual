@@ -2,10 +2,33 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Resolve the same-origin base before speculative downloads. -->
+<meta http-equiv="Content-Security-Policy" content="base-uri 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101223">
 <meta name="description" content="Meet festival guests, make friends and dance together at five stages in TMR Lands. Play DJ sets from Tomorrowland Thailand 2026 while you explore.">
 <title>TMR Lands — Festival Island</title>
+<script>
+// Vercel serves a single release under this prefix. Relative imports,
+// workers and artwork all follow it. Plain HTTP still serves dist directly.
+if(location.protocol==='https:'||new URLSearchParams(location.search).has('hosted')){
+  const base=document.createElement('base');
+  base.href='/festival-r4/';
+  document.head.append(base);
+}
+// A failed module graph never reaches app.js. Keep retry in the document.
+addEventListener('error',event=>{
+  if(!event.target.matches?.('script[type=module],link[rel=stylesheet]'))return;
+  function retry(){
+    const dialog=document.getElementById('loadProblem');
+    document.getElementById('loading').hidden=true;
+    dialog.oncancel=e=>e.preventDefault();
+    if(!dialog.open)dialog.showModal();
+  }
+  if(document.readyState==='loading')addEventListener('DOMContentLoaded',retry,{once:true});
+  else retry();
+},true);
+</script>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="preload" href="vendor/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/cinzel.woff2" as="font" type="font/woff2" crossorigin>
@@ -15,6 +38,10 @@
 <link rel="stylesheet" href="hud.css">
 </head>
 <body data-view="map">
+<dialog id="loadProblem">
+  <p>Couldn’t load the game. Check your connection and try again.</p>
+  <button class="primary capsule" onclick="location.reload()">Reload</button>
+</dialog>
 <main id="app">
 <div id="saveWarning" role="alert" hidden></div>
 <div id="playfield"><div id="scene">

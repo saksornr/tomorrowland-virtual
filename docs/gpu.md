@@ -4,6 +4,31 @@ The game has two backends that share every mesh, texture and shader. `gpu/device
 
 `?renderer=webgpu` or `?renderer=webgl` forces a backend.
 
+## Sprint 4 · Browser fault checks
+
+Run `node tools/tests/tidal.mjs --browser` with Playwright available to `tools/browser.mjs`. It runs one Chromium instance with SwiftShader, a 320 × 180 viewport, Lite, reduced motion, tracing off and seed 8118. Each successful start must accept movement. Each gallery transition must clear the loader and show “3D is unavailable”.
+
+WebGL can lose shader handles before the queued loss event reaches the page. Both drawing and idle compilation check the live context. For WebGPU, a device destroyed outside the renderer counts as a loss. The renderer ignores only its own deliberate disposal.
+
+| Chromium case | Observed result |
+| --- | --- |
+| No `navigator.gpu` | WebGL 2 accepted input |
+| No WebGL 2 and no WebGPU, or the island canvas lacks `getContext` with no WebGPU | Gallery with message |
+| `WEBGL_lose_context.loseContext()` with a redraw pending | Gallery with message, no uncaught render error |
+| Forced WebGPU with no WebGL 2, then `device.destroy()` | Playable until destruction, then gallery with message |
+| Automatic WebGPU selection, then `device.destroy()` | Replaced canvas, moved in WebGL 2 |
+| Trusted hidden event during navigation, then Back | Pause dialog opened, held block released and controls worked on return |
+
+The automatic loss check overrides just the first read of the software flag to let the selector accept SwiftShader. The device and loss promise are real. Headless Chromium kept a second tab visible, so the hidden test uses navigation. It does not measure a long background suspension.
+
+Each forced renderer resumed three finale saves at the show checkpoint, drew the show, played the last dialogue through credits and returned to Free Roam. Both saved the expected ending, paid 1,000 tokens and produced the same titles and lighting cues. The test decodes canvas PNGs and checks that the image has contrast. The last columns show one run's mean luma over the full frame using Rec. 709 weights on 8-bit RGB. The checks allow the two lighting implementations to differ.
+
+| Ending | Last step | Light index | Palette | WebGL 2 | WebGPU |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Crowd | chorus | 1 | 0.43 | 92.0 | 87.1 |
+| Guards | salute | 2 | 1 | 99.6 | 93.9 |
+| Solo | encore | 3 | 0 | 100.9 | 93.8 |
+
 ## Writing GLSL that both backends accept
 
 - `attribute`, `varying`, `uniform`, `texture2D`, `textureLod`, `textureGrad`, `texelFetch`, `dFdx`, `gl_FragColor`, `gl_FragDepth`, `gl_FragCoord`, `gl_FrontFacing`, `gl_PointSize`, `gl_PointCoord`, `discard`.

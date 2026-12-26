@@ -63,7 +63,6 @@ function fragile(run,s,care=1){
   run.listen('bump',e=>{if(aboard(e))hurt(.05,'')});
   run.listen('hit',e=>{if(e.target===run.me||e.target===run.world.player)hurt(.18,'You nearly dropped it')});
   run.listen('stunt',e=>{if(aboard(e))hurt(clamp((e.air??.5)*.3,.05,.4),'Wheels stay on the ground, please')});
-  run.listen('down',()=>hurt(1,''));
   let top=0;
   return ()=>{
     const {air}=run.me;
@@ -377,7 +376,7 @@ export const steps={
   // Win a fist fight. Without a brawl system, stare them down.
   brawl(run,d){
     const real=fighting(run.world);
-    let foes=[],lost=false,time=0;
+    let foes=[];
     const s={objective:d.text,total:d.foes.length,progress:0,marks:[],
       get target(){return foes.find(f=>!f.beaten)?.actor??null},
       enter(){
@@ -391,7 +390,6 @@ export const steps={
           const f=foes.find(f=>f.actor.puppet===e.target);
           if(f&&!f.beaten)s.beat(f);
         });
-        run.listen('down',()=>{lost=true});
         const {brawl}=run.world.byId;
         // First aid leaves the visitor weak. A new attempt starts even.
         if(run.fails)brawl?.heal?.(run.world.player.max);
@@ -415,8 +413,6 @@ export const steps={
         }};
       },
       update(dt){
-        time+=dt;
-        if(lost)return d.failed??'You were knocked down';
         if(!real||!run.world.byId.brawl.engage)for(const f of foes){
           if(f.beaten||f.actor.taken||f.actor.stunned>0)continue;
           const {actor}=f;

@@ -302,6 +302,20 @@ export function playStep(w,choices){
       break;
     case 'tune':go(a.where(d.at));go(a.where(d.of));use();break;
     case 'identify':go([...a.crew].find(c=>c.id===d.who));use();break;
+    case 'ferry':
+      p.board(...d.at,0);tick();
+      assert.equal(step.progress,1);
+      p.board(step.target.x,step.target.z,0);tick();
+      assert(p.use());tick();break;
+    case 'evacuate':
+      go();use();go();
+      for(let i=0;i<100&&a.step===step;i++)run(.2,10);
+      break;
+    case 'convoy':
+      for(const at of d.blocks){go(a.where(at));use()}
+      go(a.where(d.route.at(-1)));
+      for(let i=0;i<300&&a.step===step;i++)run(.2,10);
+      break;
     case 'deduce':
       go(a.where(d.at));
       assert(j.choose(d.answers.findIndex(o=>!o[1])));tick();break;

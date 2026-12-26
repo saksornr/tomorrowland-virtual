@@ -1,5 +1,6 @@
 // Being caught: the grab, the struggle, the walk to the tent, the fine and
 // the way out. Every phase has a timer, so nobody stays stuck in one.
+import {paceFactor} from './island-pace.js';
 import {PI,clamp,cos,sin} from './model.js';
 import {running,travelStep} from './gait.js';
 import {camp,desk,exit} from './heat-camp.js';
@@ -12,8 +13,8 @@ const slips=3;
 export function custody(world,squad,nav,{signs,me,stars,done}){
   const {journey,field}=world;
   let phase=null,time=0,grip=0,left=slips,immune=0,struggle=0,crew=[],spot={x:0,z:0},path=null,index=0,
-    afloat=false,skip=false,fine=0,rank=0,paced=false,walked=0;
-  const pace=v=>{if(v==null){if(paced){world.pace=undefined;paced=false}}else{world.pace=v;paced=true}};
+    afloat=false,skip=false,fine=0,rank=0,walked=0;
+  const pace=paceFactor(world);
   const free=g=>g.mode==='hold'?g:null;
 
   function hold(g){
@@ -30,6 +31,7 @@ export function custody(world,squad,nav,{signs,me,stars,done}){
     phase='held';time=0;grip=.34;struggle=0;skip=false;afloat=boat;crew=[];
     spot={x:journey.x,z:journey.z};
     journey.dancing=false;
+    world.release();
     if(g){hold(g);g.say('grab',1.8,true)}
     me.set('caught');
     world.shake(.55);
@@ -59,7 +61,7 @@ export function custody(world,squad,nav,{signs,me,stars,done}){
   function end(){
     for(const g of crew)if(free(g))g.set(stars()?'chase':'return');
     crew=[];phase=null;path=null;
-    pace(null);me.set(null);
+    pace();me.set(null);
   }
   function fade(){
     // A blink of the canvas hides the shortcut across the island.

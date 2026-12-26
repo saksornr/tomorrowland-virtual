@@ -10,6 +10,7 @@ import {aboard,attitude} from './helm.js';
 import {floatOnSea} from './swell.js';
 import {running,travelStep,stairPace,flightAt,walkSpeed,runSpeed,footfall,stepMark} from './gait.js';
 import {lowerGaze} from './attendee.js';
+import {obstacle} from './job-rules.js';
 export {walkSpeed,runSpeed};
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -92,11 +93,16 @@ export class Journey {
     return true;
   }
   travel(spot){
+    const arrive=(start,island)=>{
+      if(!this.reset(start,island))return false;
+      if(this.world?.enabled)this.world.byId.games?.stop();
+      return true;
+    };
     let start=spot;
     const guest=atGate(spot.type);
     const role=spot.play&&leads.find(p=>p.id===spot.type);
     if(role){
-      if(!this.reset(guest??entrance))return false;
+      if(!arrive(guest??entrance))return false;
       this.character(role);
       if(!this.first)this.frameOutfit();
       return true;
@@ -105,7 +111,7 @@ export class Journey {
       // Aim at the whole figure, then move in for a conversation.
       const range=guest.id==='cj'?.279:.26;
       const nearby={x:guest.x-range*sin(guest.yaw),z:guest.z-range*cos(guest.yaw)};
-      if(!this.reset(nearby))return false;
+      if(!arrive(nearby))return false;
       if(guest===this.lead)this.character(null);
       this.yaw=this.heading=facing(this,guest);
       this.pitch=.246;
@@ -118,7 +124,7 @@ export class Journey {
     if(spot.type==='boat')start={...spot,yaw:ports[spot.port].angle+PI};
     if(spot.type==='light')start={x:spot.x,z:spot.z+1.343,yaw:0};
     if(spot.type==='beach')start={x:spot.x,z:spot.z+.38,yaw:.362};
-    if(!this.reset(start,islandOf(spot)))return false;
+    if(!arrive(start,islandOf(spot)))return false;
     if(spot.type==='stage')this.pitch=-.237;
     if(spot.type==='wheel')this.pitch=this.first?-.538:-.227;
     if(spot.type==='boat')this.pitch=.412;
@@ -257,6 +263,7 @@ export class Journey {
     this.zoom=1;this.stop();
   }
   race(){
+    if(!this.trial&&this.world?.enabled&&obstacle(this.world,{sea:true}))return false;
     if(this.ride){const ride=this.ride;this.ride=null;ride.vacate?.(this)}
     this.first=this.walkingView;
     this.board(line.x,line.z,facing(line,gates[0]));

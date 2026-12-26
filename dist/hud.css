@@ -535,3 +535,14 @@ body:is([data-text="150"],[data-text="200"]) #location{max-width:235px}
   body:is([data-text="150"],[data-text="200"]) #playfield:has(#options:not([hidden])) :is(#walkPad,#card){display:none!important}
   body:is([data-text="150"],[data-text="200"]) #roamHud:has(#options:not([hidden])) :is(#low,#feed){width:calc(100% - 2*var(--gutter))}
 }
+
+/* Keep long captions below the objective at large text sizes. */
+@media(max-width:760px) and (min-height:571px){
+  body:is([data-text="150"],[data-text="200"]):not(.noCaptions) #roamHud:has(#spoken.on) :is(#location,#dial,#standing){display:none}
+  body:is([data-text="150"],[data-text="200"]):not(.noCaptions) #roamHud:has(#spoken.on) #feed{top:calc(var(--top) + 58px)}
+}
+@media(max-height:570px) and (orientation:landscape){
+  body:not(.noCaptions) #roamHud:has(#spoken.on) :is(#location,#dial,#standing){display:none}
+  body:not(.noCaptions) #roamHud:has(#spoken.on) #feed{width:calc(100% - 2*var(--gutter))}
+  body:not(.noCaptions) #roamHud:has(#spoken.on):not(:has(#options:not([hidden]))) #low{width:min(640px,calc(100% - 340px))}
+}

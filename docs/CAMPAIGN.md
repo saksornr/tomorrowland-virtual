@@ -72,11 +72,33 @@ You can always decline help. Backup lights come on after cooling. The shorter ob
 
 ## Recovery and replays
 
-All 18 jobs save named step boundaries in `sandbox.jobs.checkpoint`. Reloading rebuilds the objective, cast, cargo, listeners, power phase and any active pursuit. Progress within the step resets. A nearby owned vehicle can be remounted by slot. Missing loans have a fallback. Arrest restarts the step after custody. After three failures the phone offers retry or skip. Giving up clears the checkpoint. Leaving Free Roam clears lighting and actors while preserving the checkpoint.
+All 18 jobs save named step boundaries in `sandbox.jobs.checkpoint`. Reloading rebuilds the objective, cast, cargo, listeners, power phase and any active pursuit. Progress within the step resets. A nearby owned vehicle can be remounted by slot. Missing loans have a fallback. Arrest and knockout restart the step after custody or first aid. After three failures the phone offers retry or skip once the player is free and standing. Giving up clears the checkpoint. Leaving Free Roam clears lighting and actors while preserving the checkpoint.
+
+A player can answer the phone or finish a conversation far from a departing group. Convoys, processions and steps marked `retryAt` use their starting point on retry or reload if the saved position is over three world units away. The first attempt still starts where the player stands. If the receipt dialogue was missed, a wrong answer at the record player repeats the key wording.
 
 First clears commit choices to `sandbox.jobs.flags`. The 58 distinct answers in `sandbox.jobs.routes` accumulate across completed runs. Sprint 2 saves retain their original first decisions. Those answers seed the ledger. A retired step name restarts the job at its briefing with a notice. All original named steps still exist.
 
-The first finale takes a pre-payment snapshot under `sandbox-before-ending` and commits `jobs.ending`. Older finished saves without an ending use the photograph, defaulting to solo. After the first finale, finishing both photo routes unlocks both calls on replay. A replay can change the scene, local ending and medal while preserving the first decisions and ending. The ending event follows the save and precedes credits.
+The first finale takes a pre-payment snapshot under `sandbox-before-ending` and commits `jobs.ending`. A finished save missing the ending uses the saved backup choice, then the photograph, defaulting to solo. After the first finale, finishing both photo routes unlocks both calls on replay. A replay can change the scene, local ending and medal while preserving the first decisions and ending. The ending event follows the save and precedes credits.
+
+### Release checks
+
+The [golden saves](../tools/tests/golden/) are complete sandbox writes from clean `git archive` copies. Each copy ran its own world and test harness. The two oldest builds used an adapted Sprint 2 input driver, including direct travel and a scooter for ramps. Each set covers arrival, the second introductory job, both photos, all eleven jobs before the finale and each available finish.
+
+| Build | Saves | Mid-job progress | Finishes |
+| --- | ---: | --- | --- |
+| `b61fad0` | 10 | Wrong Drum and The Last Set stored only completed jobs | Tape, fight |
+| `9e40179` | 10 | Wrong Drum at the tail and handoff | Tape, fight |
+| `a18f9c6` | 13 | Wrong Drum, Wet Paint, Ramp Season, The Last Set | Crowd, guards, solo |
+| `46d1cac` | 29 | All 18 jobs, with two finale checkpoints and a separate all-contracts save | Crowd, guards, solo |
+
+The live build stored cargo condition and dance scores alongside choices. Only real choices for completed jobs seed the ledger. Its two finishes have no named helper. The noticeboard photo maps to crowd and the security photo maps to guards.
+
+**Rollback can lose progress.** Keep a copy of `tmr.sandbox` and, if present, `tmr.sandbox-before-ending` before opening the old game. All 29 Sprint 3 samples loaded and saved in the current build and then in `b61fad0`. The old writer kept cash, completed story jobs, their times and medals, unlocks, flags, statistics and seed. It dropped all 19 active checkpoints, contract records, route history, the named ending and the newer crew, incident and island data. On upgrading again the solo ending in [the rollback sample](../tools/tests/golden/rollback.json) survives through its backup choice. The all-contracts sample lost eight routes, including two replay answers. Replaying in the old game can overwrite the original choices.
+
+- `node tools/test.mjs golden campaign switching playthrough` loads all 63 saves with every system and uses the fast jobs player for the remaining story. The ending check covers all six combinations on a fresh campaign and each archived generation, then changes the photo, helper and resolution on replay.
+- `FULL_GOLDEN=1 node tools/tests/golden.mjs` keeps every system running through credits for all 63 saves.
+- `FULL_RECOVERY=1 node tools/tests/switching.mjs` adds a real escort from the grab and a real first aid trip at each of the 355 steps to the normal checks for reload, arrest, walking away, giving up and knockout. The normal checks play the branches to earn checkpoints, simulate custody and injury, and move directly between targets.
+- Shard 0 compares [the seed 47 trace](../tools/tests/golden/playthrough.json) from the gate to credits. Job and step order, 21 choices and payouts must match exactly. Each of 253 step times may vary by 5% or half a second, whichever is larger. The trace matched `46d1cac` byte for byte.
 
 ## Full-system measurements
 

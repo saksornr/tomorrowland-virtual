@@ -1,4 +1,8 @@
 import {assert,createWorld,field,T} from './harness.mjs';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import {decodePeople} from '../../dist/ensemble.js';
+import {random} from '../../dist/model.js';
 import {island} from '../../dist/island-control.js';
 import {jobs} from '../../dist/jobs.js';
 import {heat} from '../../dist/heat.js';
@@ -228,13 +232,44 @@ for(const beams of [true,false]){
   assert.equal(events.filter(e=>e.type==='busted').length,30);
 }
 
+// Track default submissions on the MainStage pan and Tidal walk.
+{
+  Math.random=random(8118);
+  const {audience}=await import('../../dist/crowd.js');
+  const {worldUniforms,lightField}=await import('../../dist/lighting.js');
+  const cast=decodePeople(Uint8Array.from(gunzipSync(readFileSync(new URL('../../dist/assets/people.bin',import.meta.url)))).buffer);
+  const scene=new T.Scene(),u=worldUniforms(),camera=new T.PerspectiveCamera(65,16/9,.01,66);
+  const draw=audience(scene,lightField([]),u,field,[],cast);
+  u.motion.value=1;u.pixels.value=360*camera.projectionMatrix.elements[5];
+  let t=0;
+  for(const quality of [0,1,2])for(const name of ['MainStage','Tidal']){
+    let count=0,peak=0;
+    draw.cut=true;
+    for(let i=-20;i<360;i++){
+      const main=name==='MainStage',f=Math.max(0,i)/359,x=main?0:11.8,z=main?2:7-f*4;
+      camera.position.set(x,field.floor(x,z)+.2075,z);
+      camera.rotation.y=main?-.6+f*1.2:0;
+      camera.updateMatrixWorld(true);u.t.value=t;t+=1/30;
+      draw(camera,quality,false,{x,z,mode:'walk'});
+      assert(!draw.fading,'Default crowd duplicated a guest');
+      if(i<0)continue;
+      let n=0;
+      for(const m of scene.children)if(m.visible&&m.geometry?.attributes.gait)n+=m.geometry.instanceCount;
+      assert(n>0&&Number.isFinite(n));
+      count+=n;peak=Math.max(n,peak);
+    }
+    console.log(name,quality,{mean:Math.round(count/36)/10,peak});
+  }
+  assert(!scene.children.some(m=>m.material?.defines?.CROWD_FADE));
+}
+
 // Inspect the actual instance buffers. Both copies must refer to the
 // same guest and split pixel coverage exactly once for a quarter second.
 {
   const {audience}=await import('../../dist/crowd.js');
   const {worldUniforms,lightField}=await import('../../dist/lighting.js');
   const scene=new T.Scene(),u=worldUniforms(),camera=new T.PerspectiveCamera(65,16/9,.01,66);
-  const draw=audience(scene,lightField([]),u,field);
+  const draw=audience(scene,lightField([]),u,field,[],null,true);
   camera.position.set(0,1.27,2);
   function sample(t,pixels,quality=1,motion=1){
     u.motion.value=motion;u.t.value=t;u.pixels.value=pixels;

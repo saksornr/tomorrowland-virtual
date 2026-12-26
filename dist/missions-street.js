@@ -22,7 +22,7 @@ export const fares=[
   {do:'talk',checkpoint:'clerk',if:['fare','line'],to:'june',cast:[['june',13.64,3.75,south,'wave']],lines:[
     ['june','One ticket for every bowl. That was the deal.'],
     ['me','Did the ticket man eat here?'],['june','He took his to go. There he goes.']]},
-  {do:'chase',checkpoint:'change',who:'sticky',route:[[12.45,3.47],[11.49,3.59],[8.36,2.34],[7.89,2.16],[4.76,2.16],[1.64,2.16]],
+  {do:'chase',checkpoint:'change',retryAt:[13.64,3.75],who:'sticky',route:[[12.45,3.47],[11.49,3.59],[8.36,2.34],[7.89,2.16],[4.76,2.16],[1.64,2.16]],
     prop:'bag',pace:.4,text:'Run down the seller before he gets away'},
   {do:'talk',checkpoint:'refund',to:'sticky',cast:[['sticky',11.59,4.24,south,'cower']],text:'Get an answer at the ticket kiosk',lines:[
     ['sticky','I only print them. The man at the market pays me.'],
@@ -90,7 +90,7 @@ export const testLoad=[
   {do:'talk',checkpoint:'horn',to:'arun',cast:[['arun',6.4,2.17,south,'phone']],text:'Check the horn reading with Arun',lines:[
     ['arun','The meter jumped on that horn. The battery’s moving.'],
     ['me','In a cart?'],['arun','No engine noise. Listen to those little wheels.']]},
-  {do:'follow',checkpoint:'battery',who:'nimbus3',prop:'trolley',load:'crate',pace:.29,near:.55,
+  {do:'follow',checkpoint:'battery',retryAt:[6.4,2.17],who:'nimbus3',prop:'trolley',load:'crate',pace:.29,near:.55,
     route:[[7.75,2.16],[8.36,2.34],[11.49,3.59,1.3],[12.99,2.91],[16.11,2.91],[16.41,2.99]],
     text:'Follow the little wheels to East Pier. Stop when he looks back'},
   {do:'identify',checkpoint:'cargo',at:[16.41,2.99],who:'bo',people:[['tam',16.33,3.16,'hat'],['bo',17.3,2.58,'crate'],['june',16.67,2.5,'flowers']],
@@ -105,7 +105,7 @@ export const testLoad=[
   {do:'circuit',checkpoint:'parallel',if:['load','cart'],items:[[12.25,3.1],[10.47,3.58],[8.6,2.3]],goal:5,links:[3,6,4],
     text:'Join the outside terminals. Leave B dark'},
   {do:'say',checkpoint:'headlamps',if:['load','cart'],lines:[['arun','The pier lights work. So do all the indicators.']]},
-  {do:'race',checkpoint:'flags',if:['load','flags'],time:33,route:[[16.11,2.91],[12.99,2.91],[11.49,3.59],[8.36,2.34]],
+  {do:'race',checkpoint:'flags',retryAt:[17.3,2.58],if:['load','flags'],time:33,route:[[16.11,2.91],[12.99,2.91],[11.49,3.59],[8.36,2.34]],
     text:'Light the beacon trail before the ferry turns'},
   {do:'dance',checkpoint:'semaphore',if:['load','flags'],at:'floor',panel:'floor',beats:12,need:.5,text:'Send the landing signal. Hit six arrows'},
   {do:'say',checkpoint:'reply',if:['load','flags'],lines:[['bo','She flashed back. Either “thank you” or “nice trousers”.']]},

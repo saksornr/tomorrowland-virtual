@@ -72,3 +72,196 @@ assert.equal(starts,1);
 body.air=.002;mix.update(body);body.air=0;mix.update(body);mix.update(body);
 assert.equal(starts,2,'One strike on landing');
 console.log('Tidal lighting, camera, refill, mural, speaker paths and footsteps passed');
+
+// Opt in with node tools/tests/tidal.mjs --browser or --quality. One software browser
+// for both renderers, including the ordinary automatic selection path.
+if(process.argv.includes('--browser')||process.argv.includes('--quality'))await renderChecks();
+async function renderChecks(){
+  const {open}=await import('../browser.mjs'),{play}=await import('../finale-play.mjs');
+  const g=await open({page:'model.js',gpu:true,size:[320,180],quality:'0',motion:false,storage:{tracing:false}});
+  const {page}=g,errors=[],seen=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const wait=async expected=>{
+    await page.waitForFunction(name=>name==='gallery'?document.body.classList.contains('still'):
+      document.body.classList.contains('ready')&&document.querySelector('#island').dataset.renderer===name&&
+      document.querySelector('#island').dataset.people==='ready',expected,{timeout:120000,polling:200});
+    if(expected==='gallery'){
+      assert.match(await page.locator('#toast').textContent(),/3D is unavailable/);
+      assert(await page.locator('#loading').isHidden());
+    }else await walk();
+    console.log('Ready',expected);
+  };
+  const boot=async(query,expected)=>{
+    console.log('Load',query);
+    await page.goto(g.url+'?debug&'+query+'#roam/sunset',{timeout:90000});
+    await wait(expected);
+  };
+  async function walk(){
+    assert(await g.run(t=>{
+      const j=t.journey;
+      if(!t.world.enabled||document.querySelector('#intermission').open)return false;
+      const {x,z}=j;
+      t.input(0,1);
+      if(j.forward!==1)return false;
+      j.update(.1);t.input(0,0);
+      return Math.hypot(j.x-x,j.z-z)>0;
+    }),'Controls did not move the visitor');
+  }
+  async function photograph(){
+    const sample=await g.run(async t=>{
+      const image=await createImageBitmap(await t.photo());
+      const {width,height}=image;
+      const ctx=new OffscreenCanvas(width,height).getContext('2d');
+      ctx.drawImage(image,0,0);image.close();
+      const {data}=ctx.getImageData(0,0,width,height);
+      let sum=0,low=255,high=0;
+      for(let i=0;i<data.length;i+=4){
+        const y=(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722);
+        sum+=y;low=Math.min(low,y);high=Math.max(high,y);
+      }
+      return {width,height,mean:Math.round(sum/width/height*10)/10,range:Math.round(high-low)};
+    });
+    assert(sample.mean>1&&sample.range>60,JSON.stringify(sample));
+    return sample;
+  }
+  async function endings(){
+    const done=['sound1','sound2','sound3','sound4','style1','style2','style3','style4','street1','street2','street3'];
+    const results=[];
+    for(const [ending,label,light,palette] of [['crowd','A thousand hands',1,.43],['guards','The open gate',2,1],['solo','One last switch',3,0]]){
+      const end=ending==='guards'?'fight':'tape';
+      const checkpoint={job:'finale',id:'show',route:ending,end,elapsed:500,skipped:0,slot:null,at:{x:0,z:1.45,yaw:0}};
+      const id=await g.run((t,saved)=>{
+        t.focus();t.world.byId.jobs.load(saved);t.explore();t.pause(true);
+        return t.world.byId.jobs.active?.data.checkpoint;
+      },{done,flags:{vance:ending==='guards'?'security':'poster'},checkpoint});
+      assert.equal(id,'show');
+      console.log(ending,await photograph());
+      const state=await g.run(t=>[t.world.byId.island.closing,t.uniforms.islandLight.value.y,
+        t.uniforms.cue.value,t.uniforms.deskCue.value.x]);
+      assert.deepEqual(state,[ending,light,palette,1]);
+      const result=await g.run(play,{ending,end});
+      assert.equal(result.ending,ending);assert.equal(result.power,'main');
+      assert.equal(result.heard.at(-1),'cue:credits');
+      await page.waitForSelector('#intermission[open]');
+      assert.equal(await page.locator('#finalTitle').textContent(),label);
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tmr.sandbox')).jobs.ending),ending);
+      await g.key('Enter');await walk();
+      results.push([state,label,result.cash,result.log.at(-1)]);
+    }
+    seen.push(results);
+  }
+  async function presets(){
+    for(const backend of ['webgl','webgpu']){
+      await boot('renderer='+backend,backend);
+      for(const [name,x,z] of [['MainStage',0,2],['Tidal',11.8,3.8]])for(const q of [0,1,2]){
+        const fx=await g.run((t,{q,x,z})=>{
+          t.pause(true);
+          if(!t.journey.reset({x,z,yaw:0}))throw Error('Camera off the walk mesh');
+          t.journey.first=true;
+          t.quality(String(q));
+          t.world.scene.traverse(o=>{
+            if(o.material?.defines?.CROWD_FADE)throw Error('Unexpected transition shader');
+          });
+          return t.uniforms.fx.value;
+        },{q,x,z});
+        assert.equal(fx,[.42,.75,1][q]);
+        const frame=await photograph();
+        assert.deepEqual([frame.width,frame.height],q===2?[428,241]:[320,180]);
+        console.log(backend,name,q,frame);
+      }
+    }
+    // Disposing the renderer itself must not trigger the loss fallback.
+    assert(await g.run(async t=>{
+      const {device}=t.world.renderer;
+      t.dispose();await device.lost;
+      return document.body.classList.contains('ready');
+    }));
+    assert.deepEqual(errors,[]);assert.deepEqual(g.errors,[]);
+  }
+  async function tab(){
+    // Headless Chromium keeps background tabs visible. Navigation produces
+    // a trusted hidden event even there, before it discards the document.
+    assert(await g.run(t=>{
+      document.addEventListener('visibilitychange',e=>{
+        if(e.isTrusted&&document.hidden)sessionStorage.setItem('hidden',JSON.stringify([
+          document.querySelector('#intermission').open,!!t.world.held.block]));
+      });
+      t.command('block',true);
+      return t.world.held.block;
+    }));
+    await page.goto(g.url+'model.js');
+    const state=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('hidden')));
+    assert.deepEqual(state,[true,false]);
+    console.log('Hidden document paused and released block');
+    await page.goBack({timeout:90000});
+    if(await page.locator('#intermission[open]').count())await g.key('Enter');
+    await wait('webgl');
+  }
+  async function loseDevice(){
+    const reason=await g.run(async t=>{
+      const d=t.world.renderer.device;
+      d.destroy();return (await d.lost).reason;
+    });
+    assert.equal(reason,'destroyed');
+  }
+  try{
+    await page.addInitScript(()=>{
+      let seed=8118;
+      Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32);
+      const q=new URLSearchParams(location.search);
+      if(q.has('renderer'))localStorage.removeItem('tmr.sandbox');
+      if(q.has('noGPU'))Object.defineProperty(navigator,'gpu',{value:undefined});
+      if(q.has('noContext')){
+        const get=HTMLCanvasElement.prototype.getContext;
+        Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{get(){return this.id==='island'?undefined:get}});
+      }
+      if(q.has('noGL')){
+        const get=HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext=function(type,...args){
+          return type==='webgl2'?null:get.call(this,type,...args);
+        };
+      }
+      if(q.has('autoGPU')){
+        // Let the auto selector accept SwiftShader once. All draws still
+        // run on that same software device, with its normal frame limits.
+        const create=GPUAdapter.prototype.requestDevice;
+        GPUAdapter.prototype.requestDevice=async function(...args){
+          const d=await create.apply(this,args);
+          let probed=false;
+          Object.defineProperty(d,'software',{set(){},get(){const was=probed;probed=true;return was}});
+          return d;
+        };
+      }
+    });
+    if(process.argv.includes('--quality')){
+      await presets();
+      if(!process.argv.includes('--browser'))return;
+    }
+    await boot('noGPU&noContext','gallery');
+    assert(g.errors.every(s=>s.startsWith('Using festival gallery')&&s.includes('getContext')));
+    g.errors.length=0;
+    await boot('noGPU&noGL','gallery');
+    await boot('noGPU','webgl');
+    await tab();
+    await boot('renderer=webgl','webgl');
+    await endings();
+    await g.run(t=>{
+      t.refresh();
+      t.world.renderer.getContext().getExtension('WEBGL_lose_context').loseContext();
+    });
+    await wait('gallery');
+    assert.deepEqual(errors,[]);
+    await boot('renderer=webgpu&noGL','webgpu');
+    await endings();
+    assert.deepEqual(seen[0],seen[1]);
+    await loseDevice();await wait('gallery');
+    await boot('autoGPU','webgpu');
+    await loseDevice();await wait('webgl');
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(g.errors.filter(s=>!/^(WebGPU:|Falling back to WebGL 2:)/.test(s)),[]);
+    console.log('Renderer fault and finale checks passed');
+  }finally{
+    if(g.errors.length)console.log(g.errors.slice(0,8));
+    await g.close();
+  }
+}

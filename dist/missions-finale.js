@@ -20,7 +20,7 @@ export const chairs=[
     ['cj','You saved the old broadcast. We can prove she started the song.']]},
   {do:'say',checkpoint:'house',fact:['valve','band'],lines:[
     ['ploy','You gave us the room. We’ll play her in from here if we have to.']]},
-  {do:'chase',checkpoint:'shredder',who:'sticky',prop:'flyers',pace:.42,
+  {do:'chase',checkpoint:'shredder',retryAt:[-11.55,.85],who:'sticky',prop:'flyers',pace:.42,
     route:[[-10.12,1.97],[-8.64,2.24],[-7.76,2.22],[-7.59,2.34],[-6.43,3.8],[-5.22,4.78],[-4.8,5.41],[-3.59,6.41]],
     lines:[['bo','Oi! The original!'],['sticky','I’ve been asked to shred this. Is it important?']],text:'Catch the man with the only signed receipt'},
   {do:'deliver',checkpoint:'proof',prop:'flyers',to:[-8.6,8.48],fragile:true,verb:'Make a carbon copy',text:'Get the paper to the print tent at Bloom, dry and flat'},
@@ -64,7 +64,7 @@ export const returnWire=[
     ['bex','We need the crowd to turn around before she walks on.']]},
   {do:'dance',checkpoint:'crowdTurn',if:['backup','crowd'],at:[6.98,9.26],beats:14,need:.5,
     cast:[['june',7.28,9.38,south,'cheer'],['tam',6.69,9.17,south,'cheer']],text:'Lead the front row’s turn. Hit seven arrows'},
-  {do:'race',checkpoint:'guardsTurn',if:['backup','guards'],route:[[5.38,10.31],[3.4,9.12],[1.21,8.82],[.09,6.75]],
+  {do:'race',checkpoint:'guardsTurn',retryAt:[6.98,9.26],if:['backup','guards'],route:[[5.38,10.31],[3.4,9.12],[1.21,8.82],[.09,6.75]],
     cast:[['patrol',.09,6.75,south,'wave']],time:29,text:'Sprint through Lek’s cordon to open the centre aisle'},
   {do:'weave',checkpoint:'soloTurn',if:['backup','solo'],route:[[6.98,9.26],[5.44,10.1],[3.1,9.32],[2,7.35],[0,6.45]],
     prop:'star',thread:'cable',text:'Wire the runway stars. Keep the cable clear of old stitches'},
@@ -74,7 +74,7 @@ export const returnWire=[
     ['me','Which did Dao ask for?'],['ploy','She said the first thing she sang would clear the debt.'],
     ['bo','You read the receipt. Which one did she start nineteen years ago?']]},
   {do:'deduce',checkpoint:'track',at:[-1.76,4.9],text:'Which song settles the station debt?',answers:[
-    ['First song','Read the receipt again. Which song counts?'],['Last song']]},
+    ['First song','The receipt says “on completion of the last song”'],['Last song']]},
   {do:'say',checkpoint:'needle',lines:[
     ['dao','Correct. I never sang the last line. Somebody turned me off.'],
     ['bex','We’ve got you now.'],['dao','One more thing. Before he goes, leave my old friend a chair.']]},

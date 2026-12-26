@@ -128,7 +128,7 @@ export class Zone{
     return {puppet:p,gun,brain,crew,home:{x:at.x,z:at.z,heading}};
   }
   start(){
-    if(this.running||obstacle(this.kit.world))return false;
+    if(this.running||!this.kit.world.enabled||!this.kit.world.journey.walking||obstacle(this.kit.world))return false;
     const {world,gun,owned,people}=this.kit;
     // Equip a wet toy if the player walked in bare-handed.
     if(gun.wanted==='hands'){

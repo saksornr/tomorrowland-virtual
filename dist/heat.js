@@ -1,5 +1,6 @@
 // How much trouble the visitor is in, who saw it, and how it ends. The
 // guards live in guards.js, the arrest in heat-custody.js.
+import {paceFactor} from './island-pace.js';
 import {clamp,mix} from './model.js';
 import {prizes} from './island-economy.js';
 import {pursuit} from './pursuit.js';
@@ -29,7 +30,7 @@ export const heat=world=>{
   const crowd=[],off=[],awards=prizes(world,30,54);
   let scrutiny=0,lastCrime=-99,exitTime=-1,exits=[];
   const area={x:0,z:0,r:0};
-  const me=new Gesture();
+  const me=new Gesture(),slow=paceFactor(world);
   let performed=null,previousAct=null;
   const look=()=>journey.outfit+'/'+(journey.lead?.id??'');
   const talking=()=>!!world.guests?.social?.current;
@@ -262,7 +263,7 @@ export const heat=world=>{
     seize(dt);
     if(dragged>0){
       dragged-=dt;
-      if(!custody.active){world.pace=dragged>0?drag:undefined}
+      slow(dragged>0?drag:1);
     }
     me.update(dt,1.6);
     signs.update(dt);
@@ -330,7 +331,7 @@ export const heat=world=>{
       lastCrime=-99;exitTime=-1;scrutiny=0;me.set(null);me.layers.length=0;disguise=dragged=0;
       if(journey.act===performed)journey.act=previousAct;
       if(tent)tent.visible=false;
-      world.pace=undefined;
+      slow();
     },
     update,
     warm(){

@@ -60,6 +60,7 @@ if(device==='audio'){
       assert(tap.stereo>.001&&tap.tail>.001&&tap.tail<.15&&tap.last<=130);
     }
     assert(report.silence<1e-6,'Wet tail still audible under mute or dialogue');
+    assert.equal(report.gates.interruptions,1);
     assert(report.gates.live>.01&&report.gates.resumed>.01);
     assert(report.gates.off<1e-6&&report.gates.hidden<1e-6);
     assert.deepEqual(game.errors,[]);
@@ -333,7 +334,7 @@ async function measure(){
   try{
     window.AudioContext=function(){return ctx};
     // The offline clock advances only at the checkpoints above.
-    Object.defineProperty(ctx,'state',{value:'running'});
+    Object.defineProperty(ctx,'state',{value:'running',configurable:true});
     const sounds=soundscape();
     sounds.radio(true);sounds.channels({ambience:0});
     sounds.focus(true);sounds.enable(true);sounds.unlock();sounds.update(position(places.stage));
@@ -356,6 +357,11 @@ async function measure(){
       for(let c=0;c<2;c++)for(let i=1;i<rate*.15;i++)peak=Math.max(peak,Math.abs(rendered.getChannelData(c)[Math.round(at*rate)+i]));
       gates[name]=peak;
     }
+    // Also cover browsers that report a system interruption separately.
+    gates.interruptions=0;
+    Object.defineProperty(ctx,'state',{value:'interrupted'});
+    ctx.resume=async()=>{gates.interruptions++};
+    sounds.unlock();
   }finally{window.AudioContext=native;delete document.hidden}
   return {names,levels,peaks,rise,taps,silence,gates};
 }
@@ -366,12 +372,12 @@ async function audit({page,shot,key}){
   const html=await page.evaluate(async()=>await (await fetch('./index.html')).text());
   await page.setContent(html.replace(/<link rel="(?:module)?preload"[^>]*>/g,'').replace(/<script[^>]*>[\s\S]*?<\/script>/g,''));
   await page.evaluate(async()=>{
-    const {intermission}=await import('./credits.js');
+    const {intermission,notices}=await import('./credits.js');
     const {playerSettings,prefs}=await import('./settings.js');
     const {phoneUI}=await import('./phone.js');
     const {crewRoom}=await import('./crew-room.js');
     const panel=document.getElementById('panel');
-    const w={enabled:true,cash:350,byId:{jobs:{count:12,flags:{vance:'poster',end:'tape'}}},on(type,f){window.credits=()=>f({id:'credits',ending:'crowd'})}};
+    const w={enabled:true,cash:350,byId:{jobs:{count:12,flags:{vance:'poster',end:'tape'}}},on(type,f){window.credits=(ending='crowd')=>f({id:'credits',ending})}};
     w.journey={walking:true,x:2.78,z:10.72};w.distance=()=>0;w.player={down:false};
     w.byId.jobs.crewRoom=true;
     w.byId.crew=crewRoom(w);w.byId.crew.load();
@@ -379,7 +385,8 @@ async function audit({page,shot,key}){
     overlay.bind(w);
     const settings=playerSettings({storage:{get:k=>k==='player'?{text:1.25,caption:1.5}:null},view:()=>null,
       radio:{volume:1},surroundings:{channels(){}}});
-    window.setText=text=>{prefs.text=text;settings.apply()};
+    window.setText=(text,caption=1.5)=>{prefs.text=text;prefs.caption=caption;settings.apply()};
+    window.scrollCredits=()=>overlay.pad(13);
     settings.apply();
     const {icon}=await import('./icons.js');
     for(const i of document.querySelectorAll('[data-i]'))i.innerHTML=icon(i.dataset.i);
@@ -393,7 +400,7 @@ async function audit({page,shot,key}){
       panel.hidden=false;
       panel.innerHTML='<div class="headline"><div></div><button aria-label="Close">×</button></div>';
       if(name==='guide'){
-        panel.insertAdjacentHTML('beforeend','<div class="scroller"></div>');
+        panel.insertAdjacentHTML('beforeend','<div class="scroller"><div class="about sect">'+notices()+'</div></div>');
         settings.mount(panel);
       }else{
         const phone=phoneUI({world:()=>w});
@@ -401,7 +408,7 @@ async function audit({page,shot,key}){
       }
     };
   });
-  for(const [width,height] of [[1280,720],[390,844],[844,390],[2560,1080],[3840,2160]])for(const size of [1.25,1.5,2]){
+  for(const [width,height] of [[844,390],[390,844],[1280,720],[2560,1080],[3840,2160]])for(const size of [2,1.5,1.25,1.1,1]){
     await page.evaluate(size=>setText(size),size);
     await page.setViewportSize({width,height});
     const capture=name=>shot(out+'/opening-ui-'+width+'-'+size+'-'+name+'.png');
@@ -454,6 +461,34 @@ async function audit({page,shot,key}){
     });
     await capture('choices');
     assert.deepEqual(layout,{separate:true,clear:true,visible:true,fixed:true},'Large text HUD at '+width);
+    const lines=await page.evaluate(size=>{
+      const issues=[],el=id=>document.getElementById(id);
+      const text='Two of the posters, then him. He holds court up by Lantern Row. Fill the frame, okay? Your feet are the zoom.';
+      for(const caption of [1,1.25,1.5]){
+        setText(size,caption);
+        el('spoken').querySelector('p').textContent=text;
+        el('options').hidden=true;
+        if(el('spoken').getBoundingClientRect().top<el('objective').getBoundingClientRect().bottom)issues.push(['spoken',caption]);
+        el('conversation').hidden=false;
+        el('guest').textContent='Toni';el('line').textContent=text;
+        const line=el('subtitle').getBoundingClientRect(),leave=el('leave').getBoundingClientRect();
+        if(line.top<leave.bottom||line.left<0||line.right>innerWidth||line.bottom>innerHeight)issues.push(['conversation',caption]);
+        el('conversation').hidden=true;
+      }
+      el('options').hidden=false;
+      el('spoken').classList.remove('on');
+      el('objective').querySelector('span').textContent='Choose how to clear the posters';
+      el('options').innerHTML=['Wear the cleaner’s coat','Start a dance diversion','Take the service lane']
+        .map((label,i)=>'<button><kbd>'+(i+1)+'</kbd>'+label+'</button>').join('');
+      for(const b of el('options').children){
+        const r=b.getBoundingClientRect();
+        if(r.top<el('objective').getBoundingClientRect().bottom||r.bottom>innerHeight||r.left<0||r.right>innerWidth||
+          b.scrollWidth>b.clientWidth||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))issues.push(['answer',b.textContent]);
+      }
+      return issues;
+    },size);
+    if(lines.length)await capture('overflow');
+    assert.deepEqual(lines,[],'Subtitles and three choices at '+width+' / '+size+' '+JSON.stringify(lines));
     await page.evaluate(()=>{document.body.dataset.view='map';panelFor('guide')});
     const nav=page.locator('.preferences button');
     for(let i=0;i<await nav.count();i++){
@@ -464,6 +499,18 @@ async function audit({page,shot,key}){
       });
       assert.deepEqual(check,[0]);
     }
+    await nav.getByText('Guide',{exact:true}).click();
+    const links=page.locator('.notices a');
+    assert.equal(await links.count(),5);
+    for(const link of await links.all()){
+      await link.focus();
+      assert(await link.evaluate(async a=>{
+        const r=a.getBoundingClientRect();
+        return r.height>=44&&a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))&&
+          (await (await fetch(a.href)).text()).length>200;
+      }));
+    }
+    if(size===2)await capture('notices');
     await nav.getByText('Story',{exact:true}).click();
     await page.getByRole('button',{name:'New game'}).click();
     await key('Tab');
@@ -495,8 +542,19 @@ async function audit({page,shot,key}){
       const dialog=document.querySelector('#intermission');
       return dialog.querySelector('button')===document.activeElement&&dialog.clientWidth===dialog.scrollWidth&&dialog.scrollHeight<=dialog.clientHeight;
     }));
-    await key('Enter');
-    assert(!await page.locator('#intermission').isVisible());
+    for(const ending of ['crowd','guards','solo']){
+      if(ending!=='crowd')await page.evaluate(ending=>credits(ending),ending);
+      const section=page.locator('#intermission section');
+      assert.match(await section.innerText(),/12 jobs completed.*[\s\S]*Credits and notices/);
+      const height=await section.evaluate(el=>el.scrollHeight-el.clientHeight);
+      for(let n=0;n<height;n+=70){
+        if(ending==='guards')await page.evaluate(()=>scrollCredits());
+        else await page.keyboard.press('ArrowDown');
+      }
+      assert(await section.evaluate(el=>el.scrollWidth===el.clientWidth&&el.scrollTop+el.clientHeight>=el.scrollHeight-1));
+      await key('Enter');
+      assert(!await page.locator('#intermission').isVisible());
+    }
     console.log('Panels and keyboard',width,height);
   }
 }

@@ -1,5 +1,6 @@
 // Full simulation, no substitutions. SHARD=i/6 plays one thread order.
 // BALANCE=style3/average (or finale/careless etc.) runs the longer fight study.
+import {readFileSync,writeFileSync} from 'node:fs';
 import {assert,createWorld} from './harness.mjs';
 import {story} from '../../dist/missions.js';
 import {play} from '../finale-play.mjs';
@@ -10,6 +11,47 @@ const [shard,count]=(process.env.SHARD??'0/1').split('/').map(Number);
 const orders=['sound style street','sound street style','style sound street','style street sound','street sound style','street style sound'];
 const listeners=w=>[...w.listeners].filter(([,set])=>set.size).map(([key,set])=>[key,...set]);
 const temporary=w=>[...w.puppets.list].filter(p=>p.decoy||p.cast&&!['noi','bex'].includes(p.cast));
+
+// Seed 47. One row per job, one entry per step. To accept a deliberate
+// change, run SHARD=0/6 WRITE_STORY_TRACE=1 node tools/tests/playthrough.mjs
+// and review the diff before committing.
+function record(world){
+  const path=new URL('./golden/playthrough.json',import.meta.url),rows=[];
+  let step,since;
+  const off=world.on('job',e=>{
+    assert.notEqual(e.state,'failed',e.reason);
+    const a=world.byId.jobs.active;
+    if(e.state==='started')rows.push([e.id,0,[]]);
+    if(step&&a?.step===step.instance)return; // intermediate delivery stop
+    const row=rows.at(-1);
+    if(step){
+      const entry=[step.id,+(world.time-since).toFixed(1)];
+      if(step.flag)entry.push(step.flag+'='+step.flags[step.flag]);
+      row[2].push(entry);
+    }
+    if(e.state==='done')row[1]=e.reward;
+    step=a&&{instance:a.step,id:a.data.checkpoint,flag:a.data.flag,flags:a.flags};
+    since=world.time;
+  });
+  return ()=>{
+    off();
+    if(process.env.WRITE_STORY_TRACE==='1'){
+      writeFileSync(path,'[\n'+rows.map(r=>'  '+JSON.stringify(r)).join(',\n')+'\n]\n');
+      return;
+    }
+    const expected=JSON.parse(readFileSync(path));
+    assert.equal(rows.length,expected.length);
+    for(const [i,[id,pay,steps]] of rows.entries()){
+      const [job,reward,route]=expected[i];
+      assert.deepEqual([id,pay,steps.length],[job,reward,route.length]);
+      for(const [k,[key,time,answer]] of steps.entries()){
+        const [name,seconds,choice]=route[k];
+        assert.deepEqual([key,answer],[name,choice],id+' step '+(k+1));
+        assert(Math.abs(time-seconds)<=Math.max(.5,seconds*.05),id+'/'+key+' took '+time+'s, expected '+seconds+'s');
+      }
+    }
+  };
+}
 function audit(w,baseline=listeners(w.world)){
   // A nearby incident can borrow the very same props later in the tick.
   // Check the campaign at job completion, before those actors appear.
@@ -65,6 +107,7 @@ async function campaign(i){
   for(const [flag,pair] of Object.entries({feed:['live','local'],debt:['tips','duel'],source:['cover','witness'],
     valve:['archive','band'],pattern:['sky','sea'],garden:['roots','cuttings'],class:['rain','new'],colour:['show','wear'],
     fare:['bait','line'],broadcast:['raw','edit'],load:['cart','flags']}))choices[flag]=pair[i%2];
+  const compare=i===0?record(world):null;
   const times={},baseline=listeners(world);
   let earned=0,lost=0;
   for(const thread of [...orders[i].split(' '),'finale'])for(const job of story.filter(j=>j.thread===thread)){
@@ -111,6 +154,7 @@ async function campaign(i){
   assert.deepEqual(island.venues.map(v=>v.control),Array(5).fill('free'));
   console.log(i,orders[i],times,(world.time-lost).toFixed(1),'seconds, retries',lost.toFixed(1),events.filter(e=>e.type==='job'&&e.state==='failed').map(e=>e.reason));
   assert(world.time-lost>=90*60,'The story fell below 90 minutes');
+  compare?.();
   w.run(37,10);assert(!island.busy);
   world.leave();assert.equal(world.puppets.list.size,0);
 }

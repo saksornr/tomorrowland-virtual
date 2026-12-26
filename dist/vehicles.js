@@ -161,13 +161,13 @@ export const vehicles=world=>{
     remove(v){
       const i=all.indexOf(v);
       if(i<0)return;
-      if(v===journey.ride)api.dismount(true);
+      if(v===journey.ride&&!api.dismount(true))journey.reset();
       for(const p of [v.rider,...v.passengers])if(p&&p!=='visitor')api.alight(v,p);
       all.splice(i,1);
       v.removed=true;
       if(api.last===v)api.last=null;
       const body=bodies.get(v);
-      if(body){body.hide();bodies.delete(v);(spare[v.kind]??=[]).push(body)}
+      if(body){body.detach();bodies.delete(v);(spare[v.kind]??=[]).push(body)}
     },
     // Bring the closest idle one of a kind to the visitor.
     call(kind){
@@ -188,7 +188,9 @@ export const vehicles=world=>{
       return null;
     },
     mount(v){
-      if(!v||v.impounded||v.rider==='visitor'||journey.mode!=='walk'||journey.trial||world.player.down)return false;
+      if(!world.enabled||!all.includes(v)||v.impounded||v.rider==='visitor'||journey.mode!=='walk'||journey.trial||world.player.down)return false;
+      const {heat,games,brawl,soakers}=world.byId;
+      if(heat?.custody?.active||games?.stalls?.active||brawl?.ring?.active||soakers?.match?.running)return false;
       const {entry,cam}=v;
       let stolen=false;
       if(v.rider){
@@ -227,7 +229,9 @@ export const vehicles=world=>{
       }
       Object.assign(v.entry,spot);
       const pace=hypot(v.vx,v.vz);
-      if(quick||pace>.62)return finish(v,pace);
+      // Only jumping off by hand should throw the rider. Fast travel,
+      // a change of game and a scene exit all use the quick path.
+      if(quick||pace>.62)return finish(v,quick?0:pace);
       v.leaving=true;
       journey.stop();
       return true;
@@ -293,8 +297,10 @@ export const vehicles=world=>{
     // Free Roam ends.
     leave(){
       for(const remove of off.splice(0))remove();
-      if(api.current)api.dismount(true);
+      if(api.current&&!api.dismount(true))journey.reset();
       crowd.clear();lane.leave();trail.clear();
+      for(const v of [...all])if(v.temporary)api.remove(v);
+      for(const body of bodies.values())body.detach();
       world.lens.fov=0;
     },
     offer(j){

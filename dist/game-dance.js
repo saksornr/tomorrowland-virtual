@@ -1,5 +1,6 @@
 // Hit the arrow when it reaches the bar. The music sets the tempo. Without
 // music, or with reduced motion, the floor keeps its own time.
+import {paceFactor} from './island-pace.js';
 import {T,clamp} from './model.js';
 import {dice} from './job-rules.js';
 
@@ -30,7 +31,7 @@ export class Dance{
     this.phase=null;this.clock=0;this.still=1;this.pressed=-1;
     this.word='';this.wordAge=9;this.done=false;this.hits=0;
     this.rate=2;
-    this.pace=world.pace;world.pace=0;
+    this.pace=paceFactor(world);this.pace(0);
   }
   get accuracy(){return this.sum/this.steps.length}
   get prompt(){
@@ -155,8 +156,7 @@ export class Dance{
     for(;n<12;n++)this.marks[n].visible=false;
   }
   close(){
-    // Never bring back a hold that somebody else has already let go of.
-    this.world.pace=this.pace===0?undefined:this.pace;
+    this.pace();
     this.world.journey.dancing=false;
     if(!this.group)return;
     this.group.parent?.remove(this.group);

@@ -5,7 +5,7 @@ The [release plan](REALISM.md) owns scheduling and scope. The earlier investigat
 ## Progress on develop
 
 - R0 now has a reference runner. Run `node tools/dev/reflections.mjs` for wet Tidal at sunset or add `--all` for all 12 combinations of view, cue and rain. Add `--software` for Chromium with SwiftShader. The JSON buckets group pixels by minimum reference luminance and report the sums of rendered and reference luminance.
-- R4 now keeps each guest’s mesh stable within 6% on either side of each size threshold. The three crowd detail shaders also use the pearl’s position for rim light at Tidal. Sprint 3 adds a quarter-second dithered transition and measures brightness below.
+- R4 keeps each guest’s mesh stable within 6% on either side of each size threshold. The three crowd detail shaders also use the pearl’s position for rim light at Tidal. Sprint 4 disables the quarter-second transition by default after three of four software comparisons exceeded the timing limit.
 - The table below records separate R1 experiments on SwiftShader at 320 × 180, quality 1, gold, wet, 48 reference samples and 31 additional frames. The reference mean was 0.1846 over 21,548 pixels.
 
 | Experiment | Mean | Error | Flicker |
@@ -276,3 +276,25 @@ Combined medians increased by 0–8.7 µs. The largest combined p95 increase was
 Seed 8118 ran 53,939 simulation ticks at 10 Hz for 5,393.9 s, about 90 minutes. A second run on the updated checkout produced an identical log. Every second the test ran a quality 0 puppet frame with decoded meshes, checked finite player, actor, ride, cash and lens values and sampled population, scene children, listeners and vehicle count. The 48 cycles alternated reduced motion and changed time of day. They included 48 mounts and dismounts, 48 boxing starts, 977 punches, 409 hits, 25 KOs, 44 arrests, four escapes and ten venue changes driven by loading milestones and issuing completion events. The harness scripted approaches and reset the player between activities. A security escort put the player back near the gate for one additional call. Walking away ended it normally.
 
 Of 49 calls, 31 finished, 17 were abandoned and one failed. Across the last ten rests the world held 19–20 puppets depending on shift, 199 scene children, 59 listeners including the observer and 24 rides. Peaks were 23, 207, 65 and 26. Reusable visual pools filled during the first 24 cycles. Leaving removed all puppets. No non-finite value or stuck activity was observed. The separate incident suite checks exact object identity and guest return on all seven exit paths.
+
+## Sprint 4 · Crowd detail
+
+The Sprint 3 WebGL 2 comparisons cost 6.8% and 8.3% and the WebGPU comparisons cost 1.8% and 5.8% on SwiftShader. The limit was 5%. The browser now skips all five transition batches, their extra shader and the second copy of each changing guest. The 6% hysteresis and one-second hold remain. The old transition can still be exercised by the last argument of `audience` in the instance-buffer test. A mesh switch can be visible.
+
+`node tools/tests/island.mjs` counts visible instanced rows with the shipped walk mesh and decoded neighbours. Seed 8118, 65° lens, 16:9, 720 virtual pixels high, motion on, 20 warm frames followed by 360 frames at 30 Hz per path. MainStage pans from −0.6 to +0.6 radians at (0, 2). Tidal walks from (11.8, 7) to (11.8, 3). Entries show mean submissions per frame with the transition enabled and with the new default. Individually animated neighbours are excluded.
+
+| Preset | MainStage on → off | Tidal on → off | Frames fading on → off, both paths |
+| --- | ---: | ---: | ---: |
+| Lite | 2,625.3 → 2,625.3 | 1,464.2 → 1,464.2 | 0 → 0 |
+| High | 2,659.4 → 2,625.6 | 1,427.3 → 1,410.8 | 665 → 0 |
+| Ultra | 2,653.9 → 2,624.8 | 1,357.3 → 1,342.6 | 679 → 0 |
+
+No duplicate transition rows were submitted in the 2,160 measured frames with the default settings. This checks work submitted by the CPU. No new frame-time or hardware performance claim follows from these counts.
+
+`node tools/tests/tidal.mjs --quality` captures the game at sunset with `tools/browser.mjs`, SwiftShader, seed 8118, reduced motion and tracing off. The two first-person cameras face MainStage from (0, 2) and Tidal from (11.8, 3.8), snapped to walkable terrain. All 12 photos decoded, matched the selected resolution and had a luma range of at least 227 on a 0–255 scale. Neither backend installed a transition shader. Mean luma for this run uses Rec. 709 weights on the captured RGB values.
+
+| Preset | Canvas | MainStage WebGL 2 / WebGPU | Tidal WebGL 2 / WebGPU |
+| --- | --- | ---: | ---: |
+| Lite | 320 × 180 | 79.0 / 73.4 | 82.5 / 80.4 |
+| High | 320 × 180 | 76.0 / 72.0 | 83.0 / 81.6 |
+| Ultra | 428 × 241 | 76.1 / 72.0 | 84.2 / 82.2 |

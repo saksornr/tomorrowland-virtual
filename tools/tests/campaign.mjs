@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {assert,createWorld} from './harness.mjs';
 import {jobs} from '../../dist/jobs.js';
 import {ports} from '../../dist/routes.js';
@@ -78,21 +79,44 @@ for(const [i,order] of orders.entries()){
     }
   }
   if(i===0||i===4)assert.equal(snapshots.has('street3/pass'),i===4);
-  assert.equal(w.j.count,12);
-  assert.equal(w.j.ending,backup);
-  assert.equal(w.j.flags.end,choices.end);
   assert.equal(w.j.flags.paint,choices.paint);
   assert.equal(w.j.flags.generator,choices.generator);
+  checkReplay(w,choices,earned);
+}
+
+// The same six outcomes from each generation of saves. Both photos were
+// earned before the finale, so no flags or unlocks need to be injected.
+for(const rev of ['b61fad0','9e40179','a18f9c6','46d1cac']){
+  const saves=JSON.parse(readFileSync(new URL('./golden/'+rev+'.json',import.meta.url)));
+  for(const backup of ['crowd','guards','solo'])for(const end of ['tape','fight']){
+    const saved=backup==='guards'?saves.readySecurity:saves.ready;
+    const w=open(saved),choices={source:'cover',...w.j.flags,backup,end};
+    assert(w.j.start('finale'));
+    while(w.j.active)play(w,choices);
+    assert.deepEqual(w.j.flags,{...saved.jobs.flags,backup,end});
+    checkReplay(w,choices,saved.cash+1000);
+  }
+}
+
+function checkReplay(w,choices,earned){
+  const {backup,end}=choices;
+  assert.equal(w.j.count,12);
+  assert.equal(w.j.ending,backup);
+  assert.equal(w.j.flags.backup,backup);
+  assert.equal(w.j.flags.end,end);
   assert.equal(w.calls.at(-1),'credits');
   const before=w.store.get(backupKey);
   assert.equal(before.cash,earned-1000);
   assert.equal(before.jobs.ending,null);
   assert(!before.jobs.done.includes('finale'));
-  assert.equal(open(before).j.active.data.checkpoint,{crowd:'chorus',guards:'salute',solo:'encore'}[backup]);
+  const snapshot=open(before);
+  assert.equal(snapshot.j.active.data.checkpoint,{crowd:'chorus',guards:'salute',solo:'encore'}[backup]);
+  snapshot.world.leave();
   const final=open(w.store.get('sandbox'));
   assert.equal(final.j.active,null);
   assert.equal(final.j.ending,backup);
   assert.equal(final.world.cash,earned);
+  final.world.leave();
   const flags=w.j.flags;
   const oldPhoto=choices.vance;
   choices.vance=oldPhoto==='poster'?'security':'poster';
@@ -109,6 +133,15 @@ for(const [i,order] of orders.entries()){
   assert.equal(w.world.cash,earned+141+400);
   assert.deepEqual(w.store.get(backupKey),before);
   assert.deepEqual(w.events.filter(e=>e.type==='ending').map(e=>[e.id,e.first]),[[backup,true],[choices.backup,false]]);
+  assert.deepEqual(w.events.filter(e=>e.type==='cue'&&e.id==='credits').map(e=>[e.ending,e.end]),
+    [[backup,end],[choices.backup,choices.end]]);
+  assert.deepEqual(w.events.filter(e=>e.type==='payout'&&e.job==='finale').map(e=>[e.first,e.amount]),[[true,1000],[false,400]]);
+  const saved=w.store.get('sandbox');
+  assert.deepEqual(saved.jobs.flags,flags);
+  assert.equal(saved.jobs.ending,backup);
+  for(const value of [backup,choices.backup])assert(saved.jobs.routes.includes('backup='+value));
+  for(const value of [end,choices.end])assert(saved.jobs.routes.includes('end='+value));
+  w.world.leave();
 }
 
 for(const [vance,ending] of [['poster','crowd'],['security','guards'],[undefined,'solo']]){
@@ -136,6 +169,25 @@ for(const [key,change] of [['style4/wash',{route:'dance'}],['street3/ramps',{rou
   assert(w.j.start('finale'));
   assert.equal(w.world.cash,0);
 }
+// A knockout just before the last word must not pay out or open credits
+// while the player is still on the ground.
+{
+  const w=createWorld({saved:structuredClone(snapshots.get('finale/encore'))});
+  const {jobs:j,brawl}=w.world.byId;
+  const talk=j.active.talk;
+  while(talk.queue.length||talk.left>.25)w.run(.1,10);
+  brawl.hurt(101);
+  w.run(.5,20);
+  assert(w.world.player.down);
+  assert(!w.events.some(e=>e.type==='payout'||e.type==='ending'||e.id==='credits'));
+  assert.equal(j.save().checkpoint.id,'encore');
+  w.run(20,20);
+  assert.equal(w.events.filter(e=>e.type==='payout').length,1);
+  assert.equal(w.events.filter(e=>e.type==='cue'&&e.id==='credits').length,1);
+  assert.equal(j.ending,'solo');
+  w.world.leave();
+}
+
 // The shipped system order subscribes Island to cues after jobs enters.
 for(const [id,power] of [['cool','dark'],['breakers','backup'],['confront','backup'],['chorus','main']]){
   const saved=structuredClone(snapshots.get('finale/'+id));

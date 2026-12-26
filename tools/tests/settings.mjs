@@ -107,3 +107,60 @@ for(const failure of ['quota','blocked','clear']){
   assert.equal(store.get('tmr.damagedStory'),'{"cash":5');
   assert.equal(warnings.length,1);
 }
+
+// The storage event can arrive before or after an autosave. A page restored
+// from the back/forward cache may miss that event altogether.
+for(const event of [false,true])for(const initial of [null,'{"cash":50}'])for(const next of [null,{cash:30}]){
+  const db=new Map([['tmr.sandbox',initial],['tmr.storyBackup','{"cash":99}']]);
+  const access=()=>({getItem:k=>db.get(k)??null,setItem:(k,v)=>db.set(k,v)});
+  const warnings=[];
+  const first=browserStorage(access,()=>{}),other=browserStorage(access,m=>warnings.push(m));
+  first.get('sandbox');other.get('sandbox');
+  assert(first.set('sandbox',next));
+  if(event)other.get('sandbox');
+  assert.equal(other.set('sandbox',{cash:80}),false,'Another tab saved first');
+  assert.equal(other.set('sandbox-before-ending',{cash:80}),false);
+  assert.equal(changeStory(other,null,false),false);
+  assert.equal(changeStory(other,null,true),false);
+  assert.equal(db.get('tmr.sandbox'),JSON.stringify(next));
+  assert.equal(db.get('tmr.storyBackup'),'{"cash":99}');
+  assert.equal(warnings.length,1);
+  assert.match(warnings[0],/another tab/i);
+  const fresh=browserStorage(access,()=>{});
+  assert.deepEqual(fresh.get('sandbox'),next);
+  assert(fresh.set('sandbox',{cash:40}));
+}
+
+// OS audio interruptions can leave an active transport on a stopped clock.
+import {Radio} from '../../dist/radio.js';
+{
+  const radio=new Radio();
+  let attempts=0;
+  radio.context={state:'suspended',async resume(){attempts++}};
+  radio.unlock();
+  assert.equal(attempts,0);
+  radio._playing=true;
+  for(const state of ['running','interrupted','suspended']){
+    radio.context.state=state;radio.unlock();
+  }
+  assert.equal(attempts,2);
+}
+
+// Clearing data and exhausting quota can both happen in one session.
+{
+  const data=new Map([['tmr.sandbox','{"cash":5}']]),warnings=[];
+  let full=false;
+  const api=browserStorage(()=>({
+    getItem:k=>data.get(k)??null,
+    setItem(k,v){if(full)throw Error('full');data.set(k,v)}
+  }),m=>warnings.push(m));
+  api.get('sandbox');data.clear();
+  assert(api.set('sandbox',{cash:6}));
+  assert.match(warnings[0],/cleared/);
+  full=true;
+  assert.equal(api.set('sandbox',{cash:7}),false);
+  assert.equal(api.set('sandbox',{cash:8}),false);
+  assert.equal(warnings.length,2,'A previous warning hid a failed save');
+  assert.match(warnings[1],/Free up/);
+  assert.equal(data.get('tmr.sandbox'),'{"cash":6}');
+}

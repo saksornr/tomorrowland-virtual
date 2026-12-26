@@ -5,6 +5,7 @@ import {prop,rampSize,metre,scenery} from './props.js';
 import {Gates,Ghost,hues} from './job-marker.js';
 import {seaHeight} from './swell.js';
 import {water} from './navigation.js';
+import {obstacle} from './job-rules.js';
 
 const {hypot,atan2}=Math;
 
@@ -168,6 +169,10 @@ export function createRaces(world){
     for(const m of buoyMeshes)m.visible=shown;
     if(archMesh)archMesh.visible=shown;
     if(!shown){gates.hide();ghost.hide()}
+    // Keep warmed materials for the next visit without retaining scene nodes.
+    for(const {mesh} of [...gates.list,ghost])if(mesh){
+      if(shown)world.parent.add(mesh);else mesh.removeFromParent();
+    }
   }
   function start(id){
     const course=courses.find(c=>c.id===id);
@@ -295,7 +300,7 @@ export function createRaces(world){
       label:`Start ${best.title}`,
       distance:dist,
       priority:.15,
-      use:()=>start(best.id)
+      use:()=>world.enabled&&!obstacle(world)&&start(best.id)
     };
   }
   function blips(){

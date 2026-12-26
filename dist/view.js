@@ -362,7 +362,7 @@ export async function mount(canvas,options){
       queue.push(o);
     }
     function next(){
-      if(lost)return;
+      if(lost||gl?.isContextLost())return;
       if(!exploring){target?.dispose();warmed=false;return}
       const o=queue.shift();
       if(!o)return;
@@ -378,7 +378,7 @@ export async function mount(canvas,options){
       else target?.dispose();
     }
     idle(()=>{
-      if(lost)return;
+      if(lost||gl?.isContextLost())return;
       if(!exploring){warmed=false;return}
       // A quiet gate has neither mid-range guests nor particles. Use
       // detached samples so the live pools, RNG and cast stay untouched.
@@ -610,7 +610,8 @@ export async function mount(canvas,options){
   }
   function drawFrame(now){
     pending=0;
-    if(lost||document.hidden||gpu&&!gpuScene)return;
+    // The driver can invalidate shader handles before the loss event.
+    if(lost||gl?.isContextLost()||document.hidden||gpu&&!gpuScene)return;
     if(fence){
       if(gpu?!fence.done:gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
         pending=requestAnimationFrame(draw);return;

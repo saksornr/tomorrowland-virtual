@@ -1,3 +1,17 @@
+export function notices(){
+  const links=[
+    ['Characters and movement','vendor/Characters.LICENSE.txt'],
+    ['Guest voices','vendor/Voices.LICENSE.txt'],
+    ['Three.js','vendor/three.LICENSE.txt'],
+    ['Cinzel','vendor/Cinzel.LICENSE.txt'],
+    ['DM Sans','vendor/DM-Sans.LICENSE.txt']
+  ];
+  const text=document.getElementById('licenses')?.textContent;
+  const list=text?'<pre>'+text.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</pre>':
+    links.map(([name,url])=>'<a target="_blank" rel="noopener" href="'+url+'">'+name+'</a>').join('');
+  return '<div class="notices"><h3>Credits and notices</h3><p>MakeHuman characters · CMU Graphics Lab Motion Capture Database · Kokoro voices</p>'+list+'</div>';
+}
+
 const endings={
   crowd:['A thousand hands','The photo went up on the noticeboard. By the time the lights went out, the front row knew exactly where to go. The crowd brought the show home.'],
   guards:['The open gate','You trusted security with the evidence. When the power failed, the guards opened a path through the dark and stood with the crowd.'],
@@ -31,6 +45,9 @@ export function intermission({view,halt,resume,stats}){
       const choices=[{poster:'Photo on the noticeboard',security:'Photo given to security'}[flags.vance],
         {tape:'Kit’s tape played',fight:'Vance challenged'}[end??flags.end]].filter(Boolean);
       recap.textContent=(choices.length?choices.join(' · '):'Your festival')+' · '+(w.byId.jobs?.count??s.jobs)+' jobs completed · '+s.evaded+' escapes · '+s.stunts+' stunts · '+w.cash+' tokens left';
+      const guide=document.createElement('small');
+      guide.textContent='Credits and notices in Settings → Guide';
+      storyText.append(guide);
     }
     button.textContent=ending?'Skip to Free Roam':'Resume';
     button.onclick=close;

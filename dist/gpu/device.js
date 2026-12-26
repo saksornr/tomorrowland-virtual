@@ -86,7 +86,15 @@ export class GPURenderer{
     this.lost=false;this.errors=0;this.onError=null;
     if(/[?&]debug/.test(location.search))globalThis.gpuRenderer=this;
     device.addEventListener('uncapturederror',e=>{this.errors++;this.onError?.(e.error)});
-    device.lost.then(info=>{this.lost=true;if(info.reason!=='destroyed'){console.warn('WebGPU: '+info.message);this.onError?.(new Error(info.message));canvas.dispatchEvent(new Event('webglcontextlost',{cancelable:true}))}});
+    device.lost.then(info=>{
+      this.lost=true;
+      // Only a shutdown initiated by this renderer is expected.
+      if(this.disposed)return;
+      const message=info.message||'Device lost';
+      console.warn('WebGPU: '+message);
+      this.onError?.(new Error(message));
+      if(!this.disposed)canvas.dispatchEvent(new Event('webglcontextlost',{cancelable:true}));
+    });
   }
   getContext(){return this.context}
   setPixelRatio(ratio){if(ratio===this.ratio)return;this.ratio=ratio;this.setSize(this.width,this.height,false)}
@@ -688,7 +696,7 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
   }
   // The frame needs more uniform space than there is. Start its pass again.
   grow(){this.flush();this.retired=this.uniformBuffer;this.uniformBuffer=null;this.reserve(this.space*2);const old=this.retired;this.device.queue.onSubmittedWorkDone().then(()=>old.destroy())}
-  dispose(){this.device.destroy()}
+  dispose(){this.disposed=true;this.device.destroy()}
 }
 const COPY_DST_BUFFER=globalThis.GPUBufferUsage?.COPY_DST??8;
 void STORAGE_BINDING;

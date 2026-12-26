@@ -895,7 +895,7 @@ export function crowdDetail(height,last,far,mid,near,tiny,mixing){
   return mixing||height<threshold(near,3)?2:3;
 }
 
-export function audience(scene,field,uniforms,terrain,counters=[],people=null){
+export function audience(scene,field,uniforms,terrain,counters=[],people=null,crossFade=false){
   const zones=distribute(field,counters,terrain);
   shadeCrowd(zones[0].concat(zones[6]),stages[0]);
   for(let i=1;i<6;i++)shadeCrowd(zones[i],stages[i]||stages[0]);
@@ -903,7 +903,7 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
   const shader={uniforms:{...uniforms,response:{value:response}},vertexShader:vertex,fragmentShader:fragment,side:T.DoubleSide};
   const material=new T.ShaderMaterial(shader);
   // Keep discard out of the opaque program for everyone else.
-  const dither=new T.ShaderMaterial({...shader,defines:{CROWD_FADE:1}});
+  const dither=crossFade&&new T.ShaderMaterial({...shader,defines:{CROWD_FADE:1}});
   const shapes=[anatomy(false),anatomy(false,true),anatomy(false,true,true),anatomy(true),distantDancer()];
   const stride=36;
   const regions=zones.map((rows,zone)=>{
@@ -968,8 +968,8 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
     return batch;
   }
   const batches=shapes.flatMap(g=>[group(g,0),group(g,1)]);
-  const blends=shapes.map(g=>group(g,0,true));
-  blends[0].allocate(1); // A real layout for idle compilation.
+  const blends=crossFade?shapes.map(g=>group(g,0,true)):[];
+  blends[0]?.allocate(1); // A real layout for idle compilation.
   const frustum=new T.Frustum(),clip=new T.Matrix4();
   const rest=shadows(zones.slice(1,5),uniforms),slope=shadows([zones[6]],uniforms);
   const promenade=shadows([zones[5]],uniforms);
@@ -1019,7 +1019,7 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
   const detail=regions.map(data=>new Int8Array(data.length/stride));
   // Only the instance upload gains a fade value. Social and photo IDs
   // still point into the same 36-float rows, even during a transition.
-  const from=detail.map(a=>new Int8Array(a.length));
+  const from=crossFade&&detail.map(a=>new Int8Array(a.length));
   const changed=detail.map(a=>new Float32Array(a.length));
   const seen=detail.map(a=>new Uint32Array(a.length));
   const lastEye=new T.Vector3(),lastLook=new T.Vector3(),look=new T.Vector3();
@@ -1054,7 +1054,8 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
     const mode=quality*16+(concert?8:0)+(travel?4:0)+(mixing?2:0)+(pov?1:0);
     camera.getWorldDirection(look);
     const cut=draw.cut||mode!==previousMode||lastEye.distanceToSquared(eye)>4||lastLook.dot(look)<.5;
-    const now=uniforms.t?.value,fade=quality>0&&uniforms.motion?.value>0&&Number.isFinite(now);
+    // Keep the one-second hold even when drawing only the new detail level.
+    const now=uniforms.t?.value,hold=quality>0&&uniforms.motion?.value>0&&Number.isFinite(now);
     lastEye.copy(eye);lastLook.copy(look);frame++;
     draw.fading=draw.cut=false;
     if(cut){
@@ -1090,7 +1091,7 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
         // and reserve individual facial geometry for the eye-level lens.
         const height=uniforms.pixels.value*h*(mixing?.661:1)/Math.max(.17,depth);
         const index=k/stride;
-        const last=detail[i][index],continuous=fade&&last!==-1&&seen[i][index]===frame-1;
+        const last=detail[i][index],continuous=hold&&last!==-1&&seen[i][index]===frame-1;
         let age=continuous?now-changed[i][index]:Infinity;
         const lod=age<1?last:crowdDetail(height,last,far,mid,near,travel||mixing,mixing);
         detail[i][index]=lod;
@@ -1099,13 +1100,14 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
         const layer=quality!==0||mixing||i===5||k%(stride*5)===0||depth<1.92?0:1;
         const batch=batches[2*lod+layer];
         if(guests&&pov&&depth<(i===5?4.37:2.52)&&guests.offer(data,k,i,depth,height,batch,quality,(x-eye.x)**2+(z-eye.z)**2))continue;
-        if(fade){
+        if(hold){
           seen[i][index]=frame;
           if(!continuous)changed[i][index]=-2;
           else if(last!==lod){
-            from[i][index]=last;changed[i][index]=now;age=0;
+            if(crossFade)from[i][index]=last;
+            changed[i][index]=now;age=0;
           }
-          if(age<.25){
+          if(crossFade&&age<.25){
             const old=blends[from[i][index]],next=blends[lod],weight=Math.max(.001,4*age);
             old.rows.push(data,k);old.fades.push(-weight);
             next.rows.push(data,k);next.fades.push(weight);

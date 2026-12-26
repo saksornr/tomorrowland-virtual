@@ -36,10 +36,9 @@ export function trails(world,api){
         }`
     }));
     mesh.frustumCulled=false;mesh.renderOrder=1;mesh.visible=false;
-    world.parent.add(mesh);
     return mesh;
   }
-  const last=new WeakMap();
+  let last=new WeakMap();
   // One strip per wheel, extended every hand's breadth.
   function draw(v,k,x,y,z,width,strength,rut){
     let tracks=last.get(v);
@@ -53,6 +52,7 @@ export function trails(world,api){
     const cx=-dz/d*width,cz=dx/d*width;
     if(!o.cx&&!o.cz){o.cx=cx;o.cz=cz}
     mesh??=ribbon();
+    if(!mesh.parent)world.parent.add(mesh);
     const {position,mark}=mesh.geometry.attributes,i=next*4;
     position.setXYZ(i,o.x-o.cx,o.y+.0035,o.z-o.cz);position.setXYZ(i+1,o.x+o.cx,o.y+.0035,o.z+o.cz);
     position.setXYZ(i+2,x-cx,y+.0035,z-cz);position.setXYZ(i+3,x+cx,y+.0035,z+cz);
@@ -162,10 +162,11 @@ export function trails(world,api){
       }
       if(moored||boat.wash.length){
         if(!foam){
-          const group=new T.Group();
-          parent.add(group);
-          foam={group,draw:wake(parent,group,U)};
+          const group=new T.Group(),root=new T.Group();
+          root.add(group);
+          foam={root,group,draw:wake(root,group,U)};
         }
+        if(!foam.root.parent)parent.add(foam.root);
         foam.group.position.set(boat.x,moored?moored.y:0,boat.z);
         foam.group.rotation.set(moored?.pitch||0,boat.heading,moored?.roll||0,'YXZ');
         foam.draw(boat);
@@ -175,8 +176,12 @@ export function trails(world,api){
     },
     clear(){
       boat.wash.length=0;boat.speed=0;moored=null;
-      if(mesh){mesh.visible=false;alive=-fade}
-      if(foam){boat.mode='idle';foam.draw(boat);boat.mode='boat'}
+      if(mesh){
+        mesh.removeFromParent();mesh.visible=false;alive=-fade;
+        mesh.geometry.attributes.mark.array.fill(0);
+        last=new WeakMap();
+      }
+      if(foam){foam.root.removeFromParent();boat.mode='idle';foam.draw(boat);boat.mode='boat'}
     }
   };
 }

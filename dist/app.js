@@ -1,5 +1,5 @@
 import {firstSteps,browserStorage,nextStory,playerSettings,prefs,inputKey,hint} from './settings.js';
-import {intermission} from './credits.js';
+import {intermission,notices} from './credits.js';
 import {session} from './session.js';
 import {stages,cameraList,POV,DESK} from './data.js';
 import {lightDesk} from './show.js';
@@ -22,15 +22,19 @@ import {displayTime,minuteOf,nearestLight,readTime,timeLink} from './daylight.js
 const $=id=>document.getElementById(id);
 const doc=document,body=doc.body,panel=$('panel'),pop=$('pop'),seek=$('seek');
 let canvas=$('island');
-const storage=session.storage??browserStorage(()=>localStorage,message=>{
+let warningTimer;
+const storage=session.storage??browserStorage(()=>localStorage,(message,persistent)=>{
   const note=$('saveWarning');
   note.textContent=message;
   note.hidden=false;
-  setTimeout(()=>{note.hidden=true},11000);
+  clearTimeout(warningTimer);
+  note.classList.toggle('persistent',!!persistent);
+  if(!persistent)warningTimer=setTimeout(()=>{note.hidden=true},11000);
 });
 window.addEventListener('storage',e=>{
   if(e.key===null||e.key==='tmr.sandbox')storage.get('sandbox');
 });
+window.addEventListener('pageshow',e=>{if(e.persisted)storage.get('sandbox')});
 const inRange=(value,allowed,def)=>allowed.includes(value)?value:def;
 const reducedMedia=matchMedia('(prefers-reduced-motion: reduce)');
 const config={
@@ -123,18 +127,20 @@ function showCamera(){
 }
 let preview;
 const poster=()=>preview?.(stage,shot,light,pins,facingCrowd);
+// Keep bookmarks on the document, even with a versioned asset base.
+const bookmark=hash=>new URL(hash,location.href).href;
 function shareView(){
   const time=Object.keys(lighting).find(k=>lighting[k]===light)??light;
   if(roaming){
     const stop=typeof arrival==='string'?'/'+arrival:'';
-    history.replaceState({},'','#roam/'+time+(eyesOnly?'/eyes':'')+stop);
+    history.replaceState({},'',bookmark('#roam/'+time+(eyesOnly?'/eyes':'')+stop));
     return;
   }
   if(stage<0){
-    if(location.hash.startsWith('#island/'))history.replaceState({},'','#island/'+time);
+    if(location.hash.startsWith('#island/'))history.replaceState({},'',bookmark('#island/'+time));
     return;
   }
-  history.replaceState({},'','#'+routes[stage]+'/'+time+(shot?'/'+scenes[shot]:'')+(facingCrowd?'/people':''));
+  history.replaceState({},'',bookmark('#'+routes[stage]+'/'+time+(shot?'/'+scenes[shot]:'')+(facingCrowd?'/people':'')));
 }
 let lastFocus,menuFocus,toastId,hideId,dragging=false,mutedVolume=.72;
 const clicks=(id,handle)=>$(id).addEventListener('click',handle);
@@ -224,7 +230,9 @@ function ambient(){
 }
 ambient();
 for(const key of ['keydown','pointerdown','click'])doc.addEventListener(key,e=>{
-  if(e.isTrusted&&config.ambient&&!e.repeat&&surroundings.unlock())view?.refresh();
+  if(!e.isTrusted||e.repeat)return;
+  radio.unlock();
+  if(config.ambient&&surroundings.unlock())view?.refresh();
 });
 const videos=catalogue(storage);
 let discover=location.protocol!=='file:'&&storage.get('station')!=='radio',pick=null;
@@ -489,7 +497,7 @@ function explore(update=true,from=-1,first=eyesOnly,mode=light){
     toast('Free Roam needs the 3D island');return;
   }
   dismiss();closeMenu();halt();clean(false);
-  if(update&&!roaming)history.pushState({},'','#roam');
+  if(update&&!roaming)history.pushState({},'',bookmark('#roam'));
   // Keep only the requested venue or stop while the navigation mesh loads.
   // Resolving it here would import the whole renderer before the poster.
   arrival=from;
@@ -519,7 +527,7 @@ function visit(i=-1,update=true,pov=0,mode=config.dusk?'gold':'day',fromField=fa
   const changed=stage!==i||wasRoaming;
   if(changed&&update){
     const to=i===-1?location.pathname+location.search:'#'+routes[i];
-    history.pushState({},'',to);
+    history.pushState({},'',bookmark(to));
   }
   stage=i;shot=pov;facingCrowd=reverse&&pov===POV;
   if(changed)pick=null;
@@ -642,8 +650,9 @@ function settings(){
       ${still?'':roamGuide(touch)}
       <div class="about sect">
         <span class="eyebrow">TMR Lands</span>
-        <p>An independent festival island inspired by the Consciencia MainStage at Tomorrowland Thailand 2026. The stage was modeled from photos. The timetable uses Thailand’s 2026 lineup and local times. The island has five original venues for the seven festival programs. Island Radio is an original score. Player links, favorites and plans stay on this device.</p>
+        <p>An independent festival island inspired by the Consciencia MainStage at Tomorrowland Thailand 2026. The stage was modeled from photos. The timetable uses Thailand’s 2026 lineup and local times. The island has five venues for the seven festival programs. Island Radio is an original score. Player links, favorites and plans stay on this device.</p>
         <a href="https://press.thailand.tomorrowland.com/media/album/32d39b78-2562-47e8-a7a6-cf5155c94144" target="_blank" rel="noopener noreferrer">Official photo gallery</a>
+        ${notices()}
       </div>
     </div>`);
   preferences.mount(panel);

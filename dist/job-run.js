@@ -143,7 +143,7 @@ export class Run{
     this.fails=0;
     if(this.index>=this.def.steps.length){this.finish();return}
     const {me}=this;
-    this.at=mainland(me);
+    this.at=mainland(me,this.def.steps[this.index]);
     this.enter();
     if(this.data.checkpoint&&!resuming)this.hooks.checkpoint?.(this);
   }
@@ -190,6 +190,8 @@ export class Run{
     const caught=()=>this.fail('Security stopped the job');
     this.listen('confiscate',caught);
     this.listen('busted',caught);
+    // First aid moves the player. Stop dialogue and clocks before that trip.
+    this.listen('down',()=>this.fail('You were knocked down'));
   }
   exit(){
     const {step}=this;
@@ -234,7 +236,7 @@ export class Run{
     return true;
   }
   skip(){
-    if(this.state!=='failed'||this.fails<patience||this.world.byId.heat?.custody?.active)return false;
+    if(this.state!=='failed'||this.fails<patience||this.world.player.down>0||this.world.byId.heat?.custody?.active)return false;
     this.skipped++;
     // A choice cannot be skipped, so take the first answer.
     this.state=this.current.state='active';

@@ -9,12 +9,13 @@ import {obstacle} from './job-rules.js';
 export const games=world=>{
   const races=createRaces(world);
   const stalls=createStalls(world);
-  const items=createWorld(world);
+  const items=createWorld(world),off=[];
 
   const raceIds=new Set(['race-grand','race-east','race-west','slalom']);
   const stallIds=new Set(['hoops','cans','bell','ducks','danceoff']);
 
   function start(id){
+    if(!world.enabled)return false;
     const blocked=obstacle(world,{game:false});
     if(blocked){world.toast(blocked);return false}
     if(raceIds.has(id)){
@@ -52,11 +53,13 @@ export const games=world=>{
     collect:(kind,id)=>items.collect(kind,id),
     start,stop,
     enter(){
+      off.push(world.on('grabbed',stop),world.on('down',stop));
       races.enter();
       stalls.enter();
       items.enter();
     },
     leave(){
+      for(const remove of off.splice(0))remove();
       races.leave();
       stalls.leave();
       items.leave();

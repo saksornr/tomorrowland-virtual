@@ -26,6 +26,7 @@
 // Events: spray and dry, refill {on,done,level,place}, soak {target,amount,
 // wet,first,drenched,by}, burst, pump, float, tool {id,name}, game, crime.
 // Every one of them carries x, y, z and weapon.
+import {paceFactor} from './island-pace.js';
 import {clamp,cos,mix,sin} from './model.js';
 import {arsenal,order,upgrades,waters} from './arsenal.js';
 import {elevation,predict,Streams,Targets} from './soak-streams.js';
@@ -67,7 +68,8 @@ export const soakers=world=>{
   kit.treat=treat;
   kit.thirst=thirst;
   const stalls=kit.stalls=new Stalls(kit),zone=kit.zone=new Zone(kit);
-  let active=false,spare='pistol',pace=1,hinted=-60,aspect=1.6,assisted=false,checked=0;
+  const slow=paceFactor(world);
+  let active=false,spare='pistol',hinted=-60,aspect=1.6,assisted=false,checked=0;
   const landing={x:0,y:0,z:0,nx:0,ny:1,nz:0,kind:'air',target:null,dots:0},path=new Float32Array(24*3);
   let aimed=false;
 
@@ -180,7 +182,7 @@ export const soakers=world=>{
     equip(id);world.save();
     return true;
   }
-  const ready=()=>active&&journey.walking&&!world.player.down&&!world.guests?.social?.current&&!journey.trial;
+  const ready=()=>active&&!world.byId.heat?.custody?.active&&journey.walking&&!world.player.down&&!world.guests?.social?.current&&!journey.trial;
   function choose(id){
     if(!owned.has(id)){
       world.toast(arsenal[id].name+' is '+price(world,arsenal[id].price)+' at the Soaker Shack by the gate');
@@ -317,7 +319,7 @@ export const soakers=world=>{
     if(lens.aim<.002)lens.aim=0;
     // Heavy toys slow you down. The factor is shared with other systems.
     const next=wet&&walking?mix(1,t.pace,gun.drawn)*(firing&&t.ramp?.8:1):1;
-    if(next!==pace){world.pace=(world.pace??1)/pace*next;pace=next}
+    slow(next);
 
     targets.refresh();
     if(aimed||streams.active||balls.active||zone.running){
@@ -424,8 +426,8 @@ export const soakers=world=>{
       gun.hush();gun.trigger=gun.aiming=false;waiting=null;
       for(const p of [...armed.keys()])disarm(p);
       streams.clear();balls.clear();people.leave();toys.clear();kit.view?.clear();
-      lens.aim=0;
-      if(pace!==1){world.pace=(world.pace??1)/pace;pace=1}
+      lens.aim=lens.kick=0;
+      slow();
       active=false;
     },
     update,frame,command,offer,
@@ -495,8 +497,8 @@ export const soakers=world=>{
       }
       gun.wanted='hands';
       gun.change('hands');
-      lens.aim=0;
-      if(pace!==1){world.pace=(world.pace??1)/pace;pace=1}
+      lens.aim=lens.kick=0;
+      slow();
       if(taken)world.toast('Security emptied your '+arsenal[taken].name+' at Lost & Wet');
       else if(emptied.length)world.toast('Security emptied your tanks at Lost & Wet');
       world.emit('confiscate',{x:journey.x,y:journey.y,z:journey.z,weapon:taken??'hands',emptied});

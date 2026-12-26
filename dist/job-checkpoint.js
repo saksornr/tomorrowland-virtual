@@ -7,7 +7,12 @@ import {ports,shoreIslands} from './routes.js';
 // Every job is played on the main island. Someone who picked an option by
 // phone from an outer island starts again from the pier, not out there with
 // a clock running.
-export function mainland({x,z,yaw=0}){
+export function mainland({x,z,yaw=0},step){
+  // A call or dialogue can finish miles from the people who set off.
+  // Keep a reachable restart for them, including on older saves.
+  const start=step?.retryAt??(step?.do==='convoy'?step.route[0]:
+    step?.do==='procession'?step.people[0].slice(1):null);
+  if(start&&Math.hypot(x-start[0],z-start[1])>3)return {x:start[0],z:start[1],yaw};
   const away=shoreIslands.some(i=>Math.hypot(x-i.x,z-i.z)<i.r+.5||
     Math.hypot(x-ports[i.dock].x,z-ports[i.dock].z)<1.5);
   return away?{x:places.pier[0],z:places.pier[1],yaw:0}:{x,z,yaw};
@@ -55,7 +60,7 @@ export function resumePoint(saved,field,facts={},routes=null){
   if(!at||![at.x,at.z,at.yaw].every(Number.isFinite)||Math.abs(at.x)>30||Math.abs(at.z)>24)return null;
   if(!field.nearest(at.x,at.z,1.21))return null;
   if(slot!=null&&(!Number.isInteger(slot)||slot<0))return null;
-  return {index,flags,elapsed,skipped,at:mainland(at),slot:slot??null};
+  return {index,flags,elapsed,skipped,at:mainland(at,def.steps[index]),slot:slot??null};
 }
 
 export function restorePosition(world,point){

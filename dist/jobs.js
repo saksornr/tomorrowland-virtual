@@ -288,12 +288,16 @@ export const jobs=world=>{
     seed=whole(saved.seed,1,1e9,1);
     if(done.has('sound1'))unlocks.add('crew_badge');
     if(done.has('finale')){
-      ending=['crowd','guards','solo'].includes(saved.ending)?saved.ending:
-        flags.vance==='poster'?'crowd':flags.vance==='security'?'guards':'solo';
+      // The live build drops ending on save, but keeps the backup choice.
+      ending=[saved.ending,flags.backup].find(id=>['crowd','guards','solo'].includes(id))??
+        (flags.vance==='poster'?'crowd':flags.vance==='security'?'guards':'solo');
     }
-    // A Sprint 2 save knows the first route only. Never infer replay choices.
-    const recorded=new Set(Array.isArray(saved.routes)?saved.routes:[]);
-    for(const [key,r] of routes)if(done.has(r.job)&&(flags[r.key]===r.value||recorded.has(key)))visited.add(key);
+    // Keep completion order on reload. Before the ledger only first choices were saved.
+    if(Array.isArray(saved.routes))for(const key of saved.routes){
+      const r=routes.get(key);
+      if(r&&done.has(r.job))visited.add(key);
+    }
+    for(const [key,r] of routes)if(done.has(r.job)&&flags[r.key]===r.value)visited.add(key);
     const cp=saved.checkpoint,job=byId.get(cp?.job);
     if(job&&isUnlocked(job)&&typeof cp.id==='string'&&cp.id&&!job.steps.some(d=>d.checkpoint===cp.id)){
       restart=job;
@@ -302,7 +306,7 @@ export const jobs=world=>{
     const point=resumePoint(cp,world.field,flags,replayRoutes());
     if(point){
       const def=byId.get(saved.checkpoint.job);
-      if(isUnlocked(def)&&!done.has(def.steps[point.index].unlessDone))pending=saved.checkpoint;
+      if(isUnlocked(def)&&!done.has(def.steps[point.index].unlessDone))pending={...cp,at:point.at};
     }
   }
 

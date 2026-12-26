@@ -28,6 +28,7 @@
 // docs/sandbox.md. hit adds damage, spot and crisp, block adds perfect and
 // broken. `thud` {x,y,z,power} is somebody landing on the ground, `bell`
 // {x,z,count} comes from the ring and `say` {name,text,who} is speech.
+import {paceFactor} from './island-pace.js';
 import {clamp,sin,cos} from './model.js';
 import {Fighter,bearing} from './brawl-fighter.js';
 import {Mind} from './brawl-mind.js';
@@ -46,7 +47,7 @@ const bill=25;
 
 export const brawl=world=>{
   const {journey,field,player}=world;
-  const fighters=[];
+  const fighters=[],slow=paceFactor(world);
   const scene={
     world,field,fighters,
     pool:Array.from({length:dolls},()=>({doll:new Ragdoll(field),owner:null})),
@@ -63,7 +64,7 @@ export const brawl=world=>{
   const ring=boxingRing(scene);
   const nearby=[];
   let holding=false,held=0,queue=0,crisp=false,guarding=false,stick=false;
-  let combo=0,comboTime=0,paced=false,wasFirst=null,knocked=null,stars=0;
+  let combo=0,comboTime=0,wasFirst=null,knocked=null,stars=0;
 
   // --- Everybody who can fight -------------------------------------------
   function add(body,options={}){
@@ -76,6 +77,7 @@ export const brawl=world=>{
   function remove(f){
     f.reset();
     release(f);
+    scene.attackers.delete(f);
     const i=fighters.indexOf(f);
     if(i>=0)fighters.splice(i,1);
     for(const o of fighters)if(o.target===f)o.target=null;
@@ -131,7 +133,7 @@ export const brawl=world=>{
   }
   // Nobody known is in the way. Perhaps a passer-by is.
   function reachOut(f,def){
-    if(!f.you)return null;
+    if(!f.you||f.sparring)return null;
     const s=sin(f.body.heading),c=cos(f.body.heading);
     const g=seek(f.x-s*.09,f.z-c*.09,.085,g=>-(g.x-f.x)*s-(g.z-f.z)*c<def.reach+.01);
     return g?take(g):null;
@@ -309,6 +311,7 @@ export const brawl=world=>{
     if(!down){
       if(!holding)return false;
       holding=false;
+      if(world.byId.heat?.custody?.active){you.loading=-1;queue=0;return true}
       if(you.loading>=0){
         you.target=aim(.52);
         if(you.target)face(you.target);
@@ -398,12 +401,11 @@ export const brawl=world=>{
       if(Math.abs(off)<.7)journey.yaw=angle(journey.yaw+off*(1-Math.exp(-6*dt)));
     }
     const pace=you.loading>=0?.55:you.move?.42:you.blocking?.5:you.stun>0?.3:fighting?.86:1;
-    if(pace<1){world.pace=pace;paced=true}
-    else if(paced){world.pace=undefined;paced=false}
+    slow(pace);
   }
   function settle(){
     world.facing=null;
-    if(paced){world.pace=undefined;paced=false}
+    slow();
   }
   // From the ground to the first aid tent.
   function carry(dt){
@@ -502,7 +504,7 @@ export const brawl=world=>{
       for(const f of [...fighters])if(!f.you){if(f.owner)remove(f);else if(f.passive)remove(f);else{disengage(f);f.reset()}}
       if(wasFirst)journey.first=true;
       wasFirst=null;
-      you.reset();settle();
+      you.reset();settle();scene.attackers.clear();
       if(knocked){player.health=player.max;knocked=null}
       player.down=0;holding=guarding=false;queue=0;combo=0;
       tents.show(false);

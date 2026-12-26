@@ -273,6 +273,8 @@ The timetable and player are in `timetable.js`, `schedule.js`, `concert.js`, `st
 
 ## Browser checks
 
+See the [web release guide](docs/RELEASE.md) for the clean export, update rehearsal, job-by-job input runs, publication and rollback warnings. Check the [asset inventory](docs/ASSETS.md) before distribution. For a file list with byte sizes and SHA-256 digests run `node tools/dev/release.mjs manifest`. Production HTTPS uses the matching release path in `dist/index.html` and `vercel.json`. Use the plain HTTP server above for local play.
+
 Run `node tools/test.mjs` for the Node suites. With Playwright Chromium available, run `node tools/dev/opening.mjs keys /tmp` for the three opening jobs from a fresh map. Use `portrait`, `landscape` or `pad` in place of `keys` for touch or a simulated standard controller. Each run uses real-time input, reads the minimap route and saves captures in the requested directory. Software rendering can take several minutes per run.
 
 Use `node tools/dev/opening.mjs load` for cold Free Roam startup, or pass an exported `dist` directory after `load` for comparison. It counts requests and completed response body bytes at the first ready frame with an active world, then verifies that W moves the player.

@@ -338,7 +338,7 @@ export function soundscape(){
     speakers?.live(live&&volume>0&&!radio);
     if(!live||!volume)company?.stop();
     if(live){
-      if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+      if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{});
     }else{
       mix.reset();
       timer=setTimeout(()=>ctx.suspend().catch(()=>{}),233);

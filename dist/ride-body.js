@@ -158,8 +158,6 @@ export class Bodywork{
     this.level=-1;
     this.near=this.far=this.pool=null;
     this.shade=v.def.shade?contactShade(...v.def.shade,.7):null;
-    if(this.shade)world.parent.add(this.shade);
-    world.parent.add(this.root);
     this.lit=[NaN,NaN];this.stale=true;
   }
   build(level){
@@ -244,9 +242,21 @@ export class Bodywork{
     if(this.shade)this.shade.visible=false;
     if(this.pool)this.pool.visible=false;
   }
+  detach(){
+    this.hide();
+    this.root.removeFromParent();
+    this.shade?.removeFromParent();
+    this.pool?.removeFromParent();
+  }
   // level 0 has every part, 1 is a single mesh.
   show(level,quality){
     const {v,root}=this;
+    if(!root.parent){
+      const {parent}=this.world;
+      if(this.shade)parent.add(this.shade);
+      parent.add(root);
+      if(this.pool)parent.add(this.pool);
+    }
     if(this.level!==level){
       if(level?!this.far:!this.near){this.build(level);this.stale=true}
       if(this.near)this.near.visible=!level;

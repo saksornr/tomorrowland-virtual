@@ -34,7 +34,7 @@ Systems never import each other. Look up another with `world.byId.heat` and trea
 
 - `world.player` is `{health,max,down}`. `down` is seconds left on the ground. The brawl system owns it. Others call `world.byId.brawl?.hurt(amount,{x,z,force,by})`.
 - `world.lens` is `{aim,shake,kick,fov}`. `aim` (0 to 1) moves the camera over the shoulder and slows the walk. The soakers system owns `aim` and `kick`. Vehicles own `fov`.
-- `world.pace` optionally scales walking speed.
+- `world.pace` optionally scales walking speed. Each source of slowdown keeps its own `paceFactor(world)` from `island-pace.js`. Call the returned function with the factor and call it with no argument on release or exit. The product stays zero while any source holds the player still.
 - `journey.push` is an external velocity `{x,z}` that fades out. Use it for shoves.
 
 ## Island and security
@@ -250,3 +250,22 @@ Snapshot of the shared checkout while Campaign was extending the routes. Each ru
 | street5 | 114.7 / 117.9 | 115 / 46 | 60 / 23 | 100 / 50 |
 
 This targets roughly 40/min for ordinary first story clears and 24/min for replays. The finale keeps its one-time premium. Short contract branches set the upper bound on replay rewards.
+
+## Sprint 4 · World checks
+
+`node tools/tests/stress.mjs` shuffles 24 actions twice for each seed from 8118 through 8213. The actions include stale prompts, phone games, a job, Coastal Run, travel, arrest, fighting, street events and exits. A failure prints the seed and the actions with their following tick counts. Replay one shuffle with `node tools/tests/stress.mjs 8126`.
+
+The control is a fresh world after entry and exit without any activity. Each exit must match it, including hidden props. There are 89 top-level prop objects, none visible, 36 listener registrations including the harness, 19 parked vehicles, one player fighter and no other people, loans or attack targets. Separate checks build the jet ski and sea patrol with their wakes, then check removal and disposal of the patrol's private resources.
+
+`node --expose-gc tools/dev/soak.mjs` keeps one world for two simulated hours at 10 Hz. Seed 8118 drives 60 two-minute trips across the five venues. Each trip dispatches crew, takes a boat, raises four stars, passes through custody, boxes, plays Splash Zone and rides a scooter. The harness advances venue milestones directly. Once per simulated second it places and animates the crowd with the shipped character meshes and checks positions, rides and player state. Quality rotates through the three presets. No browser or graphics driver is involved.
+
+Node 24 measured the main thread with `process.threadCpuUsage()`. Each reading averages ten Journey and Sandbox updates, excluding scripted inputs and the crowd frame. The median and p95 use the previous 600 readings. Memory in MiB was sampled after explicit garbage collection. The host was shared.
+
+| Simulated time | Heap | Array buffers | RSS | People | Props | Listeners | Rides | Loans | Step µs, median / p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Entry | 15.74 | 47.80 | 229.33 | 20 | 96 | 60 | 24 | 0 | — |
+| 10 min | 42.40 | 141.25 | 401.48 | 29 | 207 | 60 | 24 | 9 | 596.4 / 1,093.5 |
+| 60 min | 43.60 | 147.67 | 421.06 | 27 | 218 | 60 | 24 | 8 | 399.7 / 962.5 |
+| 120 min | 43.93 | 147.70 | 423.06 | 26 | 222 | 60 | 24 | 7 | 300.8 / 899.8 |
+
+The 72,000 updates covered 5,761 crowd members, 8,178 loans, 766 punches, 405 hits, 60 arrests and releases and ten venue changes. Peaks were 35 puppets, 230 props, 66 listeners, 24 rides and 12 active loans. After exit there were no puppets or loans, 36 listeners, 19 parked vehicles and 161 props including reusable visual pools. The rendered run builds pools on demand. The separate stress test compares like-for-like scene exits. These samples do not bound memory on longer runs.

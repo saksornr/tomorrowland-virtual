@@ -180,7 +180,7 @@ export function boxingRing(scene){
   }
   function start(index=tier){
     if(state!=='idle')return false;
-    if(world.journey.mode!=='walk'||obstacle(world))return false;
+    if(!world.enabled||world.journey.mode!=='walk'||obstacle(world))return false;
     world.byId.soakers?.equip('hands');
     tier=clamp(Math.floor(index),0,boxers.length-1);
     const def=currentBoxer();

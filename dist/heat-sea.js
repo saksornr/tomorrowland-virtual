@@ -81,8 +81,10 @@ class Patrol{
       this.red=new T.Mesh(shapes.red,world.material);this.blue=new T.Mesh(shapes.blue,world.material);
       this.red.position.x=-.0165;this.blue.position.x=.0165;
       this.group.add(new T.Mesh(shapes.hull,world.material),this.red,this.blue);
-      world.parent.add(this.group);
-      this.foam=wake(world.parent,this.group,world.U);
+      // The wake strip stays in world space beside the moving hull.
+      this.root=new T.Group();
+      this.root.add(this.group);world.parent.add(this.root);
+      this.foam=wake(this.root,this.group,world.U);
     }
   }
   get puppet(){return this.rider}
@@ -145,8 +147,11 @@ class Patrol{
   remove(){
     this.world.puppets.remove(this.rider);
     if(!this.group)return;
-    this.wash.length=0;this.foam(this);
-    this.world.parent.remove(this.group);
+    this.root.removeFromParent();
+    this.root.traverse(o=>{
+      if(!o.material||o.material===this.world.material)return;
+      o.geometry.dispose();o.material.dispose();
+    });
   }
 }
 

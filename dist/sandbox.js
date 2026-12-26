@@ -88,6 +88,7 @@ export class Sandbox{
     // Later systems wrap earlier hooks (jobs wraps the security pose).
     // Unwind them in reverse so a return visit starts with the base hooks.
     for(let i=this.systems.length-1;i>=0;i--)this.systems[i].leave?.();
+    this.lens.shake=0;
     this.enabled=false;
     this.save();
   }

@@ -5,7 +5,7 @@ import {prop,metre} from './props.js';
 import {prints} from './game-prints.js';
 import {Dance} from './game-dance.js';
 import {prizes} from './island-economy.js';
-import {decoy} from './job-rules.js';
+import {decoy,obstacle} from './job-rules.js';
 
 const {hypot,abs,round,max}=Math;
 
@@ -341,7 +341,7 @@ export function createStalls(world){
       label:`Play ${best.title}`,
       distance:dist,
       priority:.18,
-      use:()=>start(best.id,false)
+      use:()=>world.enabled&&j.walking&&!obstacle(world)&&start(best.id,false)
     };
   }
   const list=()=>stalls.map(s=>{

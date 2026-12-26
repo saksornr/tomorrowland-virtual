@@ -251,16 +251,23 @@ export function nextStory(story,saved){
 // A failed read must never turn into a fresh campaign overwriting a good
 // one. Keep the last known story in memory if site data disappears.
 export function browserStorage(access,notify){
-  let warned=false,story,unreadable=false,damaged=null;
+  let warned,story,unreadable=false,damaged=null,stale=false;
   function warn(message){
-    if(warned)return;
-    warned=true;notify(message);
+    if(stale||warned===message)return;
+    warned=message;notify(message);
   }
   function read(key){
     const raw=access().getItem('tmr.'+key);
     if(key==='sandbox'){
       if(raw===null&&story!=null){
         warn('Browser storage was cleared. Keep this tab open until your next save.');
+        return story;
+      }
+      // A storage event can be delayed until after an autosave, especially
+      // on Back. Compare against what this world actually loaded or wrote.
+      if(story!==undefined&&raw!==story){
+        if(!stale)notify('Another tab saved your story. Reload to continue from that save. This tab can’t save.',true);
+        stale=true;
         return story;
       }
       story=raw;
@@ -288,17 +295,19 @@ export function browserStorage(access,notify){
     },
     set(key,value){
       try{
+        if(['sandbox','sandbox-before-ending','storyBackup','tally'].includes(key)){
+          read('sandbox');
+          if(stale||unreadable)return false;
+        }
         if(key==='sandbox'){
-          if(unreadable)return false;
           if(damaged!==null){
             access().setItem('tmr.damagedStory',damaged);
             damaged=null;
           }
-          read(key);
         }
         const raw=JSON.stringify(value);
         access().setItem('tmr.'+key,raw);
-        if(key==='sandbox')story=raw;
+        if(key==='sandbox'){story=raw;warned=null}
         return true;
       }catch{
         warn('Could not save. Free up browser storage before leaving or new progress may be lost.');

@@ -66,7 +66,7 @@ export const drumDebt=[
     lines:[['sticky','Tips are voluntary!'],['me','So’s running.']]},
   {do:'deliver',checkpoint:'refund',if:['debt','tips'],to:'floor',prop:'bag',cast:[['ploy',7.5,.66,south,'wave']],
     text:'Hand over the tip bag at the dance floor'},
-  {do:'race',checkpoint:'rush',if:['debt','duel'],route:[[9.3,9.8],[11.6,6.9],[11.6,4.2],[8.4,2.34],[7.5,.66]],time:47,
+  {do:'race',checkpoint:'rush',retryAt:[7.35,9.42],if:['debt','duel'],route:[[9.3,9.8],[11.6,6.9],[11.6,4.2],[8.4,2.34],[7.5,.66]],time:47,
     text:'Beat the doors to the dance floor through the lit gates'},
   {do:'dance',checkpoint:'duel',if:['debt','duel'],at:'floor',panel:'floor',beats:16,need:.6,text:'Trade breaks with Ploy. Hit ten arrows',
     cast:[['ploy',7.8,.52,south,'cheer'],['nimbus2',7.15,.52,south,'fold']]},
@@ -110,7 +110,7 @@ export const negatives=[
     ['low','I print passes. I don’t hire spies.'],['me','Who wants the exits photographed?'],
     ['low','They’re for a seating plan. That’s what the man with the printer told me.'],
     ['toni','He’s got wheels under that thing. Follow the ink.']]},
-  {do:'follow',checkpoint:'printer',who:'nimbus2',prop:'trolley',load:'crate',pace:.28,near:.53,
+  {do:'follow',checkpoint:'printer',retryAt:[13.6,3.78],who:'nimbus2',prop:'trolley',load:'crate',pace:.28,near:.53,
     route:[[12.56,2.94],[11.49,3.59],[8.36,2.34,1.4],[7.89,2.16],[4.76,2.16,1.3],[1.64,2.16],[.99,2.01],[.3,.99]],
     text:'Shadow the printer. Stop when he looks round'},
   {do:'identify',checkpoint:'proof',at:[0,1],people:[['tam',-1.5,1.6,'flowers'],['arun',1.15,1.83,'flyers'],['bo',.05,1.5,'phone']],
@@ -161,7 +161,7 @@ export const valves=[
   {do:'say',checkpoint:'trade',lines:[
     ['nimbus3','Take it. We only recorded the drummer counting in.'],
     ['me','Seven, eight, nine?'],['ploy','I count however I like.']]},
-  {do:'race',checkpoint:'reverse',time:50,route:[[-8.64,2.24],[-6.43,3.8],[-4.8,5.41],[-2.6,7.4],[0,6.45]],
+  {do:'race',checkpoint:'reverse',retryAt:[-11.55,.85],time:50,route:[[-8.64,2.24],[-6.43,3.8],[-4.8,5.41],[-2.6,7.4],[0,6.45]],
     text:'Beat the pirate broadcast to the fountain through the green gates'},
   {do:'soak',checkpoint:'static',items:[[.44,6.34]],prop:'speaker',text:'Drown out the pirate speaker. Spray or use a cup'},
   {do:'say',checkpoint:'air',if:['valve','archive'],lines:[

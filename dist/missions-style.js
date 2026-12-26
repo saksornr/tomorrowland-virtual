@@ -99,7 +99,7 @@ export const classAct=[
     ['vera','Dancing. Mainly. And dishes.'],['nara','Give them a better offer. We have a stage. And paper plates.']]},
   {do:'choose',checkpoint:'class',to:[-5.9,7.75],flag:'class',text:'Who gets the first showcase at Bloom?',options:[
     {value:'rain',label:'Invite The Drizzle back'},{value:'new',label:'Give the beginners the stage'}]},
-  {do:'race',checkpoint:'rain',if:['class','rain'],time:38,route:[[-8,8.35],[-10,9.4],[-13.78,8],[-14.35,5]],
+  {do:'race',checkpoint:'rain',retryAt:[-5.9,7.75],if:['class','rain'],time:38,route:[[-8,8.35],[-10,9.4],[-13.78,8],[-14.35,5]],
     text:'Race Low’s crew down the west coast through the gates'},
   {do:'dance',checkpoint:'partner',if:['class','rain'],at:[-14.35,5],beats:14,need:.5,cast:[['low',-14.65,5,south,'cheer']],
     text:'Get Low back into step. Hit seven arrows'},
