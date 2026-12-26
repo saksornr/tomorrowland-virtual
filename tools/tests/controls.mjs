@@ -3,7 +3,7 @@
 import {assert,createWorld} from './harness.mjs';
 import {readFileSync} from 'node:fs';
 import {actions,buttonName} from '../../dist/actions.js';
-import {keyOf} from '../../dist/controls.js';
+import {keyOf,firstPersonControls} from '../../dist/controls.js';
 import {gamepad,sticks} from '../../dist/gamepad.js';
 
 class Node extends EventTarget{
@@ -240,7 +240,8 @@ const make=()=>({connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.
 {
   const pad=make(),moves=[],pressed=[],samples=[];
   pads=[pad];
-  gamepad({move:m=>moves.push(m&&{...m}),active:()=>true,mode:()=>'walk',press:i=>pressed.push(i),sample:p=>{samples.push(p);return false}});
+  let lost=0;
+  gamepad({disconnect:()=>lost++,move:m=>moves.push(m&&{...m}),active:()=>true,mode:()=>'walk',press:i=>pressed.push(i),sample:p=>{samples.push(p);return false}});
   const poll=()=>{const f=frame;frame=null;f();return moves.at(-1)};
   pad.axes=[0,-1,0,0];assert(!poll().sprint);
   pad.buttons[10]=button(1);assert(poll().sprint);
@@ -252,6 +253,14 @@ const make=()=>({connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.
   assert.equal(moves.at(-1),null);assert.equal(samples.at(-1),null,'Triggers let go in the background');
   focused=true;pads=[];poll();
   assert(!document.body.classList.contains('gamepad'));
+  assert.equal(lost,1);
+  pad.index=2;pad.axes.fill(0);pads=[pad];
+  fire(window,'gamepadconnected');poll();
+  pad.buttons[0]=button(1);poll();
+  assert.equal(pressed.at(-1),0);
+  fire(window,'gamepaddisconnected',{gamepad:pad});
+  assert.equal(lost,2);
+  assert.equal(samples.at(-1),null);
 }
 // Rumble follows hits on the visitor, crashes and the setting.
 {
@@ -267,5 +276,41 @@ const make=()=>({connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.
   rumble=false;world.emit('down',{});
   assert.equal(buzzes.length,3);
   journey.mode='walk';
+}
+{
+  const changes=[];
+  const remapped=actions({canvas,world:()=>world,active:()=>true,toggle:name=>name==='aim',
+    command:(name,on)=>changes.push([name,on])});
+  const event=key('i','KeyI');
+  remapped.down(event,'x');remapped.up(event);
+  assert(remapped.held('aim'));
+  remapped.down(event,'x');remapped.up(event);
+  assert(!remapped.held('aim'));
+  remapped.down(event,'q');remapped.up(event);
+  assert(!remapped.held('block'));
+  remapped.down(event,'x');fire(window,'blur');
+  assert(!remapped.held('aim'));
+  assert.deepEqual(changes.map(c=>c[1]),[true,false,true,false,true,false]);
+}
+// Physical releases follow a rebound movement key, including a sprint switch.
+{
+  const pad=new Node(),moves=[];
+  pad.firstElementChild={style:{}};
+  const view={input:(x,z,fast)=>moves.push({x,z,fast}),action:()=>moves.push({x:0,z:0,fast:false})};
+  let toggle=true;
+  const walk=firstPersonControls(pad,()=>true,()=>view,()=>true,()=>toggle);
+  const shift=key('i','KeyI'),forward=key('o','KeyO');
+  walk.press('shift',shift);fire(window,'keyup',shift);
+  walk.press('w',forward);frame(performance.now());
+  assert.deepEqual(moves.at(-1),{x:0,z:1,fast:true});
+  walk.press('shift',shift);fire(window,'keyup',shift);frame(performance.now());
+  assert.equal(moves.at(-1).fast,false);
+  toggle=false;
+  walk.press('shift',shift);frame(performance.now());
+  assert(moves.at(-1).fast);
+  fire(window,'keyup',shift);
+  assert(!moves.at(-1).fast);
+  fire(window,'blur');
+  assert.equal(moves.at(-1).z,0);
 }
 console.log('Controls passed.');

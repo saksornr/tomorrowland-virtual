@@ -1,3 +1,5 @@
+import {playerSettings,prefs,inputKey,hint} from './settings.js';
+import {intermission} from './credits.js';
 import {session} from './session.js';
 import {stages,cameraList,POV,DESK} from './data.js';
 import {lightDesk} from './show.js';
@@ -46,19 +48,23 @@ let view=null,still=false,social;
 const canExplore=()=>!still&&(!view||!!view.journey);
 const closeView=()=>shot===POV||shot===DESK;
 const walking=firstPersonControls($('walkPad'),
-  ()=>(closeView()||roaming)&&view&&!still&&!social?.active()&&panel.hidden&&pop.hidden,()=>view,()=>roaming);
+  ()=>!overlay.open&&(closeView()||roaming)&&view&&!still&&!social?.active()&&panel.hidden&&pop.hidden,()=>view,()=>roaming,()=>prefs.sprint);
 // Free Roam actions: tools, vehicles and the phone. Conversations, menus
 // and the other views keep their own keys.
-const playing3d=()=>roaming&&!still&&!!view?.world&&!social.active()&&panel.hidden&&pop.hidden;
+const playing3d=()=>!overlay.open&&roaming&&!still&&!!view?.world&&!social.active()&&panel.hidden&&pop.hidden;
 const phoneOpen=()=>body.dataset.panel==='phone';
 const roamKeys=actions({canvas:()=>canvas,world:()=>view?.world,active:playing3d,view:()=>view,
   // A pause already ends what the systems saw as held.
   command:(name,down)=>!!view&&(down||!!view.world?.held[name])&&view.command(name,down),
   phone:()=>phoneOpen()?dismiss():tab('phone'),
   guest:()=>!$('nearby').hidden&&!$('talk').hidden,
+  toggle:name=>prefs[name],
   choose:i=>!!roamHud?.hud.choose(i),
   rumble:()=>config.rumble});
 function halt(){walking.stop();roamKeys.stop()}
+const overlay=intermission({view:()=>view,stats:()=>roamHud.hud.stats,
+  halt(){halt();roamKeys.yield()},resume:roamKeys.resume});
+doc.addEventListener('visibilitychange',()=>{if(doc.hidden&&roaming)overlay.pause('You left this tab.')});
 // What the phone can change or start outside the island.
 const phoneLinks={
   option(key,value){if(value!==undefined)setOption(key,value);return config[key]},
@@ -158,8 +164,14 @@ const radio=new Radio({onChange:playback});
 const controls=lightDesk({radio,view:()=>view,toast,play,motion:()=>config.motion});
 const surroundings=soundscape();
 social=socialUI({
-  world:()=>view,storage,radio,surroundings,toast,trap,photo:photograph,
-  unmute:()=>setVolume(mutedVolume),
+  world:()=>view,storage,surroundings,toast,trap,photo:photograph,
+  // Speech reads the radio volume. Keep transport calls on the music bus.
+  radio:new Proxy(radio,{get(target,key){
+    if(key==='volume')return target.volume*prefs.voices;
+    const value=target[key];
+    return typeof value==='function'?value.bind(target):value;
+  }}),
+  unmute:()=>{if(!prefs.voices){prefs.voices=1;storage.set('player',prefs);preferences.apply()}setVolume(radio.volume||mutedVolume)},
   before(){
     hideWalkHint();hideToast();halt();press($('cheer'),false);
     view?.cheer(false);
@@ -172,8 +184,14 @@ social=socialUI({
   }
 });
 const lastVolume=storage.get('volume');
-if(Number.isFinite(lastVolume))radio.volume=lastVolume;
+if(Number.isFinite(lastVolume)&&lastVolume>=0&&lastVolume<=1)radio.volume=lastVolume;
 surroundings.volume(radio.volume);
+const preferences=playerSettings({storage,view:()=>view,radio,surroundings,setVolume,reset(){
+  for(const [k,v] of Object.entries({quality:'auto',tracing:true,wet:false,motion:!reducedMedia.matches,labels:true,ambient:false,sync:true,rumble:true}))setOption(k,v);
+  storage.set('motion',null);
+  dismiss();tab('guide');
+}});
+preferences.apply();
 function ambient(){
   for(const id of ['islandSounds','floorSounds']){
     press($(id),config.ambient);
@@ -533,26 +551,27 @@ function traceStatus(state){
 }
 function roamGuide(touch){
   const rows=touch?[
-    ['Move','Use the stick, and push it to the edge to run. Drag to look. Tap Map to leave.'],
+    ['Move','Push the stick to the edge to run, or use Sprint in toggle mode. Drag to look. Tap Map to leave.'],
     ['Around you','The gold button uses what is next to you. The three dots open the camera, dance and photo buttons.'],
-    ['Fists','Tap the fist to punch. Hold the shield to block, or move and tap it to dodge.'],
-    ['Water','Hold the attack button to spray or throw, and slide to steer. Tap the crosshair to aim and the arrow for the next tool. The drop pumps.'],
+    ['Fists','Tap the fist to punch. Use the shield to block, or move and tap it to dodge.'],
+    ['Water','Hold the attack button to spray or throw, and slide to steer. Use the crosshair to aim and the arrow for the next tool. The drop pumps.'],
     ['Refill','Hold the drop button at a blue drop on the map.'],
     ['Vehicles','Push the stick to drive. The lever is the handbrake.']
   ]:[
-    ['Move','R enters Free Roam. W A S D to walk, Shift to sprint, Space to jump. Click to capture the mouse, or drag to look. Esc frees the mouse, and again leaves.'],
-    ['Around you','E to interact, C for first person, G to dance, P for a photo and M for the map.'],
-    ['Fists','F or the left button punches. Q blocks, or dodges while you move.'],
-    ['Water','Hold F or the left button to spray or throw, and X or the right button to aim. Change tool with Z, the wheel or 1–7. R pumps.'],
-    ['Refill','Hold R at a blue drop on the map.'],
-    ['Vehicles','E to get in or out. W and S to drive, A and D to steer, Space for the handbrake and H for the horn.']
+    ['Move','Press R outside Free Roam to enter. {w} {a} {s} {d} to walk, {shift} to sprint, {space} to jump. Click to capture the mouse, or drag to look. Esc frees the mouse, and again leaves.'],
+    ['Around you','{e} to interact, {c} for first person, {g} to dance, {p} for a photo and {m} for the map. {v} switches Island sounds on or off.'],
+    ['People','{t} to talk in first person, {j} for friends and {h} to hide the controls.'],
+    ['Fists','{f} or the left button punches. {q} blocks, or dodges while you move.'],
+    ['Water','Hold {f} or the left button to spray or throw, and {x} or the right button to aim. Change tool with {z} or {u}, the wheel or {1} through {7}. {r} pumps.'],
+    ['Refill','Hold {r} at a blue drop on the map.'],
+    ['Vehicles','{e} to get in or out. {w} and {s} to drive, {a} and {d} to steer, {space} for the handbrake and {h} for the horn.']
   ];
   rows.push(['Security','Trouble brings up to five stars. Break their line of sight and keep out of the search area until the stars go out. Getting caught costs a fine.'],
-    ['Phone',(touch?'Tap the phone':'K opens the phone')+' for jobs, games, vehicles, the shop and your stats.'],
+    ['Phone',(touch?'Tap the phone':'{k} opens the phone')+' for jobs, games, vehicles, the shop and your stats.'],
     ['Map shapes','Gold diamonds are jobs, violet stars are games, cyan squares are vehicles, blue drops are water and red triangles are security.'],
-    ['Gamepad','Left stick moves and right stick looks. A jumps, X interacts, Y switches view, B goes back. RT attacks, LT aims, LB blocks. Press the left stick to sprint. D-pad left and right change tool, down pumps and up is Island sounds. RB dances.'],
-    ['Gamepad driving','RT accelerates, LT brakes and reverses, A is the handbrake and the left stick button the horn. View opens the phone and Menu the passport.']);
-  return '<div class="guide sect"><h3>'+icon('boot',19)+'Free Roam</h3><dl>'+rows.map(([a,b])=>'<div><dt>'+a+'</dt><dd>'+b+'</dd></div>').join('')+'</dl></div>';
+    ['Gamepad','Left stick moves and right stick looks. {space} jumps, {e} interacts, {c} switches view, B goes back. {f} attacks, {x} aims, {q} blocks. Use {shift} to sprint. {u} and {z} change tool, {r} pumps and {v} is Island sounds. {g} dances.'],
+    ['Gamepad driving','{f} accelerates, {x} brakes and reverses, {space} is the handbrake and {shift} sounds the horn. {k} opens the phone and {m} the passport.']);
+  return '<div class="guide sect"><h3>'+icon('boot',19)+'Free Roam</h3><dl>'+rows.map(([a,b])=>'<div><dt>'+a+'</dt><dd data-guide="'+b+'"'+(a.startsWith('Gamepad')?' data-pad':'')+'>'+hint(b,a.startsWith('Gamepad'))+'</dd></div>').join('')+'</dl></div>';
 }
 function settings(){
   const choices=['Auto','Lite','High','Ultra'];
@@ -579,17 +598,17 @@ function settings(){
           <div><dt>Switch view</dt><dd>${touch?'Camera menu':'1–5 while at a stage'}</dd></div>
           ${still?'':'<div><dt>Light desk</dt><dd>Choose the desk in the passport or '+(touch?'the MainStage camera menu. Tap a cue.':'press 6 at MainStage. Use 1–4 to fire cues and L to loop.')+' Loop records 16 beats with the radio. Tap Loop again to clear.</dd></div>'}
           ${still?'':'<div><dt>Attendee POV</dt><dd>'+(touch?'Drag to look. Use the stick or slide two fingers to walk. Choose Turn around in the camera menu to face the crowd. Tap the dancer to cheer and the camera to take a photo.':'Press 5. Drag or double-click to look. Walk with W A S D, turn around with Q, raise hands with G, take a photo with P and reset with Home.')+'</dd></div>'}
-          ${still?'':'<div><dt>Meet guests</dt><dd>In POV or first-person Free Roam, '+(touch?'tap a nearby guest':'click a guest or press T')+'. Ask about music or island life. Voices are synthesized. Typed replies use local dialogue options.</dd></div>'}
+          ${still?'':'<div><dt>Meet guests</dt><dd>In POV or first-person Free Roam, '+(touch?'tap a nearby guest':'click a guest or press T in POV. See Free Roam below for its shortcuts')+'. Ask about music or island life. Voices are synthesized. Typed replies use local dialogue options.</dd></div>'}
           ${still?'':'<div><dt>Characters</dt><dd>Open the passport to play as CJ, Mali, Nara, Pim or Kit. Meet any of them at the gate to talk, dance or become friends. Ask CJ about his band, Dre about his drumstick, or Mali about her crystal outfit.</dd></div>'}
-          ${still?'':'<div><dt>Friends</dt><dd>Share a story or a dance, then choose Be friends. '+(touch?'Tap the friends icon':'Press J')+' to meet again or invite someone to a different stage. Friends stay on this device.</dd></div>'}
+          ${still?'':'<div><dt>Friends</dt><dd>Share a story or a dance, then choose Be friends. '+(touch?'Tap the friends icon':'Press J in POV')+' to meet again or invite someone to a different stage. Friends stay on this device.</dd></div>'}
           ${still?'':'<div><dt>Dance together</dt><dd>Follow their lead or choose a move.'+(touch?'':' Use number keys to reply. G starts or ends the dance, V toggles voices, Esc goes back.')+' On a controller, press right to talk, then use the D-pad, A and B. Friends are on left in Attendee POV and in the phone in Free Roam.</dd></div>'}
-          <div><dt>Hide controls</dt><dd>${touch?'Eye button':'H on foot'}</dd></div>
+          <div><dt>Hide controls</dt><dd>${touch?'Eye button':'H outside Free Roam'}</dd></div>
           <div><dt>DJ sets</dt><dd>Choose Lineup${touch?'':' or press Y'}. Select Artists for the A–Z list. Choose a name for recordings or use the play button for your favorite. Select a time to visit a stage or use the link icon to add your own recording. Press B or tap the beat to adjust the lights. Island Radio plays offline.</dd></div>
           <div><dt>Set controls</dt><dd>The player stays visible while you explore. Tap the beat${touch?'':' or press B'} with the music to adjust the lighting and dance tempo. Starting tempos are estimates.</dd></div>
           <div><dt>Play or pause</dt><dd>${touch?'Radio button':'Radio button or Space outside Free Roam'}</dd></div>
-          ${still||touch?'':'<div><dt>Island sounds</dt><dd>V in Free Roam or Attendee POV</dd></div>'}
-          ${still?'':'<div><dt>Coastal Run</dt><dd>Start in the passport. Steer between the gold buoys. '+(touch?'Push the stick to the edge for full throttle.':'W or S for throttle, A or D to turn. Hold Shift for full speed.')+'</dd></div>'}
-          ${still?'':'<div><dt>Island album</dt><dd>Open the passport and choose Island album. '+(touch?'Tap the camera button':'Press P')+' during each of the six activities to unlock a souvenir print.</dd></div>'}
+          ${still||touch?'':'<div><dt>Island sounds</dt><dd>V in Attendee POV</dd></div>'}
+          ${still?'':'<div><dt>Coastal Run</dt><dd>Start in the passport. Steer between the gold buoys. '+(touch?'Push the stick to the edge for full throttle.':'Use your movement keys to steer and sprint for full speed.')+'</dd></div>'}
+          ${still?'':'<div><dt>Island album</dt><dd>Open the passport and choose Island album. '+(touch?'Tap the camera button':'Use the photo shortcut')+' during each of the six activities to unlock a souvenir print.</dd></div>'}
           <div><dt>Save a set</dt><dd>Heart in Lineup</dd></div>
         </dl>
       </div>
@@ -600,6 +619,7 @@ function settings(){
         <a href="https://press.thailand.tomorrowland.com/media/album/32d39b78-2562-47e8-a7a6-cf5155c94144" target="_blank" rel="noopener noreferrer">Official photo gallery</a>
       </div>
     </div>`);
+  preferences.mount(panel);
   const note=$('qualityNote');
   for(const el of panel.querySelectorAll('[data-quality]'))el.onclick=()=>{
     const v=el.dataset.quality;
@@ -619,7 +639,7 @@ function tabs(current){
 }
 function dismiss(){
   if(panel.hidden)return;
-  if(roaming)view?.pause(false);
+  if(roaming&&!overlay.open)view?.pause(false);
   hideToast();
   delete body.dataset.panel;
   if(params.has('artists')||params.has('artist'))syncSetLink();
@@ -826,8 +846,11 @@ function trap(e,area){
 doc.addEventListener('keyup',e=>roamKeys.up(e));
 doc.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return;
-  if(social.key(e))return;
-  const key=keyOf(e);
+  if(overlay.key(e))return;
+  const raw=keyOf(e);
+  if(preferences.listen(/^Digit[1-9]$/.test(e.code)?e.code[5]:raw,1,e.repeat)){e.preventDefault();return}
+  const free=playing3d(),key=free?inputKey(e,raw):raw;
+  if(social.key(free?{key,repeat:e.repeat,preventDefault:()=>e.preventDefault()}:e))return;
   if(key==='escape'){
     if(!pop.hidden)closeMenu(true);
     else if(phoneOpen()&&roamHud.hud.back())return;
@@ -840,14 +863,14 @@ doc.addEventListener('keydown',e=>{
   }
   if(!pop.hidden)return trap(e,pop);
   if(phoneOpen()){
-    if(key==='k'&&!e.repeat)dismiss();
+    if(inputKey(e,raw)==='k'&&!e.repeat)dismiss();
     else if(roamHud.hud.move(key))e.preventDefault();
     else trap(e,panel);
     return;
   }
   if(!panel.hidden)return trap(e,panel);
   if(e.target.matches('input,select,a'))return;
-  if(playing3d()&&roamKeys.down(e)){e.preventDefault();return}
+  if(free&&roamKeys.down(e,key)){e.preventDefault();return}
   if(key==='y'&&!e.repeat){tab('lineup',shows.current);return}
   if(key==='b'&&!e.repeat&&shows.current){shows.tap();return}
   if(key==='p'&&!e.repeat&&!still){photograph();return}
@@ -876,7 +899,7 @@ doc.addEventListener('keydown',e=>{
   if(key==='h'&&!e.repeat){clean(!body.classList.contains('clean'));return}
   if(key==='f'&&!e.repeat&&!roaming&&!$('full').hidden){$('full').click();return}
   if(stage>=0&&/^[1-9]$/.test(key)&&cameraList(stage)[Number(key)-1]){camera(Number(key)-1);return}
-  if(walking.press(key)){e.preventDefault();explored();return}
+  if(walking.press(key,e)){e.preventDefault();explored();return}
   const commands={
     '+':()=>view?.zoom(1.18),'=':()=>view?.zoom(1.18),'-':()=>view?.zoom(1/1.18),
     arrowup:()=>view?.rotate(0,.081),arrowdown:()=>view?.rotate(0,-.081),
@@ -888,7 +911,7 @@ doc.addEventListener('keydown',e=>{
 });
 // Canvas gestures are attached via bindCanvas() so WebGPU fallback can replace the canvas cleanly.
 function padPress(key){
-  if(still||!view)return;
+  if(overlay.pad(key)||preferences.listen(key,2)||still||!view)return;
   if(roamKeys.pad(key)||social.pad(key))return;
   if(!pop.hidden||!panel.hidden){
     const area=pop.hidden?panel:pop;
@@ -900,8 +923,14 @@ function padPress(key){
     }
     if(key===1&&area===panel&&body.dataset.panel==='album'){tab('destinations');return}
     if(key===1||key===9){pop.hidden?dismiss():closeMenu(true);return}
-    const options=[...area.querySelectorAll('button:not(:disabled),a[href]')].filter(b=>b.getClientRects().length);
+    const options=[...area.querySelectorAll('button:not(:disabled),a[href],select,input[type=range]')].filter(b=>b.getClientRects().length);
     const i=options.indexOf(doc.activeElement);
+    if(i>=0&&[14,15].includes(key)&&options[i].matches('input,select')){
+      const el=options[i],delta=key===14?-1:1;
+      if(el.matches('select')){el.selectedIndex=Math.max(0,Math.min(el.length-1,el.selectedIndex+delta));el.onchange()}
+      else{el.value=el.valueAsNumber+delta*5;el.oninput()}
+      return;
+    }
     if(key===0&&i>=0){options[i].click();return}
     if(key<12||!options.length)return;
     const delta=key===12||key===14?-1:1;
@@ -944,7 +973,9 @@ function padPress(key){
   else if(stage===-1&&(key===0||key===9)&&view.journey)explore();
 }
 gamepad({
-  active:()=>!session.menu?.consuming&&!still&&view&&!social.active()&&panel.hidden&&pop.hidden&&(roaming||closeView()),
+  remap:playing3d,toggle:()=>prefs.sprint,
+  disconnect(){halt();if(roaming)overlay.pause('Controller disconnected. Use the keyboard, touch or reconnect.')},
+  active:()=>!overlay.open&&!session.menu?.consuming&&!still&&view&&!social.active()&&panel.hidden&&pop.hidden&&(roaming||closeView()),
   mode:()=>roaming?view?.journey?.mode:'',
   move:walking.gamepad,
   press:key=>{if(!session.menu||!session.menu.consuming&&key!==9)padPress(key)},
@@ -1067,7 +1098,7 @@ async function load(allowWebGPU=true){
     throw error;
   }
   if(still||fellBack&&device){world.dispose();return}
-  view=world;
+  view=world;preferences.apply();overlay.bind(view.world);
   // Automated checks drive the same API as the controls.
   if(params.has('debug'))globalThis.tmr=world;
   $('roam').hidden=!world.journey;
@@ -1085,6 +1116,7 @@ async function load(allowWebGPU=true){
   if(facingCrowd)view.faceCrowd(true,true);
   if(initial.quality!==config.quality)view.quality(config.quality);
   if(initial.tracing!==config.tracing)view.tracing(config.tracing);
+  if(roaming&&doc.hidden)overlay.pause('You left this tab.');
   if(session.menu?.active)session.pause(true);
   if(initial.wet!==config.wet)view.wet(config.wet);
   if(initial.reduced===config.motion)view.motion(config.motion);

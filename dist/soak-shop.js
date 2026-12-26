@@ -30,13 +30,33 @@ export class Stalls{
     this.waterPick=0;
   }
   enter(){
-    this.spawnKeeper('shack',this.shack);
-    this.spawnKeeper('bar',this.bar);
+    this.shift=null;
+    this.staff();
   }
   leave(){
     for(const k of this.keepers.values())this.kit.world.puppets.remove(k.puppet);
     this.keepers.clear();
     if(this.display)this.display.visible=false;
+  }
+  // Relief staff take over before the evening rush. Offers remain live
+  // independently of the counter model or an absent character atlas.
+  staff(){
+    const {world}=this.kit;
+    const shift=world.U.nightfall.value>.5?'late':world.U.night.value>.5?'evening':'day';
+    if(shift===this.shift)return;
+    this.shift=shift;
+    for(const k of this.keepers.values())world.puppets.remove(k.puppet);
+    this.keepers.clear();
+    this.spawnKeeper('shack',this.shack);
+    this.spawnKeeper('bar',this.bar);
+    if(shift==='evening'){
+      const spot=world.field.nearest(this.bar.dx+.48,this.bar.dz,.42);
+      if(spot){
+        const p=world.puppets.spawn({...keeperLooks.bar,face:6,shirt:0xffad32}).place(spot.x,spot.z,this.bar.yaw+Math.PI);
+        p.staff=true;
+        this.keepers.set('runner',{puppet:p,place:this.bar});
+      }
+    }
   }
   spawnKeeper(key,place){
     if(this.keepers.has(key))return;
@@ -45,7 +65,13 @@ export class Stalls{
     // Behind the counter in local metres: shack (.35, .3), bar (.46, .36).
     const lx=key==='shack'?.35:.46,lz=key==='shack'?.3:.36;
     const x=place.x+lx*c+lz*s,z=place.z-lx*s+lz*c;
-    const puppet=world.puppets.spawn({...keeperLooks[key]});
+    const look={...keeperLooks[key]};
+    if(this.shift!=='day'){
+      look.face=(look.face+(this.shift==='evening'?7:14))%37;
+      look.shades=false;look.hair=this.shift==='evening'?3:1;
+      look.shirt=this.shift==='evening'?0x2c8294:0x403979;
+    }
+    const puppet=world.puppets.spawn(look);
     puppet.staff=true;
     puppet.place(x,z,place.yaw+Math.PI);
     puppet.y=place.y;
@@ -192,9 +218,10 @@ export class Stalls{
     return false;
   }
   update(dt){
+    this.staff();
     const j=this.kit.world.journey;
     for(const k of this.keepers.values()){
-      k.acting.update(dt);
+      k.acting?.update(dt);
       const close=Math.hypot(j.x-k.place.dx,j.z-k.place.dz)<.9;
       k.puppet.wave=close?Math.max(0,sin(this.kit.world.time*2.2)):0;
       k.puppet.time+=dt;

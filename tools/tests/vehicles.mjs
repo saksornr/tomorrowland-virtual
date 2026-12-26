@@ -27,4 +27,37 @@ for(const kind of ['cart','buggy','quad','scooter','board','ski']){
   assert.equal(api.list().length,n);
   assert.equal(api.spawn('tank',0,9),null);
 }
+{
+  const {world,run,store}=createWorld(),api=world.byId.vehicles;
+  const v=api.list().find(o=>o.slot===0);
+  assert(api.mount(v));run(1);
+  const crash=speed=>world.emit('crash',{vehicle:v,speed,x:v.x,z:v.z});
+  crash(.3);assert.equal(v.damage,0);
+  crash(1.7);crash(1.7);assert(v.damage>.6&&v.damage<=1);
+  assert(!api.recover(v));
+  assert(api.dismount(true));
+  const damage=v.damage;
+  run(2);assert(v.damage<damage);
+  world.emit('busted');
+  assert(v.impounded&&!api.mount(v)&&!api.call(v.id));
+  const copy=createWorld({saved:store.get('sandbox')});
+  const resumed=copy.world.byId.vehicles.list().find(o=>o.slot===0);
+  assert(resumed.impounded>0&&resumed.damage>0);
+  copy.world.cash=0;
+  copy.run(46,4);
+  assert.equal(resumed.impounded,0);
+  assert.equal(copy.world.cash,0);
+  assert(copy.world.byId.vehicles.mount(resumed));
+  const cash=world.cash;
+  assert(api.recover(v,true));
+  assert.equal(cash-world.cash,12);
+  assert.equal(v.damage,0);
+  assert(!api.recover(v,true),'No double billing');
+  assert(api.mount(v));run(1);assert(api.dismount(true));
+  world.cash=0;world.emit('busted');
+  assert(v.impounded&&!api.recover(v,true));
+  assert(api.recover(v));
+  assert.equal(world.cash,0);
+  assert(api.mount(v));
+}
 console.log('Vehicles passed.');

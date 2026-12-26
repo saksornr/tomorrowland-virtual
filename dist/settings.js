@@ -1,0 +1,231 @@
+// Bind physical controls to the original Free Roam inputs. Menus and
+// conversations always use their own navigation keys.
+export const buttons=['A','B','X','Y','LB','RB','LT','RT','View','Menu','L3','R3','D-pad up','D-pad down','D-pad left','D-pad right'];
+export const bindings=[
+  ['Phone','k',8],['Interact','e',2],['Attack / throttle','f',7],['Aim / reverse','x',6],
+  ['Block','q',4],['Next tool','z',15],['Previous tool','u',14],['Pump','r',13],
+  ['Jump / handbrake',' ',0],['Sprint','shift',10],['Horn / hide HUD','h',null],
+  ['Dance','g',5],['Camera','c',3],['Map','m',9],['Island sounds','v',12],['Photo','p',11],
+  ['Talk','t'],['Friends','j'],['Forward','w'],['Back','s'],['Left','a'],['Right','d'],
+  ['Look up','arrowup'],['Look down','arrowdown'],['Look left','arrowleft'],['Look right','arrowright'],
+  ...Array.from({length:7},(_,i)=>['Tool '+(i+1),String(i+1)])
+];
+const defaults=device=>Object.fromEntries(bindings.filter(row=>row[device]!=null).map(row=>[row[1],row[device]]));
+const allowed=(device,value)=>device===2?Number.isInteger(value)&&value>=0&&value<16&&value!==1:
+  typeof value==='string'&&/^(?:[a-xz1-9 ]|shift|arrowup|arrowdown|arrowleft|arrowright)$/.test(value)&&value!=='b';
+export function remap(map,device,key,value,swap=false){
+  if(!Object.hasOwn(map,key)||!allowed(device,value))return 'reserved';
+  const other=Object.keys(map).find(k=>map[k]===value);
+  if(other&&other!==key){
+    if(!swap)return other;
+    map[other]=map[key];
+  }
+  map[key]=value;
+  return null;
+}
+const choices={scale:[1,.85,.75,.5],fps:[0,30,60],text:[1,1.1,1.25],caption:[1,1.25,1.5],
+  subtitles:[true,false],aim:[false,true],block:[false,true],sprint:[false,true]};
+const channels=['music','effects','ambience','voices'];
+export function validate(saved){
+  const out={};
+  for(const [key,list] of Object.entries(choices))out[key]=list.includes(saved?.[key])?saved[key]:list[0];
+  for(const key of channels){
+    const v=saved?.[key];
+    out[key]=Number.isFinite(v)&&v>=0&&v<=1?v:1;
+  }
+  for(const device of [1,2]){
+    const map=defaults(device),keys=Object.keys(map),values=keys.map(k=>saved?.[device]?.[k]);
+    if(values.every(v=>allowed(device,v))&&new Set(values).size===keys.length)
+      keys.forEach((k,i)=>map[k]=values[i]);
+    out[device]=map;
+  }
+  return out;
+}
+export const prefs=validate();
+export function labelFor(key,pad=false){
+  if(pad)return buttons[prefs[2][key]]??'—';
+  const v=prefs[1][key]??key;
+  return ({' ':'Space',shift:'Shift',arrowup:'↑',arrowdown:'↓',arrowleft:'←',arrowright:'→'})[v]??v.toUpperCase();
+}
+export function hint(line,pad=false){
+  return line.replace(/\{(\w+)\}/g,(_,key)=>labelFor(key==='space'?' ':key,pad));
+}
+export function inputKey(e,key){
+  if(/^Digit[1-9]$/.test(e.code))key=e.code[5];
+  return Object.keys(prefs[1]).find(k=>prefs[1][k]===key)??(Object.hasOwn(prefs[1],key)?'':key);
+}
+export function padIndex(i){
+  return bindings.find(row=>prefs[2][row[1]]===i)?.[2]??i;
+}
+export function mappedPad(pad){
+  const mapped={axes:pad.axes,buttons:[...pad.buttons],vibrationActuator:pad.vibrationActuator};
+  for(const [,key,index] of bindings)if(index!=null)mapped.buttons[index]=pad.buttons[prefs[2][key]];
+  return mapped;
+}
+const validSave=s=>s&&typeof s==='object'&&!Array.isArray(s)&&Number.isFinite(s.cash)&&s.cash>=0;
+export function changeStory(storage,world,restore){
+  const backup=storage.get('storyBackup');
+  if(restore&&!validSave(backup))return false;
+  if(!restore){
+    if(world?.enabled)world.save();
+    const current=world?.enabled?world.saved:storage.get('sandbox');
+    if(current!=null&&(!validSave(current)||!storage.set('storyBackup',current)))return false;
+  }
+  if(!storage.set('sandbox',restore?backup:null))return false;
+  // A pagehide or leave during reload must not resurrect the old campaign.
+  if(world)world.storage=null;
+  return true;
+}
+
+export function playerSettings({storage,view,radio,surroundings,setVolume,reset}){
+  Object.assign(prefs,validate(storage.get('player')));
+  let capture=null,applied,scale,fps;
+  function apply(){
+    const root=document.body;
+    root.style.setProperty('--text-scale',prefs.text);
+    root.style.setProperty('--caption-scale',prefs.caption);
+    root.classList.toggle('noCaptions',!prefs.subtitles);
+    root.classList.toggle('toggleSprint',prefs.sprint);
+    radio.music=prefs.music;
+    surroundings.channels(prefs);
+    const renderer=view();
+    if(renderer!==applied||scale!==prefs.scale)renderer?.renderScale?.(prefs.scale);
+    if(renderer!==applied||fps!==prefs.fps)renderer?.frameLimit?.(prefs.fps);
+    applied=renderer;scale=prefs.scale;fps=prefs.fps;
+    for(const [id,k] of Object.entries({dance:'g',eyes:'c',photo:'p',islandSounds:'v',cinema:'h',leap:' ',radar:'m',passport:'m',phoneButton:'k'})){
+      const b=document.getElementById(id);
+      if(b)b.title=(b.getAttribute('aria-label')||b.title.split(' (')[0])+' ('+labelFor(k)+')';
+    }
+    document.querySelector('#interact kbd').textContent=labelFor('e',root.classList.contains('gamepad'));
+  }
+  function save(){
+    if(storage.set('player',prefs)===false)document.getElementById('saveNote').textContent='Settings only apply until reload. Storage unavailable.';
+    apply();
+  }
+  // Native confirm blocks the pad poll. Keep both choices in the game.
+  const confirm=document.createElement('dialog');
+  confirm.id='playerConfirm';
+  confirm.innerHTML='<p id="confirmText"></p><button class="capsule surface">Cancel</button><button class="capsule primary"></button>';
+  confirm.setAttribute('aria-labelledby','confirmText');
+  document.getElementById('app').append(confirm);
+  const [question,cancel,accept]=confirm.children;
+  cancel.onclick=()=>confirm.close();
+  function ask(text,label,yes){
+    question.textContent=text;accept.textContent=label;
+    accept.onclick=()=>{confirm.close();yes()};
+    confirm.showModal();cancel.focus();
+  }
+  function listen(value,device,repeat=false){
+    if(repeat&&(confirm.open||capture?.button.isConnected))return true;
+    if(confirm.open){
+      if(value==='escape'||device===2&&value===1)cancel.click();
+      else if(device===2&&value===0||device===1&&['enter',' '].includes(value))document.activeElement.click();
+      else if(value==='tab'||String(value).startsWith('arrow')||device===2&&value>=12)
+        (document.activeElement===cancel?accept:cancel).focus();
+      return true;
+    }
+    if(!capture?.button.isConnected){capture=null;return false}
+    const {button,key,kind,finish}=capture;
+    if(value==='escape'||device===2&&value===1){finish();return true}
+    if(device!==kind)return true;
+    const map=prefs[kind],conflict=remap(map,kind,key,value);
+    if(conflict==='reserved'){button.textContent='Reserved · retry';return true}
+    if(conflict){
+      const name=bindings.find(row=>row[1]===conflict)[0];
+      finish();
+      ask('Already used for '+name+'. Swap these controls?','Swap',()=>{
+        remap(map,kind,key,value,true);save();finish();
+      });
+      return true;
+    }
+    save();finish();return true;
+  }
+  function mount(panel){
+    capture=null;
+    const area=panel.querySelector('.scroller'),guide=area.querySelectorAll('.guide,.about');
+    const nav=document.createElement('div');
+    nav.className='preferences';
+    const pages={Display:[],Audio:[],Access:[],Controls:[],Story:[],Guide:[...guide]};
+    for(const node of [...area.children]){
+      if(pages.Guide.includes(node))continue;
+      const group={motion:'Access',rumble:'Controls',ambient:'Audio',sync:'Audio'}[node.dataset.pref]||'Display';
+      pages[group].push(node);
+    }
+    const add=(group,html)=>{
+      const box=document.createElement('div');
+      box.className='preferencesBody';box.innerHTML=html;
+      pages[group].unshift(box);
+      return box;
+    };
+    const option=(k,name,labels)=>'<label>'+name+'<select data-choice="'+k+'">'+choices[k].map((v,i)=>
+      '<option value="'+i+'" '+(prefs[k]===v?'selected':'')+'>'+labels[i]+'</option>').join('')+'</select></label>';
+    const screen=add('Display',(document.fullscreenEnabled?'<button id="screen">Toggle full screen</button>':'')+
+      option('scale','Resolution',['100%','85%','75%','50%'])+option('fps','Frame cap',['Off','30 fps','60 fps']));
+    screen.querySelector('button')?.addEventListener('click',()=>document.getElementById('full').click());
+    const audio=add('Audio',['master',...channels].map(k=>'<label>'+k[0].toUpperCase()+k.slice(1)+
+      '<input type="range" min="0" max="100" data-mix="'+k+'" value="'+Math.round(100*(prefs[k]??radio.volume))+'"></label>').join(''));
+    for(const slider of audio.querySelectorAll('input'))slider.oninput=()=>{
+      const k=slider.dataset.mix,v=slider.valueAsNumber/100;
+      if(k==='master')setVolume(v);
+      else{prefs[k]=v;save()}
+    };
+    add('Access',option('text','Text size',['100%','110%','125%'])+option('subtitles','Subtitles',['On','Off'])+
+      option('caption','Subtitle size',['100%','125%','150%'])+
+      ['aim','block','sprint'].map(k=>option(k,k[0].toUpperCase()+k.slice(1),['Hold','Toggle'])).join(''));
+    const keys=add('Controls','<p>Choose a key or pad button, then press its replacement. Esc or B cancels. On pad, sprint doubles as the horn and Next tool talks to guests.</p><button id="defaultKeys">Reset controls</button>');
+    const refresh=()=>{
+      for(const b of keys.querySelectorAll('[data-bind]')){
+        b.textContent=labelFor(b.dataset.bind,b.dataset.device==='2');
+        b.setAttribute('aria-label',b.dataset.action+', '+b.textContent);
+      }
+    };
+    for(const [name,key,pad] of bindings){
+      const line=document.createElement('div');line.className='binding';line.textContent=name;
+      for(const kind of pad==null?[1]:[1,2]){
+        const button=document.createElement('button');
+        button.dataset.bind=key;button.dataset.device=kind;
+        button.dataset.action=name+(kind===1?' key':' pad button');
+        button.onclick=()=>{
+          refresh();
+          capture={button,key,kind,finish(){capture=null;refresh();button.focus()}};
+          button.textContent=kind===1?'Press key…':'Press pad…';
+        };
+        line.append(button);
+      }
+      keys.append(line);
+    }
+    refresh();
+    keys.querySelector('#defaultKeys').onclick=()=>{capture=null;prefs[1]=defaults(1);prefs[2]=defaults(2);save();refresh()};
+    const story=add('Story','<p>New game keeps one backup on this device. Your passport, album, friends, plans and settings stay with you.</p><button>New game</button><button>Restore backup</button><p role="alert"></p>');
+    story.children[2].disabled=!validSave(storage.get('storyBackup'));
+    story.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
+      ask((i?'Restore the backup and replace':'Start a new game and back up')+' your current Free Roam story? You will lose current jobs, choices, cash, tools, vehicles and game records.'+(i?'':' This replaces any earlier backup.'),i?'Restore':'New game',()=>{
+        if(changeStory(storage,view()?.world,!!i))location.reload();
+        else story.lastElementChild.textContent='Could not save safely. Check browser storage.';
+      });
+    });
+    for(const [name,nodes] of Object.entries(pages)){
+      const page=document.createElement('div'),button=document.createElement('button');
+      page.append(...nodes);area.append(page);nav.append(button);button.textContent=name;
+      button.onclick=()=>{
+        capture=null;refresh();
+        for(const b of nav.children)b.setAttribute('aria-pressed',String(b===button));
+        for(const other of area.querySelectorAll(':scope > div:not(.preferences)'))other.hidden=other!==page;
+        if(name==='Guide')for(const el of page.querySelectorAll('[data-guide]'))el.textContent=hint(el.dataset.guide,el.hasAttribute('data-pad'));
+        area.scrollTop=0;
+      };
+    }
+    area.prepend(nav);
+    area.insertAdjacentHTML('beforeend','<p id="saveNote" role="status"></p><button id="defaults">Reset all settings</button>');
+    for(const select of area.querySelectorAll('[data-choice]'))select.onchange=()=>{
+      const k=select.dataset.choice;prefs[k]=choices[k][select.selectedIndex];save();
+    };
+    area.querySelector('#defaults').onclick=()=>{
+      ask('Reset display, audio, accessibility and controls to defaults?','Reset',()=>{
+        Object.assign(prefs,validate());setVolume(.77);save();reset();
+      });
+    };
+    nav.firstChild.click();
+  }
+  return {apply,mount,listen};
+}

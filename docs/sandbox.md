@@ -18,6 +18,7 @@ How the open-world part of the game fits together. Read this before you add a sy
 | --- | --- |
 | `load(saved)` / `save()` | Once at creation, with what `save()` last returned. Keep it small and validate it. |
 | `enter()` / `leave()` | Systems enter in registration order and leave in reverse order. Each system restores the hooks and removes the objects it installed on entry. |
+| `afterEnter()` | After all systems have entered. Restored jobs can safely send cues or dispatch allies here. |
 | `update(dt,journey)` | Every simulation step, `dt` up to .34 s. Substep anything stiff. |
 | `frame(camera,quality)` | Once per displayed frame, for visuals only. Quality is 0, 1 or 2. |
 | `command(name,down)` | A button changed. Return `true` to consume it. |
@@ -35,7 +36,34 @@ Systems never import each other. Look up another with `world.byId.heat` and trea
 - `world.pace` optionally scales walking speed.
 - `journey.push` is an external velocity `{x,z}` that fades out. Use it for shoves.
 
+## Island and security
+
+`world.byId.island.venues` lists the five audience entrances as `{id,name,x,z,control}`. The map and the 3D standards use the same coordinates. `control(id)` reads the current state. Both signs start under Nimbus. The first milestone replaces one with bunting and the handover replaces the other.
+
+| Entrance | Contested | Free |
+| --- | --- | --- |
+| sunspire | sound1 | finale |
+| grove | sound2 | sound4 |
+| tidal | street1 | street3 |
+| bloom | style1 | style3 |
+| afterglow | style2 | style4 |
+
+A completed finale frees every venue. Finished jobs take precedence over the saved control table, including when loading an older save. Rewards can trigger a save before the completion event, so save derives the same table independently.
+
+`island.power` starts at `main`. A `dark` or `backup` cue changes the local lighting. A `show` cue restores mains and sets the closing look for the chosen ending. A `clear` cue or leaving Free Roam restores ordinary lights. Only an active job can reapply its cue on resume. `dispatch('crowd')` and `dispatch('guards')` return true when a party sets out. `dismiss()` sends them back along the walk mesh. On leave the system releases all guest loans immediately.
+
+`heat.conceal(seconds,reason)` returns whether a disguise took effect. It lasts up to 30 seconds. A witnessed offence or 2.4 seconds under close guard observation breaks it. Witnesses remember the same look for up to 55 seconds. Hiding or changing before they finish calling weakens identification.
+
+`heat.awareness` gives the HUD `{state,suspicion,area,disguised,exits}`. State is `clear`, `noticed`, `searching` or `chase`. Suspicion runs from 0 to 1, area is `{x,z,r}` or null, and disguised is seconds remaining. Up to three `{x,z,label}` exits point down clear, connected walking lanes. Patrols read the committed ending even during a replay.
+
+The Soaker Shack and Fizz Bar change staff with daylight, dusk and nightfall. An extra runner joins the evening shift. Service and phone purchases work independently of the staff models.
+
+On either renderer, `view.frameLimit(fps)` caps submitted frames, with 0 removing the user's cap. `view.renderScale(value)` multiplies the current quality and travel pixel ratios by a factor from .5 to 1. Auto quality still adapts to slow frames.
+
 ## Vehicles
+
+Hard impacts reduce throttle by up to 32 percent. Parking repairs a ride within 25 seconds. Calling an available ride repairs it immediately. After arrest, a recently used fleet vehicle nearby can be impounded for 45 seconds. `vehicles.recover(vehicle)` returns it to its stand for free. `recover(vehicle,true)` releases it in place for 12 coins. The prompt offers a free return when short of cash, and waiting out the timer is always free.
+
 
 `journey.mode==='ride'` with `journey.ride` set to the vehicle. The vehicle implements `step(journey,dt)` (owns `x,y,z,heading,speed`; reads `journey.forward`, `right`, `running`), `settle(journey,elapsed,seaTime)`, `viewpoint(journey,aspect)` (returns `{x,y,z,tilt,yaw,roll,hero,fov}`), `pose(matrices,pivot,body,phase)`, `seat(body,mesh)` (sets the rider's position and quaternion) and `vacate(journey)`. `journey.reset()` calls `vacate`.
 
@@ -78,6 +106,11 @@ Bind space faces -z, and 1 unit is the person's height. A positive `rx` on an ar
 | `heat` | `stars,previous` | heat |
 | `busted`, `evaded` | `x,z,fine?` | heat |
 | `job` | `id,state (offered,started,step,done,failed),title,objective,reward` | jobs |
+| `cue` | `id (dark,backup,show,credits,clear),job,ending?` | jobs |
+| `ending` | `id,first` | jobs |
+| `venue` | `id,control,previous,reason` | island |
+| `power` | `state,previous` | island |
+| `disguise` | `seconds,reason` | heat |
 | `game` | `id,state,score,best,reward` | games |
 | `collect` | `id,kind,count,total` | games |
 

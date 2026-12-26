@@ -1,7 +1,7 @@
 // Free Roam story jobs: manages the 12-job arc around Run (job-run.js),
 // island givers and all-day locals, progression, rewards, unlocks, phone
 // hooks, world markers/blips, and persistent saves.
-import {story,byId,locals as homeSpots,threads} from './missions.js';
+import {story,byId,locals as homeSpots,threads,optionsFor} from './missions.js';
 import {Run} from './job-run.js';
 import {checkpoint,resumePoint,restorePosition} from './job-checkpoint.js';
 import {Actor,named,isFriend,post,present} from './job-cast.js';
@@ -55,7 +55,7 @@ export const jobs=world=>{
   const counters={played:0,failed:0,skipped:0,replays:0,earned:0};
   const locals=new Map();
 
-  let pending=null;
+  let pending=null,ending=null;
   let seed=1,entered=false,run=null,markers=null,gates=null,previousAct=null;
 
   // Raise both arms while carrying a job prop on foot.
@@ -121,6 +121,8 @@ export const jobs=world=>{
   const payout=def=>done.has(def.id)?def.replayReward??Math.max(15,Math.round(def.reward*.4)):def.reward;
 
   const hooks={
+    facts:flags,
+    completed:id=>done.has(id),
     fact:key=>flags[key],
     restore:()=>restorePosition(world,pending),
     checkpoint(active){
@@ -131,13 +133,18 @@ export const jobs=world=>{
     cue(cue,activeRun){
       if(cue==='dark')world.toast('The power just went out!');
       else if(cue==='show')world.toast('MainStage is back on!');
-      world.emit('cue',{id:cue,job:activeRun.def.id});
+      world.emit('cue',{id:cue,job:activeRun.def.id,ending:activeRun.flags.backup});
       report({kind:'venue',venue:'mainstage',cue});
     },
     done(finished){
       const {def}=finished;
       const first=!done.has(def.id);
       const reward=def.reward;
+      if(first&&def.id==='finale'){
+        world.save();
+        world.storage?.set('sandbox-before-ending',world.saved);
+        ending=finished.flags.backup;
+      }
       done.add(def.id);
       const elapsed=Math.max(.1,finished.elapsed);
       const prevBest=best.get(def.id);
@@ -163,11 +170,16 @@ export const jobs=world=>{
       else world.save();
       world.emit('job',{id:def.id,kind:'story',state:'done',title:def.title,objective:'',
         reward,medal:earned,best:best.get(def.id),time:elapsed,first,unlocks:fresh.map(u=>u.id)});
+      if(def.id==='finale'){
+        world.emit('ending',{id:finished.flags.backup,first});
+        hooks.cue('credits',finished);
+      }
       if(fresh.length)world.toast('Unlocked: '+fresh.map(u=>u.label).join(', '));
       if(first&&done.size===story.length)world.toast('All '+story.length+' island stories complete!');
     },
     over(stopped,reason){
       const {def}=stopped;
+      if(def.id==='finale')hooks.cue('clear',stopped);
       run=null;pending=null;
       if(reason!=='Left Free Roam'){
         counters.failed++;
@@ -210,7 +222,7 @@ export const jobs=world=>{
   }
 
   function load(saved){
-    pending=null;
+    pending=null;ending=null;
     done.clear();best.clear();medals.clear();unlocks.clear();
     for(const k of Object.keys(flags))delete flags[k];
     counters.played=counters.failed=counters.skipped=counters.replays=counters.earned=0;
@@ -243,12 +255,20 @@ export const jobs=world=>{
     }
     seed=whole(saved.seed,1,1e9,1);
     if(done.has('sound1'))unlocks.add('crew_badge');
-    if(done.has('sound1')&&resumePoint(saved.checkpoint,world.field))pending=saved.checkpoint;
+    if(done.has('finale')){
+      ending=['crowd','guards','solo'].includes(saved.ending)?saved.ending:
+        flags.vance==='poster'?'crowd':flags.vance==='security'?'guards':'solo';
+    }
+    const point=resumePoint(saved.checkpoint,world.field,flags);
+    if(point){
+      const def=byId.get(saved.checkpoint.job);
+      if(isUnlocked(def)&&!done.has(def.steps[point.index].unlessDone))pending=saved.checkpoint;
+    }
   }
 
   function save(){
     return {
-      done:[...done],
+      done:[...done],ending,
       checkpoint:pending,
       best:Object.fromEntries(best),
       medals:Object.fromEntries(medals),
@@ -267,8 +287,11 @@ export const jobs=world=>{
     gates=new Gates(world);
     previousAct=world.journey.act;
     world.journey.act=carryPose;
-    if(pending){
-      const point=resumePoint(pending,world.field);
+  }
+
+  function afterEnter(){
+    if(pending&&!run){
+      const point=resumePoint(pending,world.field,flags);
       if(point&&restorePosition(world,point)){
         launch(byId.get(pending.job),point);
         world.toast('Resumed '+run.def.title+' · '+run.current.objective);
@@ -283,6 +306,7 @@ export const jobs=world=>{
       const active=run;
       run=null;
       active.close();
+      if(active.def.id==='finale')hooks.cue('clear',active);
     }
     removeLocals();
     disposeVisuals();
@@ -397,7 +421,7 @@ export const jobs=world=>{
         detail:def.summary,
         brief:def.summary,
         reward:payout(def),
-        choices:def.steps.filter(d=>d.do==='choose').map(d=>({id:d.flag,values:d.options.map(o=>o.value)})),
+        choices:def.steps.filter(d=>d.do==='choose').map(d=>({id:d.flag,values:optionsFor(d,flags).map(o=>o.value)})),
         needs:def.needs??[],
         locked:unlocked?false:lockReason(def),
         available:unlocked,
@@ -426,7 +450,7 @@ export const jobs=world=>{
 
   return {
     id:'jobs',
-    load,save,enter,leave,update,frame,command,offer,blips,
+    load,save,enter,afterEnter,leave,update,frame,command,offer,blips,
     list,start,abandon,stop:abandon,
     choose:i=>run?.choose(i)??false,
     retry:()=>run?.retry()??false,
@@ -439,6 +463,7 @@ export const jobs=world=>{
     get active(){return run},
     get busy(){return !!run},
     get locals(){return locals},
+    get ending(){return ending},
     get flags(){return {...flags}},
     get unlocks(){return [...unlocks]},
     get count(){return done.size},

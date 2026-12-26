@@ -4,8 +4,8 @@
 import {keyOf} from './controls.js';
 
 const $=id=>document.getElementById(id);
-const letters={f:'attack',x:'aim',q:'block',z:'next',r:'reload'};
-const touch={hit:'attack',brace:'block',pump:'reload',brake:'handbrake',beep:'horn'};
+const letters={u:'prev',f:'attack',x:'aim',q:'block',z:'next',r:'reload'};
+const touch={steady:'aim',hit:'attack',brace:'block',pump:'reload',brake:'handbrake',beep:'horn'};
 // Triggers and D-pad. The remaining pad buttons depend on the vehicle.
 const padFoot={4:'block'},padRide={0:'handbrake',10:'horn'},padBoth={13:'reload',14:'prev',15:'next'};
 const strong={hit:[.72,.4,150],block:[.22,.36,70],knockout:[.9,.6,260],down:[1,.8,480],
@@ -26,7 +26,7 @@ export function buttonName(key,code='',riding=false){
 // guest()             someone nearby is ready to talk, which D-pad right does
 // choose(i)           answers a question from a job, if there is one
 // rumble()            the setting
-export function actions({canvas,world,command,active,view=()=>null,phone=()=>{},guest=()=>false,choose=()=>false,rumble=()=>true}){
+export function actions({canvas,world,command,active,view=()=>null,phone=()=>{},guest=()=>false,choose=()=>false,rumble=()=>true,toggle=null}){
   const holders=new Map(),codes=new Map(),padHeld=new Map(),rearm=new Set();
   let wheel=0,rolled=0,turned=-1e3,pad=null,listening=null,aiming=false,wasLocked=false;
   const el=()=>typeof canvas==='function'?canvas():canvas;
@@ -37,6 +37,12 @@ export function actions({canvas,world,command,active,view=()=>null,phone=()=>{},
     listen();
     let by=holders.get(name);
     if(!by)holders.set(name,by=new Set());
+    if((name==='aim'||name==='block')&&toggle?.(name)){
+      if(by.size){by.clear();command(name,false)}
+      else{by.add(source.split(':')[0]+':toggle');command(name,true)}
+      $(name==='aim'?'steady':'brace')?.setAttribute('aria-pressed',String(!!by.size));
+      return true;
+    }
     const fresh=!by.size;
     by.add(source);
     if(fresh)command(name,true);
@@ -62,17 +68,18 @@ export function actions({canvas,world,command,active,view=()=>null,phone=()=>{},
     if(!kind||kind==='pad'){padHeld.clear();rearm.clear()}
     if(!kind||kind==='touch'){
       aiming=false;look=null;
+      $('brace')?.setAttribute('aria-pressed','false');
       $('steady')?.setAttribute('aria-pressed','false');
       for(const id in touch)$(id)?.classList.remove('held');
     }
   }
 
   // Keyboard. Remember the physical key: its letter changes with Shift.
-  function down(e){
-    const key=keyOf(e),code=e.code||key;
+  function down(e,mapped){
+    const key=mapped??keyOf(e),code=e.code||key;
     if(key===' '&&e.target?.matches?.('button:focus-visible'))return false;
     if(key==='k'){if(!e.repeat)phone();return true}
-    const name=buttonName(key,code,riding());
+    const name=buttonName(key,mapped==null?code:'',riding());
     if(!name)return codes.has(code);
     if(e.repeat||name.startsWith('slot')&&choose(Number(name[4])-1))return true;
     codes.set(code,name);
@@ -151,11 +158,15 @@ export function actions({canvas,world,command,active,view=()=>null,phone=()=>{},
       release(name,'touch:'+id);
     });
     // A press from the keyboard or a screen reader has no pointer.
-    button.addEventListener('click',e=>{if(!e.detail)tap(name)});
+    button.addEventListener('click',e=>{
+      if(e.detail)return;
+      if(toggle?.(name)){press(name,'touch:'+id);release(name,'touch:'+id)}
+      else tap(name);
+    });
     button.addEventListener('contextmenu',e=>e.preventDefault());
   }
-  for(const id in touch)hold(id);
-  $('steady')?.addEventListener('click',()=>{
+  for(const id in touch)if(toggle||id!=='steady')hold(id);
+  if(!toggle) $('steady')?.addEventListener('click',()=>{
     if(!active())return;
     aiming=!aiming;
     $('steady').setAttribute('aria-pressed',String(aiming));

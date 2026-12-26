@@ -1327,3 +1327,49 @@ body:has(#pop:not([hidden])) #nearby{display:none!important}
   .sourceChoice small{font-size:11.5px}
   .sourceChoice time{font-size:11.5px}
 }
+
+/* Settings share the festival panel and its scrolling region. */
+.preferences{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0 14px}
+.preferences button,.preferencesBody button,.preferencesBody select,#defaults{
+  min-height:42px;padding:6px 9px;border-radius:13px;background:var(--light);white-space:normal;
+  font:620 calc(14px * var(--text-scale,1))/1.2 DM,sans-serif;
+}
+.preferences button[aria-pressed=true]{background:var(--amber);color:#211f2b}
+.preferencesBody{display:grid;gap:10px;font-size:calc(15px * var(--text-scale,1));margin-bottom:14px}
+.preferencesBody label,.binding{display:flex;align-items:center;justify-content:space-between;gap:7px}
+.preferencesBody select{min-width:100px;background:#34354c}
+.preferencesBody input{width:54%;accent-color:var(--gold)}
+.preferencesBody p,#saveNote{color:var(--muted);line-height:1.45;text-wrap:pretty}
+.binding{display:grid;grid-template-columns:minmax(0,1fr) 25% 32%;overflow-wrap:anywhere}
+.binding button{padding:4px}
+#defaults{width:100%;margin-top:12px;color:var(--gold)}
+#panel :is(.setting b,.sect h3,.entry b){font-size:calc(15px * var(--text-scale,1))}
+#panel :is(.setting small,.sect p,.guide dl,.phone .hint,.entry small,.tally div,.phone .chip,.app,.passportText p,.waypoint,.segmented button){
+  font-size:calc(13px * var(--text-scale,1));overflow-wrap:anywhere;white-space:normal
+}
+#panel .app{font-size:calc(12px * var(--text-scale,1))}
+#intermission{
+  width:min(540px,92vw);max-height:92dvh;overflow:auto;padding:clamp(20px,4vw,44px);text-align:center;
+  color:#fff9eb;background:linear-gradient(155deg,#312949,#111428 70%);border:1px solid #ffdf9e66;
+  border-radius:25px;font-size:calc(16px * var(--text-scale,1));line-height:1.45;
+}
+#intermission::backdrop{background:radial-gradient(ellipse,#130a2840,#060816e8)}
+#intermission small{color:var(--gold);font-weight:680;letter-spacing:.04em}
+#intermission h2{font:680 clamp(23px,4vw,38px)/1.18 Cinzel,serif;margin:14px 0}
+#intermission p+p{font-size:.9em;color:#dfd9f5;margin:16px 0}
+#intermission button{margin-top:16px}
+.noCaptions :is(#spoken,#subtitle){display:none!important}
+#conversation #subtitle{background:#0c0e20ed;padding:8px 14px;border-radius:16px;font-size:calc(17px * var(--caption-scale,1))}
+.reduced :is(#panel,#panel *,#pop,#intermission){animation:none!important;transition:none!important}
+@media(max-height:450px){
+  #intermission{width:min(700px,94vw);padding:13px 22px;line-height:1.24;font-size:calc(15px * var(--text-scale,1))}
+  #intermission h2,#intermission p+p{margin:7px 0}
+  #intermission button{margin-top:7px}
+}
+#playerConfirm{
+  width:min(440px,92vw);max-height:92dvh;padding:24px;border:1px solid var(--edge);border-radius:22px;
+  background:#191a31;color:#fff9eb;font-size:calc(16px * var(--text-scale,1));line-height:1.4;text-align:center;
+}
+#playerConfirm::backdrop{background:#090b1dc7}
+#playerConfirm button{margin:18px 5px 0}
+#playerConfirm button:focus{outline:2px solid var(--gold);outline-offset:3px}

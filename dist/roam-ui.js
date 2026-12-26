@@ -7,6 +7,7 @@ import {icon} from './icons.js';
 import {directions} from './directions.js';
 import {gates,clock} from './coastal.js';
 import {journal} from './journal.js';
+import {hint as bindings} from './settings.js';
 import {sandboxHud} from './hud.js';
 
 const $=id=>document.getElementById(id);
@@ -101,8 +102,11 @@ export function blipsOf(world,hidden=new Set()){
     const kind=layerOf.has(b.layer)?b.layer:s.id;
     if(!hidden.has(kind))list.push({...b,kind,color:b.color??layerOf.get(kind)?.color??'#e8ecff'});
   }
-  const search=world?.byId.heat?.searchArea;
-  if(search&&world.byId.heat.stars>0&&!list.some(b=>b.area&&b.kind==='heat'))
+  if(hidden.has('heat'))return list;
+  const awareness=world?.byId.heat?.awareness;
+  for(const exit of awareness?.exits??[])list.push({...exit,kind:'exit',edge:true,color:'#91ffd5',size:13});
+  const search=awareness?.area??world?.byId.heat?.searchArea;
+  if(search&&(awareness?.area||world.byId.heat.stars>0)&&!list.some(b=>b.area&&b.kind==='heat'))
     list.push({x:search.x,z:search.z,area:search.r??search.radius??2,kind:'heat',color:'#ff8078',ghost:true});
   return list;
 }
@@ -178,9 +182,21 @@ function diagram(c,map,body,pin,radar,path,hidden,time=0){
         p.x=W/2+dx/d*rim;p.y=H/2+dy/d*rim;size*=.74;
       }
     }
-    marker(c,b.kind,p.x,p.y,size,b.color);
+    if(b.kind==='exit'){
+      circle(c,p.x,p.y,size+2,'#071825');
+      c.save();c.translate(p.x,p.y);
+      c.rotate(Math.atan2(b.x-body.x,body.z-b.z)+(radar?body.yaw:0));
+      stroke(c,[[-8,2],[0,-9],[8,2]],b.color,4);
+      stroke(c,[[0,-8],[0,10]],b.color,4);
+      c.restore();
+    }else marker(c,b.kind,p.x,p.y,size,b.color);
   }
   if(!radar){
+    for(const v of body.world?.byId.island?.venues??[]){
+      const p=place(v),control=body.world.byId.island.control?.(v.id)??v.control;
+      circle(c,p.x,p.y-24,17,'#11152b');c.fillStyle='#ffe3a4';c.font='bold 23px sans-serif';c.textAlign='center';
+      c.fillText(control==='free'?'✓':control==='contested'?'?':'N',p.x,p.y-16);
+    }
     if(pin&&!stops.includes(pin)){
       const p=place(pin);
       circle(c,p.x,p.y,11,'#071825');circle(c,p.x,p.y,8,'#ffc04c');circle(c,p.x,p.y,3.4,'#fff7cd');
@@ -232,7 +248,7 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
   }
   function showTips(text){
     clearTimeout(hideTips);
-    tips.textContent=text;
+    tips.textContent=bindings(text,document.body.classList.contains('gamepad'));
     hideTips=setTimeout(()=>{tips.textContent=''},7600);
   }
   function start(from,first,links){
@@ -261,15 +277,15 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
       tips.textContent='';
       if(!seen&&mode==='walk'){
         seen=true;
-        showTips(document.body.classList.contains('gamepad')?'Left stick to move · Right stick to look · Menu for destinations':
+        showTips(document.body.classList.contains('gamepad')?'Left stick to move · Right stick to look · {m} for destinations':
           coarse()?'Use the stick to move · Drag to look · Tap the compass to travel':
-          'WASD to walk · Shift to sprint · Drag or click to look · M for destinations');
+          '{w}{a}{s}{d} to walk · {shift} to sprint · Drag or click to look · {m} for destinations');
       }
       if(mode==='boat'&&!j.trial)showTips(document.body.classList.contains('gamepad')?
-        'Steer with the left stick · RT for throttle · X to dock':coarse()?'Steer with the stick · Approach a pier to dock':
-        'W and S for throttle · A and D to steer · E to dock');
-      if(mode==='wheel')showTips(document.body.classList.contains('gamepad')?'Y for the outside view':
-        coarse()?'Drag to look around':'Drag to look around · C for the outside view');
+        'Steer with the left stick · {f} for throttle · {e} to dock':coarse()?'Steer with the stick · Approach a pier to dock':
+        '{w} and {s} for throttle · {a} and {d} to steer · {e} to dock');
+      if(mode==='wheel')showTips(document.body.classList.contains('gamepad')?'{c} for the outside view':
+        coarse()?'Drag to look around':'Drag to look around · {c} for the outside view');
     }
     if(waypoint&&(s===waypoint&&j.mode!=='boat'||waypoint.type==='mark'&&distance(j,waypoint)<.42)){
       toast('Arrived at '+waypoint.name);waypoint=null;last=0;
@@ -286,7 +302,7 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
       const facing=Math.atan2(j.x-g.x,j.z-g.z);
       arrow.style.transform='rotate('+(j.yaw-facing)+'rad)';
       set(split,j.trial.time?clock(j.trial.time):document.body.classList.contains('gamepad')?
-        'Press RT to start':coarse()?'Push stick to start':'Press W to start');
+        bindings('Press {f} to start',true):coarse()?'Push stick to start':bindings('Press {w} to start'));
       set(gate,'Gate '+(j.trial.index+1)+' / '+gates.length+' · '+Math.round(distance(j,g)*8)+' m');
     }
     // A job leads the way until it is over. A pin waits for its turn.
@@ -345,6 +361,17 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage}){
       '<div class="passportText"><b>'+body.seen.size+' of '+stops.length+' stamps</b><p>'+
       (body.complete?'Headliner outfit unlocked. Visit a market to change.':'Use each activity to fill your passport and unlock the Headliner outfit.')+'</p>'+
       '<p>Tap the map or pin a stop to follow the gold route on foot, by road or by boat. Travel takes you there now.</p></div>';
+    const island=body.world?.byId.island,a=body.world?.byId.heat?.awareness;
+    const legend=document.createElement('p');
+    legend.textContent=[...(island?.venues??[]).map(v=>{
+      const control=island.control?.(v.id)??v.control;
+      return (control==='free'?'✓ ':control==='contested'?'? ':'N ')+v.name+' · '+control;
+    }),island?.power==='backup'?'Backup power':island?.power==='dark'?'Blackout':'',
+      a&&a.state!=='clear'?a.state+' · '+Math.round(a.suspicion*100)+'% suspicion':'',
+      a?.disguised>0?'Disguise · '+Math.ceil(a.disguised)+' s':'',
+      a?.area?'Dashed search area · '+Math.round(a.area.r*8)+' m radius':'',
+      ...(a?.exits??[]).map(e=>'Exit · '+e.label)].filter(Boolean).join(' / ');
+    node.querySelector('.passportText').prepend(legend);
     const meet=guest=>{
       waypoint=null;last=0;tips.textContent='';
       dismiss();start(guest.id,true);viewChange(guest.id);

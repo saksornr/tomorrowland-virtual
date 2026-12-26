@@ -60,7 +60,8 @@ export function bystanders(world,api){
   function witness(x,z,y){
     const sees=(p,reach)=>{
       const dx=x-p.x,dz=z-p.z,d=hypot(dx,dz);
-      return d<reach&&(-sin(p.heading)*dx-cos(p.heading)*dz)/(d||1)>.3;
+      return d<reach&&(-sin(p.heading)*dx-cos(p.heading)*dz)/(d||1)>.3&&
+        (world.byId.heat?.sightline?.(p.x,p.y+.19,p.z,x,y+.13,z)??true);
     };
     for(const g of world.guests?.around(x,z,2.3,y,found)||[])if(sees(g,g.staff?2.3:.95))return g;
     for(const p of world.puppets.list)if(p.visible&&p.mode==='walk'&&abs(p.y-y)<.3&&sees(p,2))return p;

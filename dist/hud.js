@@ -2,6 +2,7 @@
 // speed. Elements appear when their value matters and fade out after that.
 // Everything is read from the systems in docs/sandbox.md, and any of them
 // can be missing.
+import {hint,labelFor,prefs} from './settings.js';
 import {clamp} from './model.js';
 import {icon} from './icons.js';
 import {phoneUI} from './phone.js';
@@ -30,6 +31,9 @@ export function readHud(world,out={}){
   const heat=byId.heat;
   out.stars=clamp(round(finite(heat?.stars)),0,5);
   out.searching=out.stars>0&&(typeof heat.state==='string'?/search|lost|hid/.test(heat.state):heat.seen===false);
+  out.awareness=heat?.awareness??null;
+  if(out.awareness)out.searching=out.awareness.state==='searching';
+  out.power=byId.island?.power??'main';
   const t=byId.soakers?.current;
   const wet=!!t&&(t.capacity>0||toolIcon(t)!=='fist'&&Number.isFinite(t.level));
   out.tool=t?.id??'hands';out.toolName=t?.name??'';out.toolIcon=t?toolIcon(t):'fist';
@@ -91,14 +95,14 @@ const awards={
 };
 // Shown once each, when they first make sense: keyboard, touch, controller.
 const hints={
-  welcome:['Click to capture the mouse · K opens your phone','Tap the phone for jobs, games and vehicles','View button opens your phone'],
-  fists:['F or left click to punch · Q to block or dodge','Tap the fist to punch · Hold the shield to block','RT to punch · LB to block or dodge'],
-  soaker:['Hold F or left click to spray · X or right click to aim · R to pump','Hold to spray and slide to steer · Tap the crosshair to aim','RT to spray · LT to aim · D-pad down to pump'],
-  dry:['Running dry. Hold R at a blue drop on the map to refill','Running dry. Hold the drop button at a blue drop on the map','Running dry. Hold D-pad down at a blue drop on the map'],
+  welcome:['Click to capture the mouse · {k} opens your phone','Tap the phone for jobs, games and vehicles','{k} button opens your phone'],
+  fists:['{f} or left click to punch · {q} to block or dodge','Tap the fist to punch · Use the shield to block','{f} to punch · {q} to block or dodge'],
+  soaker:['Hold {f} or left click to spray · {x} or right click to aim · {r} to pump','Hold to spray and slide to steer · Use the crosshair to aim','{f} to spray · {x} to aim · {r} to pump'],
+  dry:['Running dry. Hold {r} at a blue drop on the map to refill','Running dry. Hold the drop button at a blue drop on the map','Running dry. Hold {r} at a blue drop on the map'],
   heat:['Security is after you. Break their line of sight until the stars go out'],
-  ride:['W and S to drive · Space for the handbrake · H for the horn · E to get out','Push the stick to drive · Use the gold button to get out','RT and LT to drive · A for the handbrake · Left stick for the horn'],
-  job:['Follow the gold marker · K opens the phone to give up or try again','Follow the gold marker · Open the phone to give up or try again','Follow the gold marker · View opens the phone'],
-  sound:['V turns on the island sounds','Open More actions and tap the speaker for island sounds','D-pad up turns on the island sounds']
+  ride:['{w} and {s} to drive · {space} for the handbrake · {h} for the horn · {e} to get out','Push the stick to drive · Use the gold button to get out','{f} and {x} to drive · {space} for the handbrake · {shift} for the horn'],
+  job:['Follow the gold marker · {k} opens the phone to give up or try again','Follow the gold marker · Open the phone to give up or try again','Follow the gold marker · {k} opens the phone'],
+  sound:['{v} turns on the island sounds','Open More actions and tap the speaker for island sounds','{v} turns on the island sounds']
 };
 const counters=['punches','knockouts','soaked','balloons','crimes','busted','evaded','crashes','stunts','air','topSpeed','earned','spent','drives','jobs','games'];
 
@@ -109,7 +113,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   const saved=storage?.get('tally');
   for(const k of counters)if(saved&&Number.isFinite(saved[k])&&saved[k]>0)stats[k]=saved[k];
   const el={};
-  for(const id of ['lowHealth','hurt','reticle','beacon','vitals','healthArc','staminaArc','objective','callout','stars','cash','tool',
+  for(const id of ['awareness','lowHealth','hurt','reticle','beacon','vitals','healthArc','staminaArc','objective','callout','stars','cash','tool',
     'water','pressure','speedo','speedArc','toolStrip','spoken','card','verdict','bulletin','alarm','options','radar','roamHud','moreTools'])el[id]=$(id);
   const task={mark:el.objective.children[0],title:el.objective.querySelector('strong'),text:el.objective.querySelector('span'),
     time:el.objective.querySelector('time'),bar:el.objective.querySelector('progress')};
@@ -157,7 +161,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   function showTip(now){
     if(!waitingTips.length||now<tipAt||state.down||state.task||el.verdict.classList.contains('on'))return;
     const id=waitingTips.shift(),[keys,touch=keys,pad=keys]=hints[id];
-    tip(document.body.classList.contains('gamepad')?pad:matchMedia('(pointer:coarse)').matches?touch:keys);
+    tip(document.body.classList.contains('gamepad')?hint(pad,true):matchMedia('(pointer:coarse)').matches?touch:hint(keys));
     tipAt=now+9000;
     seen.add(id);storage?.set('hints',[...seen]);
   }
@@ -189,7 +193,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   }
   // Subtitles take turns. A new urgent line never waits behind more than two.
   function say(e){
-    if(!e.text)return;
+    if(!e.text||!prefs.subtitles)return;
     lines.push(e);
     if(lines.length>3)lines.splice(0,lines.length-3);
     if(!lineTimer)speak();
@@ -215,7 +219,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       el.toolStrip.innerHTML=all.map((t,i)=>{
         const slot=t.slot??i+1,level=t.capacity>0?clamp(finite(t.level)/t.capacity):Number.isFinite(t.level)?clamp(t.level):null;
         return '<button type="button" data-slot="'+slot+'" aria-pressed="'+(t.id===selected)+'"><i>'+icon(toolIcon(t),22)+'</i><span></span>'+
-          (slot<8?'<kbd>'+slot+'</kbd>':'')+(level==null?'':'<b style="--level:'+level.toFixed(2)+'"></b>')+'</button>';
+          (slot<8?'<kbd>'+labelFor(String(slot))+'</kbd>':'')+(level==null?'':'<b style="--level:'+level.toFixed(2)+'"></b>')+'</button>';
       }).join('');
       all.forEach((t,i)=>{
         const button=el.toolStrip.children[i];
@@ -329,6 +333,11 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       announce((e.kind||'Item')+' '+(e.count??'')+(e.total?' of '+e.total:'')+' found');
     });
     w.on('buy',e=>{callout('Yours now',e.title??{outfit:'New outfit',paint:'Fresh paint',upgrade:'Upgrade fitted',property:'A place of your own'}[e.kind]??'',2400)});
+    w.on('venue',e=>{
+      const name=w.byId.island?.venues?.find(v=>v.id===e.id)?.name??e.id;
+      callout(name,e.control,2600);announce(name+' · '+e.control);
+    });
+    w.on('power',e=>announce(e.state==='dark'?'Island blackout':e.state+' power'));
     w.on('say',say);
   }
 
@@ -411,8 +420,8 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     });
     text(task.title,state.title);
     let detail=state.objective;
-    if(state.timing)detail=(document.body.classList.contains('gamepad')?'RT':matchMedia('(pointer:coarse)').matches?'Tap attack':'F')+' · '+detail;
-    if(state.failed)detail=(detail?detail+' · ':'')+(document.body.classList.contains('gamepad')?'View':matchMedia('(pointer:coarse)').matches?'Phone':'K')+' to try again';
+    if(state.timing)detail=(document.body.classList.contains('gamepad')?labelFor('f',true):matchMedia('(pointer:coarse)').matches?'Tap attack':labelFor('f'))+' · '+detail;
+    if(state.failed)detail=(detail?detail+' · ':'')+(document.body.classList.contains('gamepad')?labelFor('k',true):matchMedia('(pointer:coarse)').matches?'Phone':labelFor('k'))+' to try again';
     text(task.text,detail);
     const key=state.title+detail;
     if(key!==taskKey){taskKey=key;restart(el.objective,'fresh')}
@@ -434,16 +443,18 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   }
   function drawOptions(){
     const list=state.options;
-    put('options',list?list.map(o=>o.label??o).join('|'):'',v=>{
+    const pad=document.body.classList.contains('gamepad');
+    const answer=i=>pad&&i<3?labelFor(['u','z','r'][i],true):labelFor(String(i+1));
+    put('options',list?list.map((o,i)=>answer(i)+(o.label??o)).join('|'):'',v=>{
       el.options.hidden=!v;
       el.options.replaceChildren(...(list||[]).slice(0,4).map((o,i)=>{
         const b=document.createElement('button');
-        b.type='button';b.className='surface';b.innerHTML='<kbd>'+(i+1)+'</kbd><span></span>';
+        b.type='button';b.className='surface';b.innerHTML='<kbd>'+answer(i)+'</kbd><span></span>';
         text(b.lastElementChild,o.label??String(o));
         b.onclick=()=>choose(i);
         return b;
       }));
-      if(v)announce('Choose: '+list.map((o,i)=>(i+1)+', '+(o.label??o)).join('. '));
+      if(v)announce('Choose: '+list.map((o,i)=>answer(i)+', '+(o.label??o)).join('. '));
     });
   }
 
@@ -454,6 +465,15 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     const now=performance.now(),dt=Math.min(.2,(now-last)/1000||0);
     last=now;
     readHud(w,state);
+    const a=state.awareness,exit=a?.exits?.[0];
+    const warning=[state.power==='dark'?'Blackout':state.power==='backup'?'Backup power':'',
+      a&&a.state!=='clear'?a.state+' · '+round(a.suspicion*100)+'% suspicion':'',
+      a?.disguised>0?'Disguise '+countdown(a.disguised):'',
+      a?.area?'Search radius '+round(a.area.r*8)+' m':'',exit?'Exit · '+exit.label:''].filter(Boolean).join('  ·  ');
+    put('warning',warning,value=>{el.awareness.hidden=!value;text(el.awareness,value)});
+    if(a)put('alert',a.state+':'+(a.disguised>0),()=>{
+      if(entered||a.state!=='clear'||a.disguised>0)announce('Security '+a.state+(a.disguised>0?', disguised':'')+(exit?', exit '+exit.label:''));
+    });
     const first=!entered;
     if(first){entered=now;tipAt=now+8600;purse=null;health=state.health}
     // Health and breath circle the radar.

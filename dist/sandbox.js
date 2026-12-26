@@ -79,6 +79,8 @@ export class Sandbox{
     if(this.enabled)return;
     this.enabled=true;
     for(const s of this.systems)s.enter?.();
+    // A restored job may signal power or dispatch actors to a later system.
+    for(const s of this.systems)s.afterEnter?.();
   }
   leave(){
     if(!this.enabled)return;

@@ -1,32 +1,46 @@
 // A checkpoint describes a step boundary. Positions, actors, targets and
 // listeners for moving steps are rebuilt from the authored step on entry.
 // No puppets, dialogue callbacks or mesh references go into the save.
-import {byId} from './missions.js';
-
-const drum=byId.get('sound2');
-const routes=drum.steps.find(d=>d.flag==='drum').options.map(o=>o.value);
+import {byId,optionsFor,places} from './missions.js';
 
 export function checkpoint(run){
+  const {id:job,steps}=run.def;
+  const route=run.flags[steps.find(d=>d.do==='choose').flag]??null;
   const {x,z,yaw}=run.at;
   const ride=run.me.ride;
-  return {job:run.def.id,id:run.data.checkpoint,route:run.flags.drum??null,
-    elapsed:run.elapsed,skipped:run.skipped,at:{x,z,yaw},
-    slot:Number.isInteger(ride?.slot)?ride.slot:null};
+  // A passenger may be over open water when a conversation finishes.
+  // Resume ashore even when the borrowed boat no longer exists.
+  const land=run.world.field.nearest(x,z,1.21);
+  const at=land?{x,z,yaw}:{x:places.pier[0],z:places.pier[1],yaw:0};
+  return {job,id:run.data.checkpoint,route,...(job==='finale'?{end:run.flags.end??null}:{}),
+    elapsed:run.elapsed,skipped:run.skipped,at,
+    slot:land&&Number.isInteger(ride?.slot)?ride.slot:null};
 }
 
-export function resumePoint(saved,field){
-  if(saved?.job!==drum.id||typeof saved.id!=='string')return null;
-  const index=drum.steps.findIndex(d=>d.checkpoint===saved.id);
+export function resumePoint(saved,field,facts={}){
+  const def=byId.get(saved?.job);
+  if(!def||typeof saved.id!=='string')return null;
+  const index=def.steps.findIndex(d=>d.checkpoint===saved.id);
   if(index<0)return null;
-  const step=drum.steps[index];
   const {route,elapsed,skipped,at,slot}=saved;
-  if(step.checkpoint==='briefing'||step.checkpoint==='plan'){
-    if(route!==null)return null;
-  }else if(!routes.includes(route)||step.if&&step.if[1]!==route)return null;
+  const flags={};
+  for(const [i,d] of def.steps.entries()){
+    if(d.do!=='choose')continue;
+    const value=d.flag==='end'?saved.end:route;
+    if(i>=index){
+      if(value!==null)return null;
+    }else{
+      if(!optionsFor(d,facts).some(o=>o.value===value))return null;
+      flags[d.flag]=value;
+    }
+  }
+  const test=def.steps[index].if;
+  if(test&&flags[test[0]]!==test[1])return null;
   if(!Number.isFinite(elapsed)||elapsed<0||!Number.isInteger(skipped)||skipped<0||skipped>index)return null;
   if(!at||![at.x,at.z,at.yaw].every(Number.isFinite)||Math.abs(at.x)>30||Math.abs(at.z)>24)return null;
   if(!field.nearest(at.x,at.z,1.21))return null;
-  return {index,route,elapsed,skipped,at:{x:at.x,z:at.z,yaw:at.yaw},slot:Number.isInteger(slot)?slot:null};
+  if(slot!=null&&(!Number.isInteger(slot)||slot<0))return null;
+  return {index,flags,elapsed,skipped,at:{x:at.x,z:at.z,yaw:at.yaw},slot:slot??null};
 }
 
 export function restorePosition(world,point){

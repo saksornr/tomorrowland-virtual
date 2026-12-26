@@ -5,7 +5,7 @@
 // plainer way through for when that system is missing.
 import {clamp,sin,cos} from './model.js';
 import {Dance} from './game-dance.js';
-import {decoy,fighting,mine,offAxis,policing,side,soaking,stars,wheels} from './job-rules.js';
+import {decoy,fighting,mine,offAxis,policing,side,stars,wheels} from './job-rules.js';
 
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const length=route=>route.reduce((s,p,i)=>i?s+Math.hypot(p[0]-route[i-1][0],p[1]-route[i-1][1]):0,0);
@@ -75,7 +75,8 @@ export const steps={
   goto(run,d){
     const at=run.where(d.at);
     return {objective:d.text,target:at,marks:[{...at,radius:d.radius??.16}],
-      update:()=>gap(run.me,at)<(d.radius??.24)};
+      enter(){if(d.prop)run.carry(d.prop)},
+      update:()=>(!d.ashore||run.me.walking)&&gap(run.me,at)<(d.radius??.24)};
   },
 
   // Find a person and press E. The conversation then runs on its own.
@@ -169,6 +170,7 @@ export const steps={
       get target(){return stops[next]??null},
       enter(){
         run.carry(d.prop);
+        if(d.sprinklers)for(const p of stops)run.put('lever',p.x,p.z);
         if(d.fragile)wear=fragile(run,s,d.care);
         if(d.rival){
           rival=run.spawn(d.rival.who,...d.rival.route[0]);
@@ -185,6 +187,11 @@ export const steps={
         return {label:d.verb,distance:gap(j,t),priority:1.5,use:()=>s.hand()};
       },
       hand(){
+        if(d.sprinklers){
+          const {x,z}=stops[next];
+          run.world.emit('splash',{x,z,speed:.5});
+          run.world.byId.particles?.burst?.({kind:'water',x,z,y:run.world.field.floor(x,z)+.12,vy:.45,count:32});
+        }
         const line=d.each?.[next];
         next++;s.aim();
         if(line)run.talk.say([line]);
@@ -201,7 +208,7 @@ export const steps={
         run.flags.condition=s.cargo??1;
         return true;
       },
-      leave(){run.carry(null)}
+      leave(){if(rival)run.dismiss(rival);run.carry(null)}
     };
     return s;
   },
@@ -315,7 +322,6 @@ export const steps={
 
   // Drench people or things.
   soak(run,d){
-    const wet=soaking(run.world);
     const s={objective:d.text,total:d.items.length,progress:0,marks:[],target:null,things:[],
       enter(){
         s.things=d.items.map((at,i)=>{
@@ -353,7 +359,7 @@ export const steps={
         }
       },
       offer(j){
-        if(wet||!j.walking)return null;
+        if(!j.walking)return null;
         const t=s.target;
         return t&&gap(j,t)<.4?{label:'Throw a cup of water',distance:gap(j,t),priority:1.5,use:()=>{
           run.world.emit('splash',{x:t.x,z:t.z,speed:.3});s.splash(t,t.need*.51);
@@ -384,7 +390,14 @@ export const steps={
         });
         run.listen('down',()=>{lost=true});
         const {brawl}=run.world.byId;
-        for(const f of foes)brawl?.challenge?.(f.actor.puppet,{level:d.level??1,name:f.actor.name});
+        // First aid leaves the visitor weak. A new attempt starts even.
+        if(run.fails)brawl?.heal?.(run.world.player.max);
+        // Beginners, a little bolder at level 2. They come at the visitor
+        // one or two at a time, so three of them stay manageable.
+        for(const f of foes)if(brawl?.engage){
+          brawl.fighter(f.actor.puppet,{skill:.12+.08*(d.level??1),health:44,power:.5,name:f.actor.name});
+          brawl.engage(f.actor.puppet);
+        }
       },
       beat(f){f.beaten=true;s.progress++},
       offer(j){
@@ -399,7 +412,7 @@ export const steps={
       update(dt){
         time+=dt;
         if(lost)return d.failed??'You were knocked down';
-        if(!real||!run.world.byId.brawl.challenge)for(const f of foes){
+        if(!real||!run.world.byId.brawl.engage)for(const f of foes){
           if(f.beaten||f.actor.taken||f.actor.stunned>0)continue;
           const {actor}=f;
           if(gap(actor,run.me)>.24+.1*f.index)actor.toward(run.me.x,run.me.z,.26,dt,.2);
@@ -469,19 +482,29 @@ export const steps={
   stunt(run,d){
     const s={get objective(){return plain(d.text)},total:d.count??1,progress:0,marks:[],target:null,
       enter(){
-        run.listen('stunt',e=>{
-          if((e.air??0)<(d.air??.45))return;
-          s.progress++;
-          if(d.each?.[s.progress-1]&&s.progress<=s.total)run.talk.say([d.each[s.progress-1]],{radio:true});
-        });
+        run.listen('stunt',e=>{if((e.air??0)>=(d.air??.45))s.jump()});
         s.aim();
+      },
+      jump(){
+        s.progress++;
+        if(d.each?.[s.progress-1]&&s.progress<=s.total)run.talk.say([d.each[s.progress-1]],{radio:true});
       },
       aim(){
         let best=1e9;
-        for(const r of run.world.ramps??[]){const far=gap(run.me,r);if(far<best){best=far;s.target=r}}
+        const ramps=run.world.ramps;
+        for(const r of ramps?.length?ramps:[{x:2.2,z:7.4}]){const far=gap(run.me,r);if(far<best){best=far;s.target=r}}
         s.marks.length=0;if(s.target)s.marks.push({x:s.target.x,z:s.target.z,radius:.3});
       },
-      update(){if(run.tick%30===0)s.aim();return s.progress>=s.total}};
+      update(){
+        if(run.tick%30===0)s.aim();
+        const j=run.me;
+        if(j.walking&&j.air>.015&&gap(j,s.target)<.45)s.airborne=true;
+        if(s.airborne&&!j.air){
+          if(j.walking&&gap(j,s.target)<.75)s.jump();
+          s.airborne=false;
+        }
+        return s.progress>=s.total;
+      }};
     return s;
   },
 

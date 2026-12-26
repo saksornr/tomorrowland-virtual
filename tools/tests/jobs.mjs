@@ -112,7 +112,8 @@ const journeyOf=world=>world.journey;
 
   // Step 0: talk to CJ (stand-in Dre).
   startTalk(j,world,run);
-  assert(j.active.step,'Entered collect step');
+  assert.equal(j.current.options.length,2);
+  assert(j.choose(0));run(.05,30);
   // Step 1: collect cable drum near Lantern Row.
   moveTo(journey,4.4,4.9);
   run(.05,30);
@@ -155,10 +156,12 @@ const journeyOf=world=>world.journey;
   // Replay pays reduced reward (40%) and preserves gold medal.
   assert(j.start('sound1'));
   startTalk(j,world,run);
-  moveTo(journey,4.4,4.9);run(.05,30);j.offer(journey).use();run(.05,30);
+  assert(j.choose(1));run(.05,30);
+  moveTo(journey,...places.tent);run(.05,30);j.offer(journey).use();run(.05,30);
   travelTo(journey,run,places.patch[0],places.patch[1]);run(.2,30);
   for(let i=0;i<150&&j.active?.data?.do==='hold';i++){skipTalk(j,world,run);run(.2,30)}
   skipTalk(j,world,run);run(.1,30);
+  assert.equal(j.flags.cable,'drum');
   assert.equal(world.cash,startCash+60+24,'Replay pays 40% of 60');
   const replayEvt=events.filter(e=>e.type==='job'&&e.id==='sound1'&&e.state==='done')[1];
   assert.equal(replayEvt.first,false);
@@ -174,6 +177,8 @@ const journeyOf=world=>world.journey;
 
   assert(j.start('style1'));
   startTalk(j,world,run);
+  assert(j.choose(0));run(.05,30);
+  assert(j.current.timer>0);
   collectAll(j,world,run,[[-.5,9.6],[.45,9.0],[-1.35,8.2],[-2.3,7.4],[-.2,7.7],[1.1,7.3],[.55,6.4],[-.9,6.15]]);
   const mali=j.list().find(o=>o.id==='style1').at;
   travelTo(journey,run,mali.x,mali.z);run(.1,30);
@@ -188,6 +193,7 @@ const journeyOf=world=>world.journey;
   assert(noiOffer&&/Auntie Noi/.test(noiOffer.label));
   noiOffer.use();
   startTalk(j,world,run);
+  assert(j.choose(0));
   // ride step skips automatically with no vehicles system.
   run(.1,30);
   for(const stop of [places.crew,[4.9,2.3],[9.2,-5.0]]){
@@ -301,6 +307,8 @@ const journeyOf=world=>world.journey;
   assert.equal(daos.length,1,'Escort with keep:true must not spawn duplicate Khun Dao');
   assert(events.some(e=>e.type==='cue'&&e.id==='dark'),'Dark cue emitted');
   skipTalk(j,world,run);
+  assert.equal(j.current.options.length,1);
+  assert(j.choose(0));skipTalk(j,world,run);
   // Soak 3 generators using no-soakers cup fallback.
   for(const [x,z] of [[2.7,1.35],[3.25,1.6],[2.15,1.75]]){
     travelTo(journey,run,x,z);run(.05,30);
@@ -333,6 +341,8 @@ const journeyOf=world=>world.journey;
   assert.equal(world.cash,startCash+1000,'Finale pays 1000 coins');
   assert(j.unlocks.includes('island_hero'));
   assert.equal(j.flags.end,'tape');
+  assert.equal(j.ending,'solo');
+  assert.deepEqual(events.filter(e=>e.type==='cue').map(e=>e.id),['dark','backup','show','credits']);
   assert.equal(j.blips().length,0,'No giver blips remain after all 12 stories complete');
 }
 

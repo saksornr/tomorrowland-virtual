@@ -3,7 +3,7 @@
 // the HUD shows. jobs.js decides which job runs and what it pays.
 import {Actor,Dialogue,named,isFriend,post,present} from './job-cast.js';
 import {steps} from './job-steps.js';
-import {places} from './missions.js';
+import {places,optionsFor} from './missions.js';
 import {prop,known} from './props.js';
 import {prints} from './game-prints.js';
 import {dice,discard} from './job-rules.js';
@@ -72,7 +72,7 @@ export class Run{
   // Props -----------------------------------------------------------------
   put(id,x,z,{angle=0,float=false,spin=0,keep=false,poster=null}={}){
     if(!known(id))return null;
-    const mesh=prop(this.world,id),t={mesh,float,spin,keep,seed:x*3.1+z*1.7,y:0};
+    const mesh=prop(this.world,id),t={mesh,float,spin,keep,step:this.index,seed:x*3.1+z*1.7,y:0};
     mesh.position.set(x,this.world.field.floor(x,z),z);
     mesh.rotation.y=angle;
     if(poster){
@@ -125,7 +125,7 @@ export class Run{
       this.index=resume.index-1;
       this.elapsed=resume.elapsed;
       this.skipped=resume.skipped;
-      if(resume.route)this.flags.drum=resume.route;
+      Object.assign(this.flags,resume.flags);
     }
     for(const s of this.def.scene??[])this.put(s.id,s.x,s.z,{...s,keep:true});
     this.advance(!!resume);
@@ -133,6 +133,7 @@ export class Run{
     this.emit('started',{reward:this.def.reward,resumed:!!resume});
   }
   wanted(d){
+    if(d.unlessDone&&this.hooks.completed?.(d.unlessDone))return false;
     if(d.fact&&this.hooks.fact?.(d.fact[0])!==d.fact[1])return false;
     return !d.if||this.flags[d.if[0]]===d.if[1];
   }
@@ -146,10 +147,32 @@ export class Run{
     if(this.data.checkpoint&&!resuming)this.hooks.checkpoint?.(this);
   }
   enter(){
-    const d=this.def.steps[this.index];
+    let d=this.def.steps[this.index];
+    if(d.do==='choose'){
+      delete this.flags[d.flag];
+      d={...d,options:optionsFor(d,this.hooks.facts??{})};
+    }
+    if(d.untimed&&this.flags[d.untimed[0]]===d.untimed[1])d={...d,time:null};
+    if(d.assist&&this.hooks.completed?.(d.assist.job))d={...d,...d.assist};
+    if(d.help&&this.flags.backup===d.help){
+      d={...d,items:d.items.slice(0,1),text:d.help==='crowd'?'The crowd has two units. Cool the last with spray or a cup':'Security has three breakers. Throw the plaza breaker'};
+    }
     this.data=d;
     this.gather(d.cast);
-    if(d.cue)this.hooks.cue?.(d.cue,this);
+    if(this.def.id==='finale'){
+      // Reconstruct the last power transition directly, even midway through a phase.
+      const cue=this.def.steps.slice(0,this.index+1).findLast(s=>s.cue)?.cue;
+      if(cue&&cue!==this.power){
+        this.power=cue;
+        this.hooks.cue?.(cue,this);
+      }
+      const help=this.flags.backup;
+      if(help&&help!=='solo'&&!this.dispatched&&cue!=='show'){
+        this.dispatched=true;
+        this.world.byId.island?.dispatch?.(help);
+      }
+    }
+    if(d.conceal)this.world.byId.heat?.conceal?.(d.conceal,'Cleaner’s coat');
     this.step=steps[d.do](this,d.panel?{...d,panel:this.panels[d.panel]}:d);
     if(d.prop&&(d.do==='hold'||d.do==='lose'))this.carry(d.prop);
     this.time=this.limit(d.time);
@@ -186,6 +209,7 @@ export class Run{
     this.fails++;
     this.exit();this.talk.clear();
     if(this.data.checkpoint)this.gather();
+    if(this.data.do==='choose')delete this.flags[this.data.flag];
     // What this step has put out comes back with the next attempt.
     for(const t of [...this.things])if(t.step===this.index)this.drop(t.mesh);
     this.state=this.current.state='failed';this.current.reason=reason;
@@ -198,7 +222,7 @@ export class Run{
   retry(){
     if(this.state!=='failed'||this.world.player.down>0||this.world.byId.heat?.custody?.active)return false;
     const {me,at}=this;
-    if(Math.hypot(me.x-at.x,me.z-at.z)>.5||!(me.walking||me.riding)){
+    if(!this.world.field.floor(me.x,me.z)||Math.hypot(me.x-at.x,me.z-at.z)>.5||!(me.walking||me.riding)){
       if(this.data.checkpoint)this.hooks.restore?.();
       else{
         me.reset(at);
@@ -235,6 +259,7 @@ export class Run{
   }
   close(){
     this.over=true;
+    if(this.dispatched)this.world.byId.island?.dismiss?.();
     this.exit();this.talk.clear();
     for(const a of [...this.crew])this.dismiss(a);
     for(const t of [...this.things])this.drop(t.mesh);
@@ -262,6 +287,9 @@ export class Run{
     const jumped=Math.hypot(me.x-this.last.x,me.z-this.last.z)>4*dt+.7;
     this.last.x=me.x;this.last.z=me.z;
     const {step}=this;
+    if(this.data.checkpoint&&me.walking&&!this.world.field.floor(me.x,me.z)){
+      this.fail('Back to shore');return;
+    }
     if(jumped&&(step.strict||this.time!=null)){this.fail('You left the route');return}
     if(me.trial){this.refresh();return}
     const result=step.update(dt);

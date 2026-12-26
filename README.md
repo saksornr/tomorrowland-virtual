@@ -79,6 +79,21 @@ Try **Phone → Games → Grand Island Loop** to start in a buggy facing the nex
 
 The passport map shows the same markers. Use the buttons below it to choose which kinds appear on the map and the radar. Select any place on the map to pin it. First-time tips explain each activity when you first meet it, and **Phone settings** can show them again.
 
+### Settings and story progress
+
+Use the gear or open **Phone → Settings → All settings and controls**. Changes stay in this browser.
+
+- **Display** offers full screen where supported, resolution from 50% to 100% and a frame cap of 30, 60 or off. Off leaves pacing to the renderer and browser.
+- **Audio** adjusts master volume and the music, effects, ambience and voices separately. Turn on Island sounds for the world mix. External streaming players have their own controls.
+- **Access** adjusts HUD and panel text, subtitles, motion, and hold or toggle for aim, block and sprint. Motion follows the browser’s reduced motion preference until you change it.
+- **Controls** lets you select a key or pad button and press its replacement. Choose **Swap** to exchange occupied bindings. Escape or B cancels. The phone always has a shortcut, and menus keep their standard navigation. **Reset controls** restores the bindings below.
+- **Story → New game** starts Free Roam over after confirmation. Jobs, choices, tokens, equipment, vehicles and game records are replaced. The passport, album, friends, plans and settings stay. **Restore backup** replaces the current story with the one saved before the last new game.
+- **Guide** lists your current controls. When you leave the tab or disconnect an active controller, choose **Resume** to continue. Press Enter, Escape, A or B or tap the button to leave the ending credits.
+
+The dashed circle on the radar and map marks the search area. Arrows mark potential exits. Watch suspicion and disguise time on the HUD. Check the phone or passport for venue control. **N** marks Nimbus, **?** means contested and **✓** means free.
+
+### Default controls
+
 | Light desk | Keyboard | Standard gamepad |
 | --- | --- | --- |
 | Open from MainStage Attendee POV | 6 | Menu |
@@ -93,12 +108,12 @@ The passport map shows the same markers. Use the buttons below it to choose whic
 | --- | --- | --- |
 | Walk or steer | W A S D | Left stick |
 | Look around | Click to capture the mouse, drag or use the arrow keys | Right stick |
-| Sprint | Hold Shift while moving | Press left stick |
+| Sprint | Hold Shift while moving | Hold left stick button |
 | Jump | Space | A |
 | Punch, spray or throw | F or left button while the mouse is captured | RT |
 | Aim | X or right button | LT |
 | Block, or dodge while moving | Q | LB |
-| Change tool | Z, mouse wheel while captured or 1–7 | D-pad left and right |
+| Change tool | Z for next, U for previous, mouse wheel while captured or 1–7 | D-pad left and right |
 | Pump, or refill at a water point | R | D-pad down |
 | Use, board, dock or leave a ride | E | X |
 | Drive, or steer the launch | W A S D | RT, LT and left stick |
@@ -119,7 +134,7 @@ The passport map shows the same markers. Use the buttons below it to choose whic
 | Full screen outside Free Roam | F | |
 | Go back, or leave Free Roam | Escape | B |
 
-On touchscreens, use the left stick to move and drag elsewhere to look. Push the stick to the edge to run. Tap the radar to open the passport. The gold button changes with the activity. The buttons under your right thumb punch or spray, aim, block, change tool, pump and jump. Hold the largest one and slide to steer the jet. In a vehicle they become the handbrake and the horn. The three dots open the dance, camera, photo and sound buttons. In Attendee POV you can also slide two fingers to walk.
+On touchscreens, use the left stick to move and drag elsewhere to look. Push the stick to the edge to run, or tap Sprint if you enabled toggle mode. Tap the radar to open the passport. The gold button changes with the activity. The buttons under your right thumb punch or spray, aim, block, change tool, pump and jump. Hold the largest one and slide to steer the jet. In a vehicle they become the handbrake and the horn. The three dots open the dance, camera, photo and sound buttons. In Attendee POV you can also slide two fingers to walk.
 
 ## CJ and the festival crew
 

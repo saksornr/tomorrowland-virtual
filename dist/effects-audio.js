@@ -377,6 +377,11 @@ export function effectsAudio(world){
   const mine=e=>e.by===world.player||e.by===world.journey||e.by==='player'||e.vehicle!=null&&e.vehicle===world.journey.ride;
   const at=(e,more={})=>({x:e.x,z:e.z,...more});
   const listeners={
+    cue({id}){
+      if(id==='dark'){play('thunk',.65);play('down',.35,{speed:.65,delay:.09})}
+      if(id==='backup'){play('click',.4);play('started',.45,{delay:.2})}
+      if(id==='show'){play('medal',.52);world.sounds?.rally?.()}
+    },
     punch:e=>play('whoosh',.24*force(e),at(e)),
     hit:e=>play('punch',.62*force(e,.5,.5),at(e)),
     block:e=>play('slap',.46,at(e)),

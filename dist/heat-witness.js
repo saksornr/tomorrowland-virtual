@@ -6,17 +6,36 @@ import {Gesture} from './heat-poses.js';
 import {line} from './heat-lines.js';
 
 const gap=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
-export function witnesses(world,squad,{signs,report}){
+export function witnesses(world,squad,{signs,report,lookOf,hidden}){
   const {field,journey}=world;
   const calls=[],radios=[],near=[];
-  let charm=0;
+  let charm=0,clock=0;
+  const memories=new Map();
+  function remember(id,look){
+    const before=memories.get(id);
+    const strength=before?.look===look?before.strength*clamp(1-(clock-before.time)/55):0;
+    memories.set(id,{look,time:clock,strength:Math.min(3,strength+1)});
+    return strength;
+  }
+  function visible(g,x,y,z){
+    return gap(g,{x,z})<=1.45&&gap(g,journey)<=1.65&&Math.abs(g.y-y)<.7&&
+      sightline(field,g.x,g.y+.19,g.z,x,y+.13,z)&&
+      sightline(field,g.x,g.y+.19,g.z,journey.x,journey.y+.15,journey.z);
+  }
 
   // The closest person who had a clear view. Nobody reports on themselves.
   function notice({x,z,amount,kind,victim,severity}){
     if(!world.guests)return false;
     const y=field.floor(x,z);
-    const open=calls.find(c=>c.left>0&&gap(c,{x,z})<1.7);
-    if(open){open.amount+=amount*.7;return true}
+    const outfit=lookOf();
+    const open=calls.find(c=>c.left>0&&c.outfit===outfit&&c.id!==victim?.id&&c.puppet!==victim&&
+      !c.puppet?.down&&visible(c.puppet??c,x,y,z));
+    if(open){
+      open.amount+=amount*(.7+.12*remember(open.id,outfit));
+      open.left*=.84;
+      open.spot={x,z};
+      return true;
+    }
     if(calls.filter(c=>c.left>0).length>2)return false;
     world.guests.around(x,z,1.45,null,near);
     near.sort((a,b)=>a.distance-b.distance);
@@ -24,15 +43,16 @@ export function witnesses(world,squad,{signs,report}){
     for(const g of near){
       if(g.distance<.05||g.staff||g===victim||g.id===victim?.id||Math.abs(g.y-y)>.7)continue;
       if(count>10)break;
-      if(!sightline(field,g.x,g.y+.19,g.z,x,y+.13,z))continue;
+      if(!visible(g,x,y,z)||calls.some(c=>c.id===g.id))continue;
       count++;pick??=g;
       // Prefer somebody with a little distance and the nerve to call.
       if(pick.distance<.2&&g.distance>.2&&g.distance<.8)pick=g;
     }
     if(!pick)return false;
-    const look=world.guests.borrow?.(pick.id);
-    const call={id:pick.id,x:pick.x,y:pick.y,z:pick.z,spot:{x,z},amount:amount*(1+.03*count),kind,
-      total:3.7-.35*severity,left:3.7-.35*severity,delay:.45,over:0,borrowed:!!look,puppet:null,heading:look?.heading??0,look:{height:pick.height||.222}};
+    const look=world.guests.giveBack&&world.guests.borrow?.(pick.id);
+    const familiar=remember(pick.id,outfit),total=3.7-.35*severity-.42*familiar;
+    const call={id:pick.id,outfit,lost:0,owner:world.guests,x:pick.x,y:pick.y,z:pick.z,spot:{x,z},amount:amount*(1+.03*count+.22*familiar),kind,
+      total,left:total,delay:.45,over:0,borrowed:!!look,puppet:null,heading:look?.heading??0,look:{height:pick.height||.222}};
     if(look){
       const p=world.puppets.spawn(look).place(look.x,look.z,look.heading);
       call.gesture=new Gesture();p.act=call.gesture.act;p.witness=call;
@@ -43,7 +63,7 @@ export function witnesses(world,squad,{signs,report}){
   }
   const who=c=>c.puppet??c;
   function hush(c,kind,mark=''){
-    c.left=0;c.over=.01;c.quiet=true;
+    c.left=c.delay=0;c.over=.01;c.quiet=true;
     signs.clear(who(c),'mark');
     if(mark)signs.mark(who(c),mark,1.6);
     signs.say(who(c),line(kind),2.2);
@@ -51,10 +71,13 @@ export function witnesses(world,squad,{signs,report}){
     world.emit('hushed',{x:c.x,z:c.z,kind});
   }
   function away(c){
-    if(c.puppet){signs.clear(c.puppet);world.puppets.remove(c.puppet)}
-    if(c.borrowed)world.guests?.giveBack(c.id);
+    signs.clear(who(c));
+    if(c.puppet){world.byId.brawl?.dismiss?.(c.puppet);world.puppets.remove(c.puppet)}
+    if(c.borrowed)c.owner.giveBack(c.id);
   }
   function update(dt){
+    clock+=dt;
+    for(const [id,m] of memories)if(clock-m.time>=55)memories.delete(id);
     charm=Math.max(0,charm-dt/40);
     for(let i=radios.length-1;i>=0;i--){
       const r=radios[i];
@@ -71,10 +94,12 @@ export function witnesses(world,squad,{signs,report}){
         c.left-=dt;
         const m=signs.icons.find(e=>e.who===who(c)&&e.left>0);
         if(m)m.ring=clamp(1-c.left/c.total);
-        if(p){p.move(0,0,0,dt);p.face(journey,dt,2.6)}
+        const recognised=c.outfit===lookOf()&&!hidden()&&visible(p??c,journey.x,journey.y,journey.z);
+        c.lost=recognised?0:c.lost+dt;
+        if(p){p.move(0,0,0,dt);p.face(recognised?journey:c.spot,dt,2.6)}
         if(c.left<=0){
           c.over=.01;signs.clear(who(c),'mark');c.gesture?.set(null);
-          report({x:c.spot.x,z:c.spot.z,amount:c.amount,kind:c.kind});
+          report({x:c.spot.x,z:c.spot.z,amount:c.amount*(c.outfit!==lookOf()?.42:c.lost>.85?.65:1),kind:c.kind});
         }
       }else{
         c.over+=dt;
@@ -111,6 +136,6 @@ export function witnesses(world,squad,{signs,report}){
         charm++;hush(best,'hushed');
       }};
     },
-    cancel(){radios.length=0;for(const c of calls)if(c.left>0){c.left=0;c.over=.01;signs.clear(who(c),'mark');c.gesture?.set(null)}},
-    clear(){radios.length=0;for(const c of calls)away(c);calls.length=0;charm=0}};
+    cancel(){radios.length=0;for(const c of calls)if(c.left>0){c.left=c.delay=0;c.over=.01;signs.clear(who(c),'mark');c.gesture?.set(null)}},
+    clear(){memories.clear();radios.length=0;for(const c of calls)away(c);calls.length=0;charm=0}};
 }

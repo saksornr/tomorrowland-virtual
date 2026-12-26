@@ -1,23 +1,31 @@
-# Sprint 1 campaign
+# Free Roam campaign
 
 The job list in Free Roam uses the prerequisites in [missions.js](../dist/missions.js). Open the phone with **K**, select Jobs, then find the giver using the radar. Gate friends can stand in for the player’s own character.
 
 | ID | Job | Requires | First clear | Unlock | Choice |
 | --- | --- | --- | ---: | --- | --- |
-| sound1 | One Two, One Two | — | 60 | crew_badge | — |
+| sound1 | One Two, One Two | — | 60 | crew_badge | cable → drum or spare |
 | sound2 | Wrong Drum | sound1 | 120 | — | drum → pursuit, badge or diversion |
 | sound3 | Clean Shot | sound2 | 150 | — | vance → poster or security |
-| sound4 | Night Run | sound3, street1 | 220 | radio_amp | — |
-| style1 | Something Blue | — | 60 | crystal_charm | — |
+| sound4 | Night Run | sound3 | 220 | radio_amp | — |
+| style1 | Something Blue | — | 60 | crystal_charm | gems → race or steady |
 | style2 | Petal Rush | style1 | 110 | — | — |
 | style3 | Eight Counts | style2 | 150 | — | floor → dance or fight |
-| style4 | Wet Paint | style3 | 200 | festival_colours | — |
-| street1 | Soup’s On | — | 70 | noodle_card | — |
+| style4 | Wet Paint | style3 | 200 | festival_colours | paint → disguise, dance or lane |
+| street1 | Soup’s On | — | 70 | noodle_card | soup → scooter or walk |
 | street2 | The Long Echo | street1 | 140 | — | — |
-| street3 | Ramp Season | street2 | 180 | spare_generator | — |
-| finale | The Last Set | sound4, style4, street3 | 1,000 | island_hero | end → tape or fight |
+| street3 | Ramp Season | street2 | 180 | spare_generator | generator → road, waterfront or crew |
+| finale | The Last Set | sound4, style4, street3 | 1,000 | island_hero | backup → crowd, guards or solo, then end → tape or fight |
 
 Finishing a thread also grants `thread_sound`, `thread_style` or `thread_street`. The phone reports the amount available on this attempt. Wrong Drum pays once. Other replays pay 40% rounded to whole coins with a minimum of 15.
+
+## First jobs
+
+Start at any gold job marker or use the phone. Each giver offers a decision after the first conversation. Turn and use the prompt, pick a numbered option or tap the choice on the phone.
+
+- CJ needs a cable. Fetch the runaway drum near Lantern Row or borrow the spare at security. Follow the marker to the patch box and stand in the ring for the sound check.
+- Mali needs eight crystals. Race the sweepers or ask her to distract them for an untimed search.
+- Noi lends a scooter or lets you carry the soup on foot. Slow down at each stop and return for payment. Doing this before Night Run gives the amp extra padding and buys more delivery time. All three threads can be finished independently.
 
 ## Playing Wrong Drum
 
@@ -29,10 +37,28 @@ Speak to Dre after completing the cable repair. Select an approach using the num
 
 Return the fragile drum to Dre at the gate and finish the conversation. On a clean slot the two missions take cash from 250 to 430 before spending, security fines or other rewards.
 
-## Recovery contract
+## Wet Paint and Ramp Season
 
-Only Wrong Drum currently has durable mid-job checkpoints. A save records `sandbox.jobs.checkpoint` at each named step boundary. A restart rebuilds the objective, cast, load and listeners from the step definition, including a fresh chase for the escape step. Progress inside that step starts over. An owned fleet vehicle parked at the checkpoint can be remounted by slot. Temporary vehicles and missing rides fall back to walking. Explicit abandonment or a completed job clears the checkpoint.
+For Wet Paint, pick up the cleaner’s coat at the tent for temporary concealment and wash five panels. Alternatively, hit six of twelve arrows at the dance floor while Mali clears three panels, or open three sprinkler valves along the west lane and run the pump. Get close to use a cup if you have no spray. All routes end at the same costume rack. Keep the balloon throwers away for 46 seconds.
 
-Successful first clears commit the selected choices to `sandbox.jobs.flags`. A replay can change local route and medal without changing campaign choices. The finale acknowledges where the player sent Vance’s photograph. Later sprints cover additional ending consequences.
+In Ramp Season, jump three times at a ramp on wheels or on foot and lose security. The waterfront route takes the generator from East Pier to Sunrise Pier by launch or on foot, then inland to MainStage. On the crew route, show Noi a pass and carry the starter while her lunch crew moves the generator. The crew badge from One Two, One Two saves a trip to the tent. A day pass is free.
 
-Run `node tools/test.mjs jobs` for all three routes, checkpoint reconstruction, retries, malformed saves, vehicle recovery, arrest and payout checks. For a packaged test, quit the game from the operating system after every objective change and reopen the same save slot. Check the objective, actors and cash. At the final conversation, quit once before payment and again after it. The total should rise by exactly 120 coins across both restarts.
+## The Last Set
+
+Escort Dao to the wings. When Vance cuts the power, the first Clean Shot decision determines who answers the call.
+
+| Evidence | Helper | Your work | Last beat |
+| --- | --- | --- | --- |
+| Noticeboard | Crowd | Cool one unit and throw four breakers | The front row takes the first verse |
+| Security | Guards | Cool three units and throw one breaker | The stewards join the dance |
+| Either, or missing evidence | Solo | Cool three units and throw four breakers | Dao sings to the courier |
+
+You can always decline help. Backup lights come on after cooling. Play Kit’s tape or fight Vance’s crew, then throw the main switch. Allies are optional scene actors. The reduced objectives still apply if nobody can spawn.
+
+## Recovery and replays
+
+Wrong Drum, Wet Paint, Ramp Season and The Last Set save a named step boundary in `sandbox.jobs.checkpoint`. Reloading rebuilds the objective, cast, load, listeners and power phase, including an active pursuit where appropriate. Progress within the step resets. Nearby owned vehicles can be remounted by slot. A missing vehicle leaves a route on foot. Arrest restarts the step after custody. After three failures the phone offers a retry or skip. Giving up clears the checkpoint. Leaving Free Roam clears the lighting and cast while preserving the checkpoint.
+
+First clears commit choices to `sandbox.jobs.flags`. The first finale stores a pre-payment sandbox snapshot under `sandbox-before-ending` and commits `jobs.ending`. Old finished saves derive the ending from the photograph, defaulting to solo. A replay can change the scene, local ending and medal while preserving the first ending, choices and backup. The ending event follows the save and precedes credits.
+
+Run `node tools/test.mjs jobs campaign sandbox saves` for route, recovery, migration, payment and six-order campaign coverage.

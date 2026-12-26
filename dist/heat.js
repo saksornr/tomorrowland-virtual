@@ -25,7 +25,8 @@ export const heat=world=>{
   let level=0,stars=0,cool=0,peak=0,chaseTime=0,quality=1,unseen=0,talk=0,fled=false,sorry=0,sampled=0,
     disguise=0,parked=0,outfit='',blending=null,cover=0,blend=1,hint=false,dragged=0,drag=1;
   let records={stars:0,time:0,escapes:0,busts:0};
-  const memory=new Map(),crowd=[],off=[];
+  const crowd=[],off=[];
+  let scrutiny=0,lastCrime=-99,exitTime=-1,exits=[];
   const area={x:0,z:0,r:0};
   const me=new Gesture();
   let performed=null,previousAct=null;
@@ -47,7 +48,7 @@ export const heat=world=>{
     }});
     sea=seaPatrol(world,squad,nav,{signs,custody});
     sky=skyWatch(world,squad);roads=roadblocks(world,squad,nav);force=task(world,squad,nav,{custody});
-    seen=witnesses(world,squad,{signs,report:r=>{
+    seen=witnesses(world,squad,{signs,lookOf:look,hidden:()=>cover>=.5,report:r=>{
       squad.tip(r.x,r.z);
       apply(r.amount,r.kind);
       unseen=0;
@@ -74,7 +75,7 @@ export const heat=world=>{
     return level;
   }
   function drop(reason){
-    level=0;cool=0;peak=0;unseen=0;fled=false;talk=0;sorry=0;
+    area.r=0;exitTime=-1;level=0;cool=0;peak=0;unseen=0;fled=false;talk=0;sorry=0;
     squad.live.time=squad.shared.time=-99;
     seen.cancel();
     change();
@@ -86,26 +87,26 @@ export const heat=world=>{
     if(!world.enabled||custody.active||journey.trial)return;
     const severity=Math.round(clamp(e.severity??1,0,3)),kind=e.kind||'mischief';
     const x=e.x??journey.x,z=e.z??journey.z;
-    // The same trick repeated builds heat gently, and rapid follow-up hits
-    // during an active chase are softened so fighting escalates at a fair pace.
-    const past=memory.get(kind),gap=past?world.time-past.time:Infinity;
-    const count=gap<50?past.count+1:0;
-    memory.set(kind,{count,time:world.time});
-    let amount=weights[severity]*(1+.08*Math.min(count,3))*(stars&&gap<2.2?.5:1);
+    // Only witnessed offences count, including while already wanted.
     const guard=squad.of(e.victim)||squad.of(e.target);
+    const g=squad.witness(x,z,severity>1?1.15:1);
+    let amount=weights[severity]*(stars&&world.time-lastCrime<2.2?.5:1);
     if(guard){
-      // A punch and the fall it causes are one offence.
       amount=Math.max(amount*1.15,.7)*(squad.clock-(guard.offended??-9)<1.5?.3:1);
       guard.offended=squad.clock;
     }
-    if(stars&&squad.seen){apply(amount,kind);return}
-    const g=guard||squad.witness(x,z,severity>1?1.15:1);
+    if(!g&&!(severity&&seen.notice({x,z,amount,kind,victim:e.victim,severity})))return;
+    lastCrime=world.time;
+    disguise=scrutiny=0;
     if(g){
+      const past=g.offender;
+      const count=past?.look===look()&&world.time-past.time<50?Math.min(3,past.count+1):0;
+      g.offender={look:look(),time:world.time,count};
+      amount*=1+.08*count;
+      if(stars&&squad.seen){apply(amount,kind);return}
       squad.react(g,x,z,.85);
       seen.radio(g,{x,z,amount,kind});
-      return;
     }
-    if(severity)seen.notice({x,z,amount,kind,victim:e.victim,severity});
   }
   function forgive(kind){
     const g=squad.guards.find(g=>g.mode==='talk'||g.mode==='warn');
@@ -133,13 +134,13 @@ export const heat=world=>{
     disguise=Math.max(0,disguise-dt);
     const now=look();
     if(now!==outfit){
-      if(outfit&&stars&&!squad.seen){disguise=22;cool=Math.max(cool,.45);world.toast('New outfit, new you. Act natural')}
+      if(outfit&&stars&&!squad.seen){disguise=Math.max(disguise,22);scrutiny=0;cool=Math.max(cool,.45);world.toast('New outfit, new you. Act natural')}
       outfit=now;
     }
     sampled-=dt;
     if(sampled<=0){
       sampled=.22;crowd.length=0;
-      if(stars)world.guests?.around(journey.x,journey.z,.44,journey.y,crowd);
+      if(stars||seen.active)world.guests?.around(journey.x,journey.z,.44,journey.y,crowd);
     }
     const n=crowd.length,slow=journey.speed<.27&&journey.mode==='walk';
     blending=null;cover=0;blend=1;
@@ -148,6 +149,12 @@ export const heat=world=>{
     else if(slow&&journey.dancing&&n>2){blending='dancing';cover=.86;blend=2.7}
     else if(slow&&n>4){blending='crowd';cover=mix(.42,.88,clamp((n-5)/9));blend=mix(1.4,2.2,clamp((n-5)/9))}
     else if(talking()){blending='talking';cover=.5;blend=1.6}
+    if(disguise>0){
+      const close=squad.guards.some(g=>!g.out&&squad.gap(g,journey)<.46&&
+        sightline(field,g.x,g.y+.19,g.z,journey.x,journey.y+.15,journey.z));
+      scrutiny=close?scrutiny+dt:0;
+      if(scrutiny>=2.4){disguise=scrutiny=0;world.toast('Security recognised you')}
+    }
     if(disguise>0){blending||='outfit';cover=Math.max(cover,.5+.5*cover);blend*=1.5}
     // Suspicion lingers for a moment after being seen.
     if(squad.seen&&unseen<.4)cover*=.55;
@@ -260,6 +267,32 @@ export const heat=world=>{
     if(journey.mode==='walk')tentCollision(field,journey);
   }
 
+  // Sample clear walking lanes. Prefer those leading out of the search
+  // circle and away from responding guards, without running A* in the HUD.
+  function escapeRoutes(){
+    if(!journey.walking||!field.valid(journey.x,journey.z))return [];
+    if(world.time<exitTime&&exits.every(e=>nav.connected(journey,e)))return exits;
+    exitTime=world.time+.5;
+    const options=[];
+    const labels=['North','North-east','East','South-east','South','South-west','West','North-west'];
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/8;
+      for(const r of [3.2,2.1,1.2,.65]){
+        const x=journey.x+r*Math.sin(a),z=journey.z-r*Math.cos(a);
+        if(!field.valid(x,z)||!nav.straightWalk(journey.x,journey.z,x,z)||!nav.connected(journey,{x,z}))continue;
+        const clear=squad.guards.reduce((d,g)=>g.out?d:Math.min(d,Math.hypot(x-g.x,z-g.z)),3);
+        if(clear>.4)options.push({x,z,label:labels[Math.round(i/2)%8],score:clear+(stars?Math.hypot(x-area.x,z-area.z):r)});
+        break;
+      }
+    }
+    exits=[];
+    for(const {x,z,label} of options.sort((a,b)=>b.score-a.score)){
+      if(exits.every(p=>p.label!==label&&Math.hypot(p.x-x,p.z-z)>1))exits.push({x,z,label});
+      if(exits.length===3)break;
+    }
+    return exits;
+  }
+
   const api={
     id:'heat',reason:'',
     load(saved){
@@ -291,7 +324,7 @@ export const heat=world=>{
     leave(){
       for(const f of off.splice(0))f();
       custody.reset();drop('left');seen.clear();force.clear();squad.disband();sea.clear();sky.clear();roads.clear();nav.clear();signs.hide();
-      memory.clear();me.set(null);me.layers.length=0;disguise=dragged=0;
+      lastCrime=-99;exitTime=-1;scrutiny=0;me.set(null);me.layers.length=0;disguise=dragged=0;
       if(journey.act===performed)journey.act=previousAct;
       if(tent)tent.visible=false;
       world.pace=undefined;
@@ -333,7 +366,7 @@ export const heat=world=>{
       for(const c of sea.crews)if(!c.leaving)list.push({x:c.x,z:c.z,color:c.sees?'#ff5a66':'#4aa8ff',size:7,label:'Sea patrol'});
       return list;
     },
-    get busy(){return stars>0||custody.active||seen.active||squad.guards.some(g=>squad.gap(g,journey)<2.2&&g.puppet.speed>0)},
+    get busy(){return stars>0||disguise>0||custody.active||seen.active||squad.guards.some(g=>squad.gap(g,journey)<2.2&&g.puppet.speed>0)},
     // Trouble by decree: whoever calls this also gives the position away.
     add(amount,reason=''){
       if(!squad||custody.active)return level;
@@ -341,6 +374,19 @@ export const heat=world=>{
       return apply(amount,reason);
     },
     clear(){if(squad&&!custody.active)drop('cleared')},
+    conceal(seconds,reason){
+      if(!world.enabled||custody?.active||!Number.isFinite(seconds)||seconds<=0||world.player.down)return false;
+      if(!disguise)scrutiny=0;
+      disguise=Math.min(30,Math.max(seconds,disguise));
+      world.emit('disguise',{seconds:disguise,reason});
+      return true;
+    },
+    get awareness(){
+      const state=stars?(squad.seen||custody.active?'chase':'searching'):seen?.active||level?'noticed':'clear';
+      const search=stars?(area.r?{...area}:{x:squad.shared.x,z:squad.shared.z,r:1.1+.34*stars}):null;
+      return {state,suspicion:clamp(stars?1-cool:Math.max(level,seen?.active?.45:0)),
+        area:search,disguised:disguise,exits:state==='clear'?[]:escapeRoutes()};
+    },
     get stars(){return stars},get level(){return level},get seen(){return !!squad?.seen&&stars>0},
     get state(){return stars?(squad.seen||unseen<1.1?'wanted':'searching'):seen?.active?'reported':'calm'},
     get searchArea(){return area},get cooling(){return cool},get blending(){return stars?blending:null},

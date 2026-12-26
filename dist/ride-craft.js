@@ -17,7 +17,7 @@ let serial=0;
 export class Craft extends Vehicle{
   constructor(world,kind,options={}){
     super(kind,world.field);
-    this.world=world;
+    this.world=world;this.damage=this.impounded=0;
     this.id=++serial;
     this.def=catalogue[kind];
     this.name=this.spec.name;
@@ -46,6 +46,11 @@ export class Craft extends Vehicle{
   }
   get top(){return this.spec.top}
   get lights(){return !!this.rider||this.kind==='board'||this.kind==='cart'&&this.world.U.night.value>.3}
+  get detail(){
+    if(this.impounded)return 'Impounded · free return in '+Math.ceil(this.impounded)+'s';
+    if(this.damage>.05)return Math.ceil(this.damage*100)+'% damage · park to repair';
+    return this.owned?'Yours':'';
+  }
   get braking(){const c=this.controls;return c.brake>.1||c.handbrake||c.throttle<0&&this.speed>.04}
   get ridden(){return this.rider==='visitor'}
   wake(){this.asleep=false;this.calm=0}
@@ -93,7 +98,7 @@ export class Craft extends Vehicle{
     const c=this.controls,{world}=this,on=this.weight>.86&&!this.leaving;
     const forward=on?journey.forward:0;
     const held=on&&!!world.held.handbrake;
-    c.throttle=forward;c.steer=on?-journey.right:0;c.boost=journey.running;
+    c.throttle=forward*(journey.trial?1:1-.32*this.damage);c.steer=on?-journey.right:0;c.boost=journey.running;
     c.brake=on?0:.9;c.still=journey.reduced;
     if(held&&!this.pressed){this.held=0;c.trick=!!this.air}
     if(held)this.held+=dt;

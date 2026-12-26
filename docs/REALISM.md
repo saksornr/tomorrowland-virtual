@@ -60,6 +60,8 @@ Deliver a complete job that can be finished three ways, interrupted and resumed 
 
 ## Sprint 2 · A reactive island and a complete story
 
+**Scope change** · Sprint 2 is built for the browser only. See [SPRINT2.md](SPRINT2.md). The desktop and Steam items in column P are on hold.
+
 Make actions visible across venues. Finish the entire critical path before expanding optional content.
 
 | Day | C | S | P | W | Q |

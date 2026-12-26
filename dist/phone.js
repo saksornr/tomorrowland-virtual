@@ -126,6 +126,11 @@ export function phoneUI({world,tab,dismiss,toast,pin,stats,relearn}){
         add(body,'<div class="story"><span>Island story</span><b>'+share+'%</b><progress max="100" value="'+share+'" aria-label="Island story"></progress></div>');
       }
       current(body);
+      const island=w.byId.island;
+      for(const state of ['nimbus','contested','free']){
+        const names=island?.venues?.filter(v=>(island.control?.(v.id)??v.control)===state).map(v=>v.name);
+        if(names?.length)add(body,'<p class="hint"><b>'+sentence(state)+'</b> · '+safe(names.join(', '))+'</p>');
+      }
       const grid=add(body,'<div class="apps"></div>');
       const apps=[['jobs','jobs','Jobs','#ffc65c'],['games','games','Games','#c3a2ff'],['vehicles','car','Vehicles','#74dcf4'],['shop','shop','Shop','#ff9fbf'],
         ['stats','stats','Stats','#8fe5a8'],[()=>tab('destinations'),'map','Map','#9fc6ff'],[()=>tab('album'),'landscape','Album','#ffb38a'],[()=>{dismiss();links.photo()},'camera','Camera','#e4e6f5'],

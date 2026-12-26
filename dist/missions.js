@@ -32,17 +32,19 @@ export const story=[
     summary:'The left tower at MainStage is dead. Find the cable that rolled away.',
     steps:[
       {do:'talk',to:'cj',lines:[
-        ['cj','Good timing. The left tower at MainStage just went quiet.'],
-        ['me','Broken?'],
-        ['cj','Unplugged. The cable drum got away from us and rolled off toward Lantern Row.'],
-        ['cj','Big yellow thing. If you find it, take it straight to the patch box.']]},
-      {do:'collect',items:[[4.4,4.9]],prop:'cable',verb:'Pick up the cable',text:'Find the yellow cable drum near Lantern Row'},
+        ['cj','Left tower’s dead. My cable drum rolled all the way to Lantern Row.'],
+        ['cj','Phone’s got the job. Follow the gold marker, bring me the drum or borrow a spare.']]},
+      {do:'choose',to:'cj',flag:'cable',text:'Pick a cable on your phone or turn and choose',options:[
+        {label:'Chase the runaway drum',value:'drum'},
+        {label:'Borrow a spare at the tent',value:'spare'}]},
+      {do:'collect',if:['cable','spare'],items:[places.tent],prop:'cable',verb:'Borrow the spare',text:'Get a spare cable at the security tent'},
+      {do:'collect',if:['cable','drum'],items:[[4.4,4.9]],prop:'cable',verb:'Pick up the cable',text:'Find the yellow cable drum near Lantern Row'},
       {do:'deliver',to:'patch',prop:'cable',text:'Take the cable to the patch box at MainStage'},
       {do:'hold',at:'patch',seconds:8,text:'Hold the plug in while they test the line',lines:[
         ['cj','One two. One two.'],
         ['me','I can hear you from here.'],
         ['cj','So can the front row. Half of them just woke up.']]},
-      {do:'say',lines:[['cj','That’s the one. Nice hands. Come by later, there’s always something.']]}
+      {do:'say',lines:[['cj','Check your balance. That’s cable money. Dre’s got another job on your phone.']]}
     ]},
   {id:'sound2',thread:'sound',title:'Wrong Drum',giver:'dre',reward:120,replayReward:0,needs:['sound1'],
     summary:'Get Dre’s floor tom back. Use your crew badge, start a dance circle or tail the thief.',
@@ -111,7 +113,7 @@ export const story=[
       {do:'say',if:['vance','poster'],lines:[['toni','Three people have drawn a moustache on him. I didn’t even have to ask.']]},
       {do:'say',if:['vance','security'],lines:[['toni','They’ve got his face by the radio now. He won’t get backstage quietly.']]}
     ]},
-  {id:'sound4',thread:'sound',title:'Night Run',giver:'cj',reward:220,needs:['sound3','street1'],
+  {id:'sound4',thread:'sound',title:'Night Run',giver:'cj',reward:220,needs:['sound3'],
     summary:'A valve amp older than most of the crew has to cross the island in one piece, before the wrong one does.',
     steps:[
       {do:'talk',to:'cj',lines:[
@@ -119,9 +121,9 @@ export const story=[
         ['me','What’s the catch?'],
         ['cj','It’s glass and good intentions. And somebody in purple is carrying a fake one to the same door.'],
         ['cj','Whichever gets there first gets plugged in. Go fast. But, you know. Gently.']]},
-      {do:'ride',near:[-1.05,10.05],kind:'cart',text:'Take a cart if you like, or go on foot'},
+      {do:'ride',near:[-1.05,10.05],kind:'cart',text:'Take the free cart or walk toward East Pier'},
       {do:'collect',items:[[16.6,2.95]],prop:'amp',verb:'Pick up the amp',text:'Pick up the valve amp at the East Pier'},
-      {do:'deliver',to:'stage',prop:'amp',fragile:true,time:[50,38],text:'Get the amp to MainStage first. Gently',
+      {do:'deliver',to:'stage',prop:'amp',fragile:true,assist:{job:'street1',care:.5,time:[65,50],text:'Noi padded the amp and delayed the fake. Beat it to MainStage'},time:[50,38],text:'Get the amp to MainStage first. Gently',
         rival:{who:'nimbus3',prop:'amp',route:courier,line:'The fake got plugged in first'},broken:'That was the last valve'},
       {do:'hold',at:'stage',seconds:9,text:'Hold still while the valves warm up',lines:[
         ['cj','Give it a second. They glow before they talk.'],
@@ -134,18 +136,19 @@ export const story=[
     summary:'Eight blue crystals came off the finale costume between the gate and the fountain.',
     steps:[
       {do:'talk',to:'mali',lines:[
-        ['mali','Don’t move your feet. Okay. Now move them slowly.'],
-        ['me','What did I step on?'],
-        ['mali','Almost a crystal. The finale costume lost eight of them on the way in. They’re blue, they bounce.'],
-        ['mali','If the sweepers come through first I’m sewing on bottle caps.']]},
-      {do:'collect',prop:'gem',time:[75,60],items:[[-.5,9.6],[.45,9.0],[-1.35,8.2],[-2.3,7.4],[-.2,7.7],[1.1,7.3],[.55,6.4],[-.9,6.15]],
-        text:'Find the eight blue crystals before the sweepers do',
+        ['mali','Watch your shoes! Eight blue crystals bounced off my dress.'],
+        ['mali','Follow the gold marks. I’ll pay you when I’ve counted all eight.']]},
+      {do:'choose',to:'mali',flag:'gems',text:'Pick a search on your phone or turn and choose',options:[
+        {label:'Race the sweepers',value:'race'},
+        {label:'Ask Mali to hold them back',value:'steady',lines:[['mali','I’ll keep them talking. You take your time.']]}]},
+      {do:'collect',prop:'gem',time:[75,60],untimed:['gems','steady'],items:[[-.5,9.6],[.45,9.0],[-1.35,8.2],[-2.3,7.4],[-.2,7.7],[1.1,7.3],[.55,6.4],[-.9,6.15]],
+        text:'Walk through eight blue crystals on the way to the fountain',
         each:[null,null,null,['mali','That’s half! Keep your eyes down.'],null,null,['mali','One more. There’s always one more.']]},
       {do:'deliver',to:'mali',prop:'gem',text:'Bring the crystals back to the gate'},
       {do:'say',radio:false,lines:[
         ['mali','Six, seven, eight. You counted? Nobody ever counts.'],
         ['me','I counted twice.'],
-        ['mali','Then you’re hired. I can pay you in actual money, which is new for me.']]}
+        ['mali','Paid you. Check your phone for Pim’s job. He pays in coins too, if you insist.']]}
     ]},
   {id:'style2',thread:'style',title:'Petal Rush',giver:'pim',reward:110,needs:['style1'],
     summary:'Flowers cut at five this morning, four arches, and very little time.',
@@ -187,38 +190,49 @@ export const story=[
         ['nara','Good. Come to the class. You drop your left shoulder and I can’t un-see it.']]}
     ]},
   {id:'style4',thread:'style',title:'Wet Paint',giver:'mali',reward:200,needs:['style3'],
-    summary:'Five Nimbus posters are glued over the festival’s colours. Flour paste hates water.',
-    scene:[],
+    summary:'Wash away the clouds in disguise, draw a crowd or flush the paste from the service lane.',
     steps:[
-      {do:'talk',to:'mali',lines:[
-        ['mali','They’ve pasted clouds over everything. Everything! I spent a week on that yellow.'],
-        ['me','Can you peel them off?'],
-        ['mali','It’s flour and water. So: more water. Take something that squirts.'],
-        ['mali','After that, go to the costume rack at MainStage. I have a bad feeling and a white dress.']]},
-      {do:'soak',items:hoardings,prop:'hoarding',poster:'nimbus',y:.05,height:.22,need:1,text:'Soak the five Nimbus posters off the walls',
-        each:[['mali','I can see yellow! Keep going!'],null,['pim','The one by the fountain is weeping. Beautiful.'],null,['mali','That’s all of them. Now, the rack. Quickly.']]},
-      {do:'goto',at:[-2.4,1.9],text:'Get to the costume rack at MainStage'},
-      {do:'protect',at:'rack',prop:'rack',angle:.4,seconds:46,every:7.5,rate:.13,who:['nimbus','nimbus2','nimbus3'],tool:'balloon',
+      {do:'talk',checkpoint:'briefing',to:'mali',lines:[
+        ['mali','Nimbus pasted clouds over my yellow. Flour paste. One good soaking and it slides right off.'],
+        ['mali','I’ve got a cleaner’s coat, a dance crew and the keys to the sprinklers. Pick one.']]},
+      {do:'choose',checkpoint:'plan',to:'mali',flag:'paint',text:'Choose how to clear the posters',options:[
+        {label:'Wear the cleaner’s coat',value:'disguise'},
+        {label:'Start a dance diversion',value:'dance'},
+        {label:'Take the service lane',value:'lane'}]},
+      {do:'collect',checkpoint:'coat',if:['paint','disguise'],items:[places.tent],verb:'Put on the coat',text:'Pick up the cleaner’s coat at the tent'},
+      {do:'soak',checkpoint:'wash',if:['paint','disguise'],conceal:45,items:hoardings,prop:'hoarding',poster:'nimbus',y:.05,height:.22,need:1,
+        text:'Wash off five posters. Spray or use a cup up close'},
+      {do:'dance',checkpoint:'diversion',if:['paint','dance'],at:'floor',beats:12,level:1,need:.5,panel:'floor',
+        cast:[['nimbus',7.1,.3,south],['june',7.9,.3,south,'cheer']],text:'Hit six arrows at the dance floor while Mali washes the avenue'},
+      {do:'soak',checkpoint:'wings',if:['paint','dance'],items:hoardings.slice(2,4),prop:'hoarding',poster:'nimbus',y:.05,height:.22,
+        text:'Wash the last two posters while Nimbus watches the dancers'},
+      {do:'deliver',checkpoint:'valves',if:['paint','lane'],sprinklers:true,stops:[[-5.5,5.6],[-7.2,1.9],[-4,2.05]],verb:'Open the valve',
+        text:'Follow the west service lane. Open three sprinkler valves'},
+      {do:'hold',checkpoint:'flush',if:['paint','lane'],at:'patch',seconds:5,text:'Stay at the pump to flush the paste',
+        lines:[['mali','It’s raining purple paper! Now get to my rack.']]},
+      {do:'goto',checkpoint:'rack',at:[-2.4,1.9],text:'Get to the costume rack at MainStage'},
+      {do:'protect',checkpoint:'defence',at:'rack',prop:'rack',angle:.4,seconds:46,every:7.5,rate:.13,who:['nimbus','nimbus2','nimbus3'],tool:'balloon',
         from:[[-4.9,2.5],[1.7,2.5],[-1.4,3.9],[-4.7,1.5]],text:'Keep the paint balloons away from the costumes',ruined:'The dress is purple now',
         lines:[['mali','They’ve got paint. Soak them, chase them, shout at them. Not the dress. Please not the dress.']]},
-      {do:'say',lines:[['mali','Still white. You have no idea. {mali:She|My sister} would have cried on live radio.']]}
+      {do:'say',checkpoint:'dress',lines:[['mali','Still white. You have no idea. {mali:She|My sister} would have cried on live radio.']]}
     ]},
 
   {id:'street1',thread:'street',title:'Soup’s On',giver:'noi',reward:70,
     summary:'Auntie Noi has three hot bowls and nobody with steady hands.',
     steps:[
       {do:'talk',to:'noi',lines:[
-        ['noi','You. Long legs. You carry soup?'],
-        ['me','I’ve never carried soup.'],
-        ['noi','Good. No bad habits. Three bowls. The crew at MainStage has not eaten since the sound check.'],
-        ['noi','If you spill, I will know. I always know.']]},
-      {do:'ride',near:[-8.3,1.9],kind:'scooter',text:'Borrow the scooter, or walk'},
+        ['noi','Long legs. Good. Three bowls to deliver. Slow down at each gold ring.'],
+        ['noi','Coins when you get back. You spill it, you wear it.']]},
+      {do:'choose',to:'noi',flag:'soup',text:'Pick a ride on your phone or turn and choose',options:[
+        {label:'Borrow Noi’s scooter',value:'scooter'},
+        {label:'Walk the bowls over',value:'walk'}]},
+      {do:'ride',if:['soup','scooter'],near:[-8.3,1.9],kind:'scooter',text:'Take the free scooter or walk east to MainStage'},
       {do:'deliver',prop:'bowl',fragile:true,care:.8,stops:['crew',[4.9,2.3],[9.2,-5.0]],time:[110,70],text:'Deliver the soup while it’s hot',broken:'The soup is on your shoes',
         each:[['bex','Is that Noi’s? Put it down. Slowly. Nobody touch me for five minutes.'],['arun','Extra chilli? She remembered!'],['gus','I run a wheel for a living. This is the best thing that goes round.']]},
       {do:'talk',to:'noi',text:'Go back to Auntie Noi',lines:[
         ['noi','Bowls empty?'],
         ['me','They licked them.'],
-        ['noi','Hm. You can come back. Next time, comb your hair.']]}
+        ['noi','Keep the change. Kit’s on your phone. Tell him to bring my bowls back.']]}
     ]},
   {id:'street2',thread:'street',title:'The Long Echo',giver:'kit',reward:140,needs:['street1'],
     summary:'Three quiet recordings on an island with five stages. Somebody else wants the tape.',
@@ -240,69 +254,92 @@ export const story=[
         ['kit','Bex. She runs the stage. And I’m keeping a copy, it’s a lovely recording.']]}
     ]},
   {id:'street3',thread:'street',title:'Ramp Season',giver:'bex',reward:180,needs:['street2'],
-    summary:'Bex has to sneak a spare generator past her own security. She needs a distraction with airtime.',
+    summary:'Smuggle in a spare generator with ramp jumps, a pier run or a favour from the crew.',
     steps:[
-      {do:'talk',to:'bex',lines:[
-        ['bex','If Vance cuts the power, I want a second generator. Which I’m not allowed to have.'],
-        ['me','How do you hide a generator?'],
-        ['bex','You don’t. You make everyone look at something stupider. There are ramps on this island.'],
-        ['me','I’m the something stupider.'],
-        ['bex','You’re a natural.']]},
-      {do:'stunt',count:3,air:.42,text:'Jump off the ramps until everybody is watching',
+      {do:'talk',checkpoint:'briefing',to:'bex',lines:[
+        ['bex','Vance has one switch. I want two generators. Security says one.'],
+        ['bex','Give them a stunt show, bring it round by water or get the lunch crew in on it.']]},
+      {do:'choose',checkpoint:'plan',to:'bex',flag:'generator',text:'Get the generator backstage',options:[
+        {label:'Road · jump the ramps',value:'road'},
+        {label:'Waterfront · boat or shore',value:'waterfront'},
+        {label:'Crew · Noi’s lunch cart',value:'crew'}]},
+      {do:'stunt',checkpoint:'ramps',if:['generator','road'],count:3,air:.42,text:'Jump three times at a marked ramp on foot or wheels',
         each:[['bex','One guard moving. More.'],['bex','That’s three of them. One more, make it ugly.'],['bex','Perfect. Horrible. They’re all coming to you.']]},
-      {do:'lose',stars:2,text:'Lead security away and lose them'},
-      {do:'talk',to:'bex',text:'Meet Bex at MainStage',lines:[
-        ['bex','It’s in. It’s under a tarp marked “flowers”.'],
-        ['me','And security?'],
-        ['bex','Wrote you up as “weather”. We’re ready. Now we just need a singer.']]}
+      {do:'lose',checkpoint:'escape',if:['generator','road'],stars:2,text:'Lead security away and lose them'},
+      {do:'collect',checkpoint:'dock',if:['generator','waterfront'],items:[[20.25,3.01]],prop:'generator',verb:'Load the generator',
+        text:'Load the generator at the end of East Pier'},
+      {do:'goto',checkpoint:'crossing',if:['generator','waterfront'],at:[0,17.17],radius:.65,ashore:true,prop:'generator',
+        text:'Dock at Sunrise Pier or walk along the shore to its tip'},
+      {do:'deliver',checkpoint:'unload',if:['generator','waterfront'],prop:'generator',to:'crew',text:'Go ashore and take the generator to MainStage'},
+      {do:'collect',checkpoint:'pass',if:['generator','crew'],unlessDone:'sound1',items:[places.tent],
+        verb:'Sign for a crew pass',text:'No crew badge yet. Sign for a free day pass at the tent'},
+      {do:'talk',checkpoint:'favour',if:['generator','crew'],to:'noi',text:'Show your pass to Noi. Her crew can hide the generator',
+        lines:[['noi','You fed my crew. Now they’ll push. Take the starter to Bex. No jumping.']]},
+      {do:'deliver',checkpoint:'starter',if:['generator','crew'],prop:'cable',to:'crew',text:'Carry the starter while Noi’s crew moves the generator',
+        cast:[['arun','crew',south,'wave']]},
+      {do:'talk',checkpoint:'ready',to:'bex',text:'Meet Bex at MainStage',lines:[
+        ['bex','It’s in. It’s under a tarp marked “flowers”. Now we just need a singer.']]}
     ]},
 
   {id:'finale',thread:'finale',title:'The Last Set',giver:'bex',reward:1000,needs:['sound4','style4','street3'],
     summary:'The biggest crowd of the year, one singer who has not sung in years, and a man with his hand on the plug.',
     steps:[
-      {do:'talk',to:'bex',lines:[
+      {do:'talk',checkpoint:'briefing',to:'bex',lines:[
         ['bex','Right. Biggest crowd I’ve ever had, and Vance just waved at me.'],
         ['me','Who’s the headliner?'],
         ['bex','Khun Dao. The voice of Island Radio, every night for nineteen years. She stopped the day the mast went dark.'],
         ['bex','She’s at Sunrise Pier. Walk her in. And don’t let anybody sell her a lemonade.']]},
-      {do:'goto',at:[.05,12.45],text:'Meet Khun Dao at Sunrise Pier',cast:[['dao',.12,12.75,0]]},
-      {do:'talk',to:'dao',cast:[['dao',.12,12.75,0]],lines:[
+      {do:'goto',checkpoint:'pier',at:[.05,12.45],text:'Meet Khun Dao at Sunrise Pier',cast:[['dao',.12,12.75,0]]},
+      {do:'talk',checkpoint:'dao',to:'dao',cast:[['dao',.12,12.75,0]],lines:[
         ['dao','You’re my security? You’re very thin.'],
         ['me','I’m more of a courier.'],
         ['dao','Better. Couriers arrive.'],
         ['dao','Walk with me. Not too fast. I want to hear if they still know the words.']]},
-      {do:'escort',who:'dao',from:[.12,12.75],to:'wings',keep:true,pace:.29,text:'Walk Khun Dao to MainStage',warn:'Keep the salesmen away from her',failed:'She turned around and went home',
+      {do:'escort',checkpoint:'escort',who:'dao',from:[.12,12.75],to:'wings',keep:true,pace:.29,text:'Walk Khun Dao to MainStage',warn:'Keep the salesmen away from her',failed:'She turned around and went home',
         trouble:[
           {near:[0,9.6],pests:[['nimbus',-1.7,8.9],['nimbus2',1.6,8.6]],prop:'bag',line:['nimbus2','Madam! A V.I.P. lemonade?']},
           {near:[-1.7,4.6],pests:[['nimbus3',-2.6,2.6],['nimbus',-3.3,5.8]],prop:'bag',line:['dao','I sang over a typhoon once. They were quieter.']}]},
-      {do:'say',cast:[['dao','wings',0]],cue:'dark',lines:[
+      {do:'say',checkpoint:'blackout',cast:[['dao','wings',0]],cue:'dark',lines:[
         ['vance','Ladies and gentlemen! Technical difficulties. Boats to Club Nimbus are on your left.'],
         ['bex','He’s done it. Main feed’s out. Generator’s hot, it needs water. Now!']]},
-      {do:'soak',items:[[2.7,1.35,.3],[3.25,1.6,-.2],[2.15,1.75,.1]],props:['generator','amp','generator'],keep:true,y:0,height:.18,need:1.2,time:[70,60],
-        text:'Cool the generators down before they give up',cast:[['dao','wings',0]],
-        each:[null,['bex','It’s purring. One more.'],['bex','That’s cool enough. Breakers next, he’s flipped all four.']]},
-      {do:'collect',items:[[-3.2,1.0],[0,2.9],[4.8,2.2],[2.9,5.0]],prop:'lever',keep:true,verb:'Throw the breaker',time:[60,48],text:'Throw the four breakers around the plaza',cast:[['dao','wings',0]],
-        each:[['cj','I’ve got lights on the left.'],['dre','Drums are up. I’m playing something. Hurry.'],['kit','Projector’s back. One to go.']]},
-      {do:'say',fact:['vance','poster'],lines:[['toni','Look at the front row. They’ve all got copies of that photo. He can’t slip away.']]},
-      {do:'say',fact:['vance','security'],lines:[['toni','Security matched your picture. They’ve got a steward at every exit.']]},
-      {do:'choose',to:[0,1.0],flag:'end',text:'Face Vance at the foot of the stage',
+      {do:'choose',checkpoint:'help',to:'wings',cast:[['dao','wings',0]],flag:'backup',text:'Choose who runs backup power',options:[
+        {label:'Call the front row',value:'crowd',fact:['vance','poster'],lines:[['toni','They recognise him from the board! Two bucket lines coming your way. You cool the last unit.']]},
+        {label:'Call security',value:'guards',fact:['vance','security'],lines:[['steward','Your photo got us here. We’ll cover the three outer breakers. You take the plaza.']]},
+        {label:'Run backup alone',value:'solo',lines:[['me','I know the rig. Three hot boxes, four breakers. Keep Dao ready.']]}]},
+      {do:'soak',checkpoint:'cool',items:[[2.7,1.35,.3],[3.25,1.6,-.2],[2.15,1.75,.1]],props:['generator','amp','generator'],keep:true,y:0,height:.18,need:1.2,time:[70,60],
+        help:'crowd',text:'Cool three units. Spray or use a cup up close',cast:[['dao','wings',0]]},
+      {do:'collect',checkpoint:'breakers',cue:'backup',items:[[0,2.9],[-3.2,1.0],[4.8,2.2],[2.9,5.0]],prop:'lever',keep:true,verb:'Throw the breaker',time:[60,48],
+        help:'guards',text:'Throw the four breakers around the plaza',cast:[['dao','wings',0]]},
+      {do:'choose',checkpoint:'confront',to:[0,1.0],flag:'end',text:'Face Vance at the foot of the stage',
         cast:[['dao','wings',0],['vance',0,.95,south,'fold'],['nimbus3',-.32,.9,south,'fold'],['nimbus2',.32,.9,south,'fold']],
         lines:[['vance','You again. You know what a last song is worth? Everyone leaves happy. Nobody buys a boat.'],
           ['me','Step away from the switch.'],['vance','Gentlemen?']],
         options:[
           {label:'Play Kit’s tape',value:'tape',lines:[['me','Kit? Put it through the big speakers.'],['kit','With pleasure.']]},
           {label:'Roll up your sleeves',value:'fight',lines:[['me','Fine. The long way.'],['vance','Not the suit!']]}]},
-      {do:'hold',if:['end','tape'],at:[0,1.45],radius:.45,seconds:7,text:'Let the crowd hear it',
+      {do:'hold',checkpoint:'tape',if:['end','tape'],at:[0,1.45],radius:.45,seconds:7,text:'Let the crowd hear it',
         cast:[['dao','wings',0],['vance',0,.95,south,'cower'],['nimbus3',-.32,.9,south],['nimbus2',.32,.9,south]],
         lines:[['vance','“…on the last song, cut the power. No music, no party.”'],['vance','That’s— that could be anybody. That’s a very common voice.'],['low','It’s definitely you, mate.']]},
-      {do:'brawl',if:['end','fight'],text:'Get Vance’s crew off the steps',cast:[['dao','wings',0]],foes:[['nimbus3',-.32,.9],['nimbus2',.32,.9],['vance',0,.95]],level:2},
-      {do:'collect',items:[[.45,.72]],prop:'lever',keep:true,verb:'Bring back the lights',text:'Throw the main switch',cast:[['dao','wings',0]]},
-      {do:'say',cue:'show',radio:false,cast:[['dao',0,1.15,0,'cheer'],['bex',.95,.95,0,'cheer']],lines:[
+      {do:'brawl',checkpoint:'fight',if:['end','fight'],text:'Get Vance’s crew off the steps',cast:[['dao','wings',0]],foes:[['nimbus3',-.32,.9],['nimbus2',.32,.9],['vance',0,.95]],level:2},
+      {do:'collect',checkpoint:'switch',items:[[.45,.72]],prop:'lever',keep:true,verb:'Bring back the lights',text:'Throw the main switch',cast:[['dao','wings',0]]},
+      {do:'say',checkpoint:'show',cue:'show',radio:false,cast:[['dao',0,1.15,0,'cheer'],['bex',.95,.95,0,'cheer']],lines:[
         ['dao','Good evening, island. It’s been a while. You got louder.'],
         ['cj','Listen to that. That’s nineteen sixty-eight.'],
         ['bex','Nobody’s on the boats. Not one person. He’s giving out free lemonade.'],
         ['noi','She still sings flat on the high part. Good. That’s how I know it’s her.'],
-        ['dao','This last one’s for the courier.']]}
+        ['dao','This last one’s for the courier.']]},
+      {do:'say',checkpoint:'chorus',if:['backup','crowd'],radio:false,
+        cast:[['dao',0,1.15,south,'wave'],['june',-.4,1.45,0,'cheer'],['tam',.4,1.45,0,'cheer']],
+        lines:[['toni','They’ve turned the posters over. Look what they wrote.'],['dao','“One more.” All right, front row. You take the first verse.']]},
+      {do:'say',checkpoint:'salute',if:['backup','guards'],radio:false,
+        cast:[['dao',0,1.15,south,'cheer'],['steward',-.4,1.45,0,'wave'],['patrol',.4,1.45,0,'cheer']],
+        lines:[['steward','All exits clear. Permission to leave my post?'],['dao','Granted. Officer Lek, give that man a dance.']]},
+      {do:'say',checkpoint:'encore',if:['backup','solo'],radio:false,
+        cast:[['dao',0,1.15,south,'wave']],
+        lines:[['bex','One pair of hands. Four breakers. Take a bow.'],['dao','Just you and me, courier. Leave one light on. I’ll sing us home.']]}
     ]}
 ];
 export const byId=new Map(story.map(j=>[j.id,j]));
+
+// The phone, the step and checkpoint validation must agree on who can help.
+export const optionsFor=(step,flags)=>step.options.filter(o=>!o.fact||flags[o.fact[0]]===o.fact[1]);

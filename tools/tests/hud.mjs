@@ -272,6 +272,18 @@ Object.assign(globalThis,{
   assert(getEl('tool').classList.contains('wet'));
   assert.equal(getEl('water').style.getPropertyValue('--level'),'50');
 
+  world.byId.heat.awareness={state:'searching',suspicion:.52,disguised:12,area:{x:0,z:0,r:2},exits:[{label:'North',x:0,z:1}]};
+  world.byId.island={power:'backup',venues:[{id:'grove',name:'Grove',control:'free'}]};
+  hud.status(journey);
+  const warning=getEl('awareness').textContent;
+  for(const term of ['52%','0:12','16 m','North','Backup power'])assert(warning.includes(term),term);
+  world.emit('venue',{id:'grove',control:'free'});
+  assert.equal(getEl('callout').children[0].textContent,'Grove');
+  delete world.byId.heat.awareness;
+  delete world.byId.island;
+  hud.status(journey);
+  assert(getEl('awareness').hidden);
+
   // Cash earned/spent event
   world.emit('cash',{amount:75,reason:'Job'});
   world.cash+=75;

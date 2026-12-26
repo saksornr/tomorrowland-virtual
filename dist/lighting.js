@@ -107,6 +107,7 @@ export function worldUniforms(){
     wetness:{value:0},rain:{value:0},clearance:{value:0},
     burstLight:{value:[new T.Vector4(),new T.Vector4()]},burstColor:{value:[new T.Vector3(),new T.Vector3()]},
     phase:{value:0},track:{value:-1},playing:{value:0},motion:{value:1},
+    islandLight:{value:new T.Vector2()},
     deskCue:{value:new T.Vector4(0,0,9,9)},
     pixels:{value:1},viewDepth:{value:1},mapView:{value:1},
     cue:{value:0},haze:{value:0},noiseMap:{value:noiseTexture()},fx:{value:1}
@@ -117,6 +118,23 @@ export const head=`
   uniform vec3 sunsetSun,moonDirection,sunKey;
   uniform float nightfall,clockSky,clearance;
   uniform vec4 deskCue;
+  uniform vec2 islandLight;
+  // Local mains failure. Leave enough skylight to navigate the apron.
+  vec3 stageLight(vec3 color,vec3 point){
+    if(roam<.5||islandLight.x+islandLight.y<.5)return color;
+    float edge=1.-smoothstep(5.5,8.8,length((point.xz-vec2(0.,-4.))*vec2(1.,.79)));
+    vec3 gain=vec3(1.);
+    if(islandLight.x>.5){
+      gain=vec3(.049,.074,.132);
+      if(islandLight.x>1.5){
+        float strip=1.-smoothstep(.1,1.85,abs(abs(point.x)-2.39));
+        gain+=vec3(.57,.33,.104)*(.36+.64*strip);
+      }
+    }else if(islandLight.y<1.5)gain=vec3(1.42,.98,1.22);
+    else if(islandLight.y<2.5)gain=vec3(.89,1.23,1.52);
+    else gain=vec3(1.46,1.21,.87);
+    return color*mix(vec3(1.),gain,edge);
+  }
   uniform sampler2D noiseMap;
   float sat(float x){return clamp(x,0.,1.);}
   float hash(vec2 p){
@@ -970,7 +988,7 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
       }
       gReflect=mirror*(1.-airAmount(vDepth,P.y,unused_));
     #endif
-    col=finish(atmosphere(col,vDepth,P.y));
+    col=finish(atmosphere(stageLight(col,P),vDepth,P.y));
     gl_FragColor=vec4(col,1.);
   }`;
 export const sceneMaterial=(uniforms,defines={})=>new T.ShaderMaterial({
@@ -1023,7 +1041,7 @@ export function distantMaterial(uniforms){
         #ifdef GPU
           gNormal=N;gRoughness=.85;gSpecular=vec3(.04);gClass=kind>=16.&&kind<=19.?3.:1.;gReflect=0.;
         #endif
-        gl_FragColor=vec4(finish(atmosphere(col,vDepth,vWorld.y)),1.);
+        gl_FragColor=vec4(finish(atmosphere(stageLight(col,vWorld),vDepth,vWorld.y)),1.);
       }`
   });
 }
@@ -1049,6 +1067,7 @@ export function glints(list,uniforms){
       if(position.z<-5.604&&position.y<3.279&&position.y>2.44){
         tint=mix(tint,vec3(.467,1.,.28)*length(tint)*1.549,fan*theater*night*(1.-cue)*(1.-smoothstep(2.79,5.87,abs(position.x))));
       }
+      tint=stageLight(tint,position);
       tint*=1.-sat(haze)*.853*smoothstep(viewDepth*1.078,viewDepth*1.667,-p.z);
       p.z+=min(.062,settings.x*.11);
       gl_Position=projectionMatrix*p;

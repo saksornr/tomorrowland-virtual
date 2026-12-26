@@ -1,0 +1,59 @@
+const endings={
+  crowd:['A thousand hands','The photo went up on the noticeboard. By the time the lights went out, the front row knew exactly where to go. The crowd brought the show home.'],
+  guards:['The open gate','You trusted security with the evidence. When the power failed, the guards opened a path through the dark and stood with the crowd.'],
+  solo:['One last switch','No escort. No cheering section. You brought the backup power online yourself. For one quiet second, the whole island waited for your hand on the switch.']
+};
+export function intermission({view,halt,resume,stats}){
+  const dialog=document.createElement('dialog');
+  dialog.id='intermission';dialog.setAttribute('aria-labelledby','finalTitle');
+  document.getElementById('app').append(dialog);
+  let focus;
+  function close(){
+    if(!dialog.open)return;
+    dialog.close();
+    view()?.pause?.(!document.getElementById('panel').hidden);
+    if(focus?.isConnected)focus.focus({preventScroll:true});
+    resume();
+  }
+  function show(reason,ending){
+    if(dialog.open||!view()?.world?.enabled)return;
+    focus=document.activeElement;
+    halt();view().pause(true);
+    const [title,story]=endings[ending]??['Free Roam paused',reason];
+    dialog.innerHTML='<small></small><h2 id="finalTitle"></h2><p></p><p></p><button class="primary capsule" autofocus></button>';
+    const [brand,head,line,recap,button]=dialog.children;
+    brand.textContent=ending?'TMR Lands · An independent project':'TMR Lands';
+    head.textContent=title;line.textContent=story;
+    if(ending){
+      const s=stats(),w=view().world;
+      const flags=w.byId.jobs?.flags??{};
+      const choices=[{poster:'Photo on the noticeboard',security:'Photo given to security'}[flags.vance],
+        {tape:'Kit’s tape played',fight:'Vance challenged'}[flags.end]].filter(Boolean);
+      recap.textContent=(choices.length?choices.join(' · '):'Your festival')+' · '+(w.byId.jobs?.count??s.jobs)+' jobs completed · '+s.evaded+' escapes · '+s.stunts+' stunts · '+w.cash+' tokens left';
+    }
+    button.textContent=ending?'Skip to Free Roam':'Resume';
+    button.onclick=close;
+    dialog.showModal();button.focus();
+  }
+  dialog.oncancel=e=>{e.preventDefault();close()};
+  return {
+    bind(w){
+      w?.on('cue',e=>{
+        if(e.id==='credits'&&w===view()?.world)
+          queueMicrotask(()=>show('',w.byId.jobs?.ending??e.ending??'solo'));
+      });
+    },
+    pause:reason=>show(reason),
+    get open(){return dialog.open},
+    key(e){
+      if(!dialog.open)return false;
+      if(!e.repeat&&['Escape','Enter',' '].includes(e.key)){e.preventDefault();close()}
+      return true;
+    },
+    pad(i){
+      if(!dialog.open)return false;
+      if([0,1,9].includes(i))close();
+      return true;
+    }
+  };
+}

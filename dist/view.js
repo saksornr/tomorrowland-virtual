@@ -212,11 +212,14 @@ export async function mount(canvas,options){
   if(tracing)loading[firstGrid].then(()=>refreshDetail());
   await Promise.race([Promise.all([deliver,loading[firstGrid],cast]),
     new Promise(resolve=>setTimeout(resolve,850))]);
-  const rig=beamRig(camera);
+  const rig=beamRig(camera),mainBeams=[];
   for(const [parent,list] of zones){
     const flares=list.flatMap(b=>b.flashes),cones=list.flatMap(b=>b.beams);
     if(flares.length)parent.add(glints(flares,U));
-    if(cones.length)rig.add(parent,cones,U);
+    if(cones.length){
+      rig.add(parent,cones,U);
+      if(parent!==park)mainBeams.push(parent.children.at(-1));
+    }
   }
   const boats=[];
   const ride=movement(b=>{
@@ -240,6 +243,7 @@ export async function mount(canvas,options){
     addArchitecture(deck,b,materials[0]);
     deck.add(glints(b.flashes,U));
     rig.add(deck,b.beams,U);
+    mainBeams.push(deck.children.at(-1));
   }
   const paths=await groundData;
   // The direct character links show a still from their actual camera.
@@ -253,7 +257,7 @@ export async function mount(canvas,options){
   const props=journey?activities(playground,U,materials[0],boats):null;
   const trail=journey?underfoot(playground,U,paths,lights):null;
   const world=journey?new Sandbox({journey,field:paths,parent:playground,scene,U,lights,material:materials[0],
-    guests,people:()=>people,sounds:options.sounds,storage:options.storage,toast:options.toast,renderer,boats}):null;
+    guests,people:()=>people,sounds:options.sounds,storage:options.storage,toast:options.toast,request,renderer,boats}):null;
   let exploring=false,person,frozen=false,simTime=0,people;
   // A missing or slow portrait atlas leaves the instanced audience and
   // all controls usable. Upgrade in place once the character assets are ready.
@@ -344,6 +348,7 @@ export async function mount(canvas,options){
     if(!lost&&!pending)pending=requestAnimationFrame(draw);
   }
   refreshDetail=request;
+  let cap=0,resolution=1;
   let ceiling=2,lateFrames=0,regularFrames=0,travelLod=false,dpr=1;
   let slowTravel=!!software;
   function detail(value){
@@ -351,14 +356,14 @@ export async function mount(canvas,options){
     travelLod=value;
     if(!value)travelDetail(distant,camera,0,null);
     const budget=software?258000:563000;
-    renderer.setPixelRatio(value?Math.min(dpr,Math.sqrt(budget/(w*h))):dpr);
+    renderer.setPixelRatio(value?Math.min(dpr,resolution*Math.sqrt(budget/(w*h))):dpr);
     settled=false;
   }
   function applyQuality(){
     quality=setting==='auto'?Math.min(ceiling,software||navigator.deviceMemory<4?0:w<812?1:2):Number(setting);
     lateFrames=regularFrames=0;
     const budget=[1050000,2090000,4250000][quality];
-    dpr=Math.min([1,1.5,2.25][quality],Math.max(quality===2?1.34:1,devicePixelRatio||1),Math.sqrt(budget/(w*h)));
+    dpr=resolution*Math.min([1,1.5,2.25][quality],Math.max(quality===2?1.34:1,devicePixelRatio||1),Math.sqrt(budget/(w*h)));
     detail(false);
     renderer.setPixelRatio(dpr);
     renderer.setSize(w,h,false);
@@ -554,6 +559,9 @@ export async function mount(canvas,options){
       fence=null;
     }
     const dt=prev?Math.max(0,(now-prev)*.001):0;
+    if(cap&&prev&&dt<1/cap-.0005){
+      pending=requestAnimationFrame(draw);return;
+    }
     const session=social.current;
     const reframing=session&&(session.weight<1||session.pivot<1||session.leaving||session.duet||session.pair||
       session.touch||session.hands||['five','clap'].includes(session.speech?.mouth?.key)&&
@@ -582,7 +590,7 @@ export async function mount(canvas,options){
     const adapt=quality>0?setting==='auto':!slowTravel&&navigating;
     if(adapt&&(!dirty||exploring||navigating)&&(!reduced||navigating)&&dt>0&&dt<1.5){
       regularFrames++;
-      if(dt>.055)lateFrames++;
+      if(dt>Math.max(.055,cap?1/cap+.018:0))lateFrames++;
       if(regularFrames>=(navigating?21:54)){
         if(lateFrames>.6*regularFrames){
           if(quality>0){
@@ -619,6 +627,16 @@ export async function mount(canvas,options){
       if(exploring){
         score();
         simulate();
+        const closing=world.byId.island?.closing;
+        if(U.islandLight.value.x>0){
+          U.deskCue.value.set(1,0,9,9);
+          U.cue.value=0;
+        }else if(closing){
+          const age=reduced?1.56:clock%5;
+          U.cue.value=closing==='guards'?1:closing==='crowd'?.43:0;
+          U.deskCue.value.set(1,.35*U.thump.value,age,reduced?.89:age);
+          U.energy.value=.92;
+        }else U.deskCue.value.set(0,0,9,9);
         exploreCamera();
       }else{
         U.launch.value.w=0;
@@ -633,9 +651,11 @@ export async function mount(canvas,options){
     if(!playerModel.visible)U.bodyOrigin.value.w=-1;
     if(attending())onFloor(dt);
     if(park.visible)fountain(exploring?journey:null,camera);
-    skyShow(exploring?journey:null,options.sounds);
+    const outage=exploring&&U.islandLight.value.x>0;
+    for(const mesh of mainBeams)mesh.visible=!outage;
+    skyShow(exploring&&!outage?journey:null,options.sounds);
     updateTracing();
-    display.visible=(!attending()&&!desk()&&shot!==1&&U.night.value>.5&&U.cue.value<.5);
+    display.visible=(!outage&&!attending()&&!desk()&&shot!==1&&U.night.value>.5&&U.cue.value<.5);
     ride(clock,exploring?journey.wheel:undefined);
     if(U.rt.value&&!U.nearTree.value)buildPrecision(U,batches,boats);
     if(park.visible)updateBoatFrames(U,boats);
@@ -672,7 +692,7 @@ export async function mount(canvas,options){
     prev=now;
     settled=!moving||k===1;
     if(first){first=false;ready()}
-    if(!reduced||sunMoving||traveling||exploring&&!frozen&&journey.moving)pending=requestAnimationFrame(draw);
+    if(!pending&&(!reduced||sunMoving||traveling||exploring&&!frozen&&journey.moving))pending=requestAnimationFrame(draw);
   }
   const ray=new T.Raycaster(),hit=vector(0,0,0);
   // Let the audience camera descend to eye level. Cameras farther back
@@ -923,6 +943,11 @@ export async function mount(canvas,options){
     },
     dusk(v){dusk=Number(v);request()},
     motion(v){reduced=!v;request()},
+    frameLimit(fps){cap=Number.isFinite(fps)&&fps>0?Math.max(1,fps):0;request()},
+    renderScale(value){
+      resolution=Number.isFinite(value)?clamp(value,.5,1):1;
+      applyQuality();gpuScene?.resetCut();
+    },
     quality(v){setting=v;ceiling=2;applyQuality()},
     cue(v){const reframe=stage===0&&shot===0&&((cue==='blue')!==(v==='blue'));cue=v;if(reframe)fit();else request()}
   };

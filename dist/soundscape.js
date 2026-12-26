@@ -106,6 +106,10 @@ function thunder(ctx){
 export function environmentMix(ctx){
   const mix=ctx.createGain(),r=random(6195);
   mix.gain.value=0;mix.connect(ctx.destination);
+  const buses={};
+  for(const name of ['music','effects','ambience','voices']){
+    buses[name]=ctx.createGain();buses[name].connect(mix);
+  }
   const source=ctx.createBufferSource(),n=Math.floor(ctx.sampleRate*7.14);
   source.buffer=ctx.createBuffer(2,n,ctx.sampleRate);
   for(let channel=0;channel<2;channel++){
@@ -118,13 +122,13 @@ export function environmentMix(ctx){
     b.type=type;b.frequency.value=hz;b.Q.value=q;
     return b;
   }
-  const pan=ctx.createStereoPanner();pan.connect(mix);
-  function channel(input,destination=mix){
+  const pan=ctx.createStereoPanner();pan.connect(buses.ambience);
+  function channel(input,destination=buses.ambience){
     const out=ctx.createGain();out.gain.value=0;
     input.connect(out).connect(destination);
     return out.gain;
   }
-  function wash(hz,q,period,depth,destination=mix){
+  function wash(hz,q,period,depth,destination=buses.ambience){
     const filter=band('bandpass',hz,q);
     const mod=ctx.createGain(),lfo=ctx.createOscillator(),amount=ctx.createGain();
     lfo.frequency.value=1/period;amount.gain.value=depth;
@@ -143,7 +147,7 @@ export function environmentMix(ctx){
   const wind=wash(136,.738,12.4,.394);
   const motor=ctx.createOscillator(),low=band('lowpass',217,.49);
   motor.type='sawtooth';motor.frequency.value=41;motor.connect(low);
-  const rev=channel(low);
+  const rev=channel(low,buses.effects);
   const steps=impacts(ctx,7031);
   motor.start();source.start();
   const set=(param,value,tau=.12)=>param.setTargetAtTime(value,ctx.currentTime,tau);
@@ -152,7 +156,7 @@ export function environmentMix(ctx){
     p.pan.value=side*.169;
     volume.gain.value=strength*.24;
     src.buffer=steps[surface][Math.floor(r(0,4))];src.playbackRate.value=r(.925,1.074);
-    src.connect(volume).connect(p).connect(mix);src.start();
+    src.connect(volume).connect(p).connect(buses.effects);src.start();
   }
   const report=thunder(ctx),pending=new Set();
   const palms=handclaps(ctx);
@@ -167,7 +171,7 @@ export function environmentMix(ctx){
     src.playbackRate.value=r(.922,1.077);
     if(behind>.04)src.connect(band('lowpass',Math.min(ctx.sampleRate*.476,12400-8720*behind),.636)).connect(volume);
     else src.connect(volume);
-    volume.connect(p).connect(mix);
+    volume.connect(p).connect(buses.effects);
     pending.add(src);src.onended=()=>pending.delete(src);
     src.start(ctx.currentTime+distance*8/343);
   }
@@ -184,7 +188,7 @@ export function environmentMix(ctx){
     volume.gain.linearRampToValueAtTime(.683,at+.68);
     volume.gain.exponentialRampToValueAtTime(.0001,at+3.27);
     volume.gain.linearRampToValueAtTime(0,at+3.31);
-    src.connect(volume).connect(mix);
+    src.connect(volume).connect(buses.ambience);
     pending.add(src);src.onended=()=>pending.delete(src);
     src.start(at+.158,r(0,9.6),3.64);
   }
@@ -193,7 +197,7 @@ export function environmentMix(ctx){
     p.pan.value=side*.71;
     volume.gain.value=.077*strength/(1+distance*.058);
     src.buffer=report;src.playbackRate.value=r(.84,1.095);
-    src.connect(volume).connect(p).connect(mix);
+    src.connect(volume).connect(p).connect(buses.effects);
     pending.add(src);src.onended=()=>pending.delete(src);
     // Eight metres per world unit, with the sound arriving after the flash.
     src.start(ctx.currentTime+distance*8/343);
@@ -233,11 +237,17 @@ export function environmentMix(ctx){
     set(motor.frequency,37+speed*29,.068);
     set(rev,boat?.034+.024*speed:0,.074);
   }
-  return {output:mix,update,reset,boom,rally,contact,level:v=>set(mix.gain,v,.036)};
+  return {output:mix,buses,update,reset,boom,rally,contact,level:v=>set(mix.gain,v,.036)};
 }
 
 export function soundscape(){
   let ctx,mix,studio,speakers,company,timer,on=false,active=false,radio=false,volume=1,duck=1;
+  let levels={};
+  function channels(values){
+    levels=values;
+    if(mix)for(const [key,bus] of Object.entries(mix.buses))
+      bus.gain.setTargetAtTime(levels[key]??1,ctx.currentTime,.017);
+  }
   function sync(){
     clearTimeout(timer);
     if(!ctx)return;
@@ -258,15 +268,16 @@ export function soundscape(){
     if(!ctx){
       ctx=new AudioContext({latencyHint:'interactive'});
       mix=environmentMix(ctx);
-      studio={ctx,output:mix.output};
-      speakers=venueSound(ctx,mix.output);
+      channels(levels);
+      studio={ctx,output:mix.buses.effects};
+      speakers=venueSound(ctx,mix.buses.music);
     }
     sync();
     return true;
   }
   document.addEventListener('visibilitychange',sync);
   return {
-    unlock,
+    unlock,channels,
     radio(value){if(radio!==value){radio=value;sync()}},
     program(){return speakers?.program()},
     enable(value){on=value;sync()},
@@ -281,7 +292,7 @@ export function soundscape(){
     },
     rally(){if(on&&active&&mix&&!document.hidden)mix.rally()},
     get company(){
-      if(this.listening)return company??=overhear(ctx,mix.output);
+      if(this.listening)return company??=overhear(ctx,mix.buses.voices);
     },
     // Other Free Roam sounds connect to this output. The switch, the volume,
     // the ducking under dialogue and page visibility then apply to them.

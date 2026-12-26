@@ -332,6 +332,60 @@ const suites={
     g.run(40,30);
     assert.equal(g.system.guards.filter(q=>q.landed).length,0);
   },
+  memory(){
+    const g=start({at:[-16.2,6.9],people:[[-15.9,6.6]]});
+    const h=g.system,incident=()=>g.world.emit('crime',{kind:'prank',severity:2});
+    assert.equal(h.awareness.state,'clear');
+    assert(!h.conceal(NaN,'bad'));
+    assert(h.conceal(100,'coat'));
+    assert.equal(h.awareness.disguised,30);
+    incident();
+    assert.equal(h.awareness.disguised,0);
+    assert.equal(h.awareness.state,'noticed');
+    const first=h.witnesses.calls[0],amount=first.amount;
+    // Even if the witness already has a phone out, a wall blocks the next offence.
+    const top=field.top;
+    try{
+      field.top=()=>99;
+      incident();
+      assert.equal(first.amount,amount);
+    }finally{field.top=top}
+    incident();
+    assert(first.amount>amount&&first.left<first.total);
+    g.journey.outfit++;
+    g.run(4,10);
+    assert(h.level>0&&h.level<1,'The old description was less useful');
+    g.run(10,10);h.clear();
+    g.journey.outfit--;
+    incident();
+    const again=h.witnesses.calls[0];
+    assert(again.total<first.total&&again.amount>amount);
+    g.move(-13.5,7.1);g.run(4,10);
+    assert(h.level<1,'Hiding weakens identification');
+    g.run(56,5);h.clear();
+    g.move(-16.2,6.9);incident();
+    assert.equal(h.witnesses.calls[0].total,first.total);
+    assert.equal(h.witnesses.calls[0].amount,amount);
+    g.world.leave();
+    assert.equal(g.world.guests.away.size,0);
+  },
+  awareness(){
+    const g=start({at:[.35,11.52]}),h=g.system;
+    assert(h.conceal(15,'coat'));g.run(3);
+    assert.equal(h.awareness.disguised,0,'A guard nearby recognises the coat');
+    h.add(2);g.run(.2);
+    const a=h.awareness;
+    assert.equal(a.state,'chase');
+    assert(a.area.r>0&&a.suspicion<=1&&a.suspicion>0);
+    assert(a.exits.length&&a.exits.length<=3);
+    for(const e of a.exits){
+      assert(e.label&&field.valid(e.x,e.z)&&h.route(g.journey,e));
+      assert(h.pursuit.straightWalk(g.journey.x,g.journey.z,e.x,e.z));
+    }
+    g.move(-16.2,6.9);g.run(2);
+    assert.equal(h.awareness.state,'searching');
+    h.clear();assert.equal(h.awareness.area,null);
+  },
   damage(){
     for(const saved of [{heat:'x'},{heat:{stars:99,time:-3,escapes:'a'}},{heat:null}]){
       const g=start({saved});

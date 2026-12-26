@@ -93,7 +93,8 @@ export function squad(world,nav,{signs,hooks}){
     hooks.dismiss?.(g);
     world.puppets.remove(g.puppet);
   }
-  const rosterSize=()=>[6,7,8][quality];
+  const ending=()=>world.byId.jobs?.ending;
+  const rosterSize=()=>[6,7,8][quality]-(ending()==='crowd'?2:ending()==='solo'?1:0);
   api.cap=()=>[7,9,10][quality];
   function muster(){
     for(const post of posts.slice(0,rosterSize())){
@@ -222,12 +223,15 @@ export function squad(world,nav,{signs,hooks}){
   // Who would have noticed this?
   function witness(x,z,loud=1){
     const y=field.floor(x,z);
+    const result=ending();
+    const reach=result==='guards'?.76:result==='crowd'?.85:result==='solo'?.92:1;
     return closest(guards,{x,z},g=>{
       if(g.out)return false;
       const dx=x-g.x,dz=z-g.z,d=Math.hypot(dx,dz)||.001;
-      if(d>3*loud)return false;
+      if(d>3*loud*reach||gap(g,journey)>3.5*loud)return false;
       const facing=(-dx*sin(g.puppet.heading)-dz*cos(g.puppet.heading))/d;
-      return (facing>.1||d<1.15*loud)&&sightline(field,g.x,g.y+eyes,g.z,x,y+.14,z);
+      return (facing>.1||d<1.15*loud)&&sightline(field,g.x,g.y+eyes,g.z,x,y+.14,z)&&
+        sightline(field,g.x,g.y+eyes,g.z,journey.x,journey.y+.15,journey.z);
     });
   }
   // A noise. Calm guards wander over to have a look.
@@ -452,7 +456,7 @@ export function squad(world,nav,{signs,hooks}){
     still(g,dt);
     const d=gap(g,journey);
     g.greeted-=dt;
-    if(target.foot&&d<.4&&!stars){
+    if(target.foot&&d<(ending()==='guards'?.85:.4)&&!stars){
       puppet.face(journey,dt,3.4);
       if(g.greeted<=0&&target.speed<.3){g.greeted=26;g.salute=1.5;g.say('greet',2.2)}
     }else{

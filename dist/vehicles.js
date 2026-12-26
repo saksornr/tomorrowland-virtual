@@ -53,6 +53,20 @@ export const vehicles=world=>{
   const report={air:0,spin:0,flip:0,landing:0},spot={x:0,y:0,z:0,heading:0};
   let clock=0,shore=null,look=0,honked=-9,turn=0;
 
+  const off=[],fee=12;
+  function damage({vehicle:v,speed}){
+    if(!v||v!==api.current||!Number.isFinite(speed)||speed<=.53||journey.trial)return;
+    const before=v.damage;
+    v.damage=clamp(before+Math.min(.42,(speed-.53)*.32));
+    if(before<.6&&v.damage>=.6)world.toast('Engine limping. Park for repairs or call it back for free');
+  }
+  function impound(){
+    const v=api.last;
+    if(!v||v.rider||v.slot==null||v.impounded||world.distance(v)>1.6||clock-v.left>30)return;
+    v.impounded=45;
+    world.toast('Impounded. Pay '+fee+' at the ride or wait 45 seconds for free return');
+    world.save();
+  }
   function create(kind,options){
     const v=new Craft(world,kind,options);
     all.push(v);
@@ -83,8 +97,9 @@ export const vehicles=world=>{
   }
   function home(v){
     const [,x,z,h]=fleet[v.slot];
-    v.owned=false;v.moved=false;
-    settle(v,x,z,h);
+    if(!settle(v,x,z,h))return false;
+    v.owned=false;v.moved=false;v.damage=v.impounded=0;
+    return true;
   }
   for(const [slot,[kind,,,,livery]] of fleet.entries()){
     const v=create(kind,{livery,plate:catalogue[kind].names[slot%catalogue[kind].names.length]});
@@ -96,10 +111,20 @@ export const vehicles=world=>{
     id:'vehicles',last:null,
     get current(){return journey.mode==='ride'&&all.includes(journey.ride)?journey.ride:null},
     list:()=>all,
+    // Tow to the original stand for free, or release it here immediately.
+    recover(v,paid=false){
+      if(!all.includes(v)||v.slot==null||v.rider||v.passengers.some(Boolean))return false;
+      if(paid){
+        if(!v.impounded||!world.spend(fee,'Impound release'))return false;
+        v.impounded=v.damage=0;
+      }else if(!home(v))return false;
+      world.save();
+      return true;
+    },
     // Line up a race ride without taking an NPC's vehicle or starting a chase.
     lineUp(kind,x,z,heading){
       const current=api.current;
-      const ride=current?.kind===kind?current:api.nearest(x,z,60,v=>v.kind===kind&&v.slot!=null&&!v.rider);
+      const ride=current?.kind===kind?current:api.nearest(x,z,60,v=>v.kind===kind&&v.slot!=null&&!v.rider&&!v.impounded);
       if(current&&ride!==current&&!api.dismount(true))return false;
       if(ride&&!settle(ride,x,z,heading,.54))return false;
       const v=ride??api.spawn(kind,x,z,heading,{owned:true});
@@ -145,7 +170,7 @@ export const vehicles=world=>{
     },
     // Bring the closest idle one of a kind to the visitor.
     call(kind){
-      const found=all.filter(v=>(v.kind===kind||v.id===kind)&&!v.rider).sort((a,b)=>world.distance(a)-world.distance(b))[0];
+      const found=all.filter(v=>(v.kind===kind||v.id===kind)&&!v.rider&&!v.impounded).sort((a,b)=>world.distance(a)-world.distance(b))[0];
       if(!found||journey.mode!=='walk')return null;
       const sea=found.spec.sea,s=sin(journey.yaw),c=cos(journey.yaw);
       const old=[found.x,found.z,found.heading];
@@ -154,7 +179,7 @@ export const vehicles=world=>{
         const x=journey.x+s*r*cos(a)+c*r*sin(a),z=journey.z+c*r*cos(a)-s*r*sin(a);
         if(!sea&&abs(field.floor(x,z)-journey.y)>.2)continue;
         if(settle(found,x,z,angle(journey.yaw),sea?1.6:.3)&&(sea||abs(found.y-journey.y)<.25)){
-          found.moved=true;found.left=clock;
+          found.damage=0;found.moved=true;found.left=clock;
           return found;
         }
       }
@@ -162,7 +187,7 @@ export const vehicles=world=>{
       return null;
     },
     mount(v){
-      if(!v||v.rider==='visitor'||journey.mode!=='walk'||journey.trial||world.player.down)return false;
+      if(!v||v.impounded||v.rider==='visitor'||journey.mode!=='walk'||journey.trial||world.player.down)return false;
       const {entry,cam}=v;
       let stolen=false;
       if(v.rider){
@@ -238,21 +263,27 @@ export const vehicles=world=>{
     load(saved){
       if(!Array.isArray(saved?.parked))return;
       for(const e of saved.parked.slice(0,fleet.length)){
-        if(!Array.isArray(e)||!e.slice(0,4).every(Number.isFinite))continue;
+        if(!Array.isArray(e)||e.length<4||!e.slice(0,4).every(Number.isFinite))continue;
         const [slot,x,z,h,color]=e,v=all.find(o=>o.slot===slot);
         if(!v||abs(x)>30||abs(z)>24||v.blocked(x,z,h,false)||crossing(v,x,z,h))continue;
         v.place(x,z,angle(h));
         v.moved=v.owned=true;
+        v.damage=Number.isFinite(e[5])?clamp(e[5]):0;
+        v.impounded=Number.isFinite(e[6])?clamp(e[6],0,45):0;
         if(Number.isInteger(color)&&color>=0&&color<=0xffffff)v.colors=[color,v.colors[1]];
       }
     },
     save(){
-      const parked=all.filter(v=>v.slot!=null&&v.moved&&(v.grounded||v.spec.sea)).map(v=>[v.slot,round(v.x),round(v.z),round(v.heading),v.colors[0]]);
+      const parked=all.filter(v=>v.slot!=null&&v.moved&&(v.grounded||v.spec.sea)).map(v=>[v.slot,round(v.x),round(v.z),round(v.heading),v.colors[0],round(v.damage),round(v.impounded)]);
       return parked.length?{parked}:undefined;
     },
-    enter(){lane.enter()},
+    enter(){
+      lane.enter();
+      off.push(world.on('crash',damage),world.on('busted',impound));
+    },
     // Free Roam ends.
     leave(){
+      for(const remove of off.splice(0))remove();
       if(api.current)api.dismount(true);
       crowd.clear();lane.leave();trail.clear();
       world.lens.fov=0;
@@ -266,6 +297,11 @@ export const vehicles=world=>{
         if(d>reach+.26||abs(v.y-j.y)>(v.spec.sea?1.2:.2))continue;
         const gap=max(0,v.gap(j.x,j.z)),far=gap*(v.spec.sea?.4:1);
         if(gap<reach&&far<distance){best=v;distance=far}
+      }
+      if(best?.impounded){
+        const paid=world.cash>=fee;
+        return {label:paid?'Release ride ('+fee+') · free return in '+Math.ceil(best.impounded)+'s':'Return ride to stand (free)',
+          distance,vehicle:best,use:()=>api.recover(best,paid)};
       }
       return best&&{label:best.rider?'Take the '+best.name.toLowerCase():verbs[best.kind],distance,vehicle:best,use:()=>api.mount(best)};
     },
@@ -295,10 +331,10 @@ export const vehicles=world=>{
       }
       world.emit('horn',{x:v.x,y:v.y,z:v.z,vehicle:v,kind:v.kind});
     },
-    get busy(){return all.some(v=>!v.asleep||v.rider&&v!==journey.ride)||crowd.busy||trail.busy},
+    get busy(){return all.some(v=>v.impounded||v.damage||!v.asleep||v.rider&&v!==journey.ride)||crowd.busy||trail.busy},
     blips(){
       const out=[];
-      for(const v of all)if(!v.rider)out.push({x:v.x,z:v.z,color:v.spec.sea?'#7fd8ff':'#8fe6c8',size:v.owned?1.2:.8,label:v.name});
+      for(const v of all)if(!v.rider)out.push({x:v.x,z:v.z,color:v.spec.sea?'#7fd8ff':'#8fe6c8',size:v.owned?1.2:.8,label:v.impounded?'Impounded · '+v.name:v.name});
       return out;
     },
     update,frame
@@ -432,6 +468,15 @@ export const vehicles=world=>{
     }
     lane.update(dt);
     for(const v of all){
+      if(v.impounded>0){
+        v.impounded=Math.max(0,v.impounded-dt);
+        if(!v.impounded){
+          home(v);
+          world.save();
+          world.toast('Impound cleared. Call your ride for free');
+        }
+      }
+      if(!v.rider&&v.damage>0)v.damage=Math.max(0,v.damage-dt/25);
       v.ramps=ramps;
       if(v!==ride&&!v.asleep&&!v.ghost){
         v.controls.still=world.reduced;

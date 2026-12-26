@@ -160,7 +160,14 @@ export function markerLayout(children,north){
 // Walking and looking can happen together. Keep held inputs separate
 // from the renderer's clock so a slow frame or a key repeat cannot teleport
 // the viewer. The touch stick owns only its pointer, leaving the canvas free.
-export function firstPersonControls(pad,active,renderer,free){
+export function firstPersonControls(pad,active,renderer,free,toggle=()=>false){
+  const physical=new Map(),run=document.getElementById('runSwitch');
+  let latched=false;
+  function sprint(on){
+    latched=on;
+    run?.setAttribute('aria-pressed',String(on));
+  }
+  if(run)run.onclick=()=>{if(active()&&toggle())sprint(!latched)};
   const held=new Set(),keys=['w','a','s','d','arrowleft','arrowright','arrowup','arrowdown'];
   let pointer=null,side=0,ahead=0,frame=0,previous=0,sticks=null;
   function move(dt){
@@ -170,7 +177,8 @@ export function firstPersonControls(pad,active,renderer,free){
     const yaw=Number(held.has('arrowleft'))-Number(held.has('arrowright'))+(sticks?.yaw||0);
     const pitch=Number(held.has('arrowdown'))-Number(held.has('arrowup'))+(sticks?.pitch||0);
     if(free()){
-      api.input(x,z,held.has('shift')||Math.hypot(side,ahead)>.914||!!sticks?.sprint,yaw,pitch);
+      const touchRun=toggle()&&api.journey?.walking?latched:Math.hypot(side,ahead)>.914;
+      api.input(x,z,held.has('shift')||touchRun||!!sticks?.sprint,yaw,pitch);
       return;
     }
     if(yaw||pitch)api.rotate(yaw*dt*1.71,pitch*dt*1.26);
@@ -193,11 +201,12 @@ export function firstPersonControls(pad,active,renderer,free){
     move(.077);
     frame=requestAnimationFrame(update);
   }
-  function stop(){
+  function stop(release=false){
+    if(release!==true)sprint(false);
     if(frame)cancelAnimationFrame(frame);
     renderer()?.steering?.(false);
     if(free()&&(frame||held.size||pointer!==null))renderer()?.action('halt');
-    frame=0;held.clear();
+    frame=0;held.clear();physical.clear();
     pointer=null;sticks=null;side=ahead=0;
     pad.firstElementChild.style.transform='';
     pad.classList.remove('moving');
@@ -218,10 +227,13 @@ export function firstPersonControls(pad,active,renderer,free){
   });
   pad.addEventListener('pointermove',steer);
   for(const name of ['lostpointercapture','pointercancel','pointerup']){
-    pad.addEventListener(name,e=>{if(e.pointerId===pointer)stop()});
+    pad.addEventListener(name,e=>{if(e.pointerId===pointer)stop(name==='pointerup')});
   }
   window.addEventListener('keyup',e=>{
-    if(held.delete(keyOf(e))&&free()&&active())move(0);
+    const code=e.code||keyOf(e),key=physical.get(code);
+    physical.delete(code);
+    if(key==='shift'&&toggle())return;
+    if(held.delete(key)&&free()&&active())move(0);
   });
   window.addEventListener('mousemove',e=>{
     if(!document.pointerLockElement||!active())return;
@@ -237,9 +249,13 @@ export function firstPersonControls(pad,active,renderer,free){
       if(sticks)start();
       else if(!held.size&&pointer===null)stop();
     },
-    press(key){
+    press(key,e){
       if(!active()||!keys.includes(key)&&!(free()&&key==='shift'))return false;
-      held.add(key);start();return true;
+      if(e?.repeat)return true;
+      physical.set(e?.code||key,key);
+      if(key==='shift'&&toggle()&&held.has(key))held.delete(key);
+      else held.add(key);
+      start();return true;
     }
   };
 }
