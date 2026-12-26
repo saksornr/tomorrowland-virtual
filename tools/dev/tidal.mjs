@@ -104,6 +104,7 @@ try{
       const stops=[.8,5.5,9.7,14.5,18.5,29.95];
       let last=performance.now(),time=0;
       const origin=last,scene=tmr.gpu,draw=scene?.draw;
+      if(bench)scene.rays.profile=true;
       const stamp=()=>{const now=performance.now();samples.push(now-last);last=now};
       // Input callbacks can integrate motion between frames. Count actual
       // scene renders instead of those extra simulation steps.
@@ -140,7 +141,8 @@ try{
       if(scene)scene.draw=draw;
       await Promise.all(shots);
       samples.shift();samples.sort((a,b)=>a-b);
-      return {frames:samples.length,p50:samples[Math.floor(samples.length*.5)],
+      const gpuMs=bench?{geometry:scene.timings,reflections:scene.rays.status.timings,post:scene.post.timings}:null;
+      return {gpuMs,frames:samples.length,p50:samples[Math.floor(samples.length*.5)],
         p95:samples[Math.floor(samples.length*.95)],poses,bytes:window.video?.length};
     },{clip,bench});
     runs.push(result);

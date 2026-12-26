@@ -19,7 +19,7 @@ import {rake} from '../dist/geography.js';
 import {stages} from '../dist/data.js';
 import {solve} from '../dist/skeleton.js';
 import {handFrame} from '../dist/palms.js';
-import {audience} from '../dist/crowd.js';
+import {audience,crowdDetail} from '../dist/crowd.js';
 import {castLayer,castShadows} from '../dist/castlight.js';
 import {worldUniforms} from '../dist/lighting.js';
 import {startingSpot,eyes} from '../dist/attendee.js';
@@ -556,6 +556,23 @@ for(const [i,a] of forward.entries()){
   close(a.behind*b.behind,0);
   close(a.pan*a.pan+(a.behind+b.behind)**2,1);
 }
+// A camera bob at a boundary must not swap the guest's mesh every frame.
+for(const [boundary,low,high] of [[14,4,0],[23,0,1],[46,1,2],[101,2,3]]){
+  const choose=(scale,last)=>crowdDetail(boundary*scale,last,23,46,101,true,false);
+  assert.equal(choose(.99,-1),low);
+  assert.equal(choose(1,-1),high);
+  for(const start of [low,high]){
+    let level=start;
+    for(let frame=0;frame<60;frame++)level=choose(1+.05*Math.sin(frame),level);
+    assert.equal(level,start);
+  }
+  assert.equal(choose(1.07,low),high);
+  assert.equal(choose(.93,high),low);
+}
+assert.equal(crowdDetail(200,4,23,46,101,false,false),3);
+assert.equal(crowdDetail(200,3,23,46,101,true,true),2);
+assert.equal(crowdDetail(8,4,23,46,101,false,false),0);
+
 console.log('Character meshes, facial poses, foot contacts, crossing paths and crowd response passed.',{
   holds,turns,guests:active.length,claps:heard,steps:forward.length,maxDegreesPerFrame:Math.round(worst*1800/PI)/10
 });

@@ -661,7 +661,8 @@ const vertex=head+tidalGuests+`
              (.091*sunlight+visibleRim*.13)*sky;
     moon+=gel*diffuse*(.39+.66*band);
     float blueWash=tidalWash(world);
-    stageRim+=vec3(.036,.278,.422)*blueWash*visibleRim*shoulder;
+    float pearlFacing=sat(.35+.65*dot(N,tidalEdge(world,blueWash)));
+    stageRim+=vec3(.036,.278,.422)*blueWash*visibleRim*shoulder*pearlFacing;
     moon+=vec3(.013,.109,.191)*blueWash*(1.-.5*sky);
     vec3 litCloth=albedo*moon+glint+stageRim;
     // Grazing fibres reflect the key above the darker mass of the hair.
@@ -864,6 +865,17 @@ function shadows(zones,uniforms){
       #endif
       gl_FragColor=vec4(.033,.016,.07,a);}`}));
 }
+// Keep the current mesh within 6% of either side of a boundary. Batch 4
+// is the smallest silhouette, so it sits below batch 0 in detail order.
+export function crowdDetail(height,last,far,mid,near,tiny,mixing){
+  const prior=last===4?-1:last;
+  const threshold=(size,level)=>size*(last===-1?1:prior>=level?.94:1.06);
+  if(tiny&&height<threshold(14,0))return 4;
+  if(height<threshold(far,1))return 0;
+  if(height<threshold(mid,2))return 1;
+  return mixing||height<threshold(near,3)?2:3;
+}
+
 export function audience(scene,field,uniforms,terrain,counters=[],people=null){
   const zones=distribute(field,counters,terrain);
   shadeCrowd(zones[0].concat(zones[6]),stages[0]);
@@ -979,6 +991,8 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
       crew[k+34]=(uniforms.motion?.value??0)*strength*clamp(t*3.28)*clamp((2.39-t)*2.1);
     }
   }
+  const detail=regions.map(data=>new Int8Array(data.length/stride));
+  let previousMode=-1;
   const draw=(camera,quality,concert,visitor=null,travel=false,mixing=false,anchor=camera.position)=>{
     const pov=!!visitor;
     const player=visitor?.mode?visitor:null;
@@ -1006,6 +1020,11 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
     const planes=frustum.planes;
     const armX=(player?.x??eye.x)-eye.x,armZ=(player?.z??eye.z)-eye.z;
     const armSq=armX*armX+armZ*armZ;
+    const mode=quality*16+(concert?8:0)+(travel?4:0)+(mixing?2:0)+(pov?1:0);
+    if(mode!==previousMode){
+      for(const levels of detail)levels.fill(-1);
+      previousMode=mode;
+    }
     const far=[27,23,18][quality],mid=[64,46,39][quality],near=[143,101,82][quality];
     for(const [i,data] of regions.entries()){
       if(i!==0&&((i===6)!==concert))continue;
@@ -1034,7 +1053,9 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null){
         // above the row in front. Size detail to that visible silhouette
         // and reserve individual facial geometry for the eye-level lens.
         const height=uniforms.pixels.value*h*(mixing?.661:1)/Math.max(.17,depth);
-        const lod=(travel||mixing)&&height<14?4:height<far?0:height<mid?1:mixing||height<near?2:3;
+        const index=k/stride;
+        const lod=crowdDetail(height,detail[i][index],far,mid,near,travel||mixing,mixing);
+        detail[i][index]=lod;
         // A recorded wave crosses every row. Keep its participants out
         // of the Lite scenery cache even when the lens is stationary.
         const layer=quality!==0||mixing||i===5||k%(stride*5)===0||depth<1.92?0:1;

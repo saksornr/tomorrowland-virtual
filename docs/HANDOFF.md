@@ -3,6 +3,9 @@
 The six handoff workstreams are integrated. The site serves `dist/` directly.
 Vercel builds production from `main` at [tomorrowland.saksorn.com](https://tomorrowland.saksorn.com/).
 
+The [four-week Steam plan](REALISM.md) covers campaign development and release gates.
+The [rendering notes](RENDERING.md) track the crowd and reflection work on `develop`.
+
 ## Local preview · Tidal at sunset
 
 Production remains at `b61fad0`. The [Tidal plan and results](PLAN.md) cover

@@ -1,3 +1,4 @@
+import {session} from './session.js';
 import {stages,cameraList,POV,DESK} from './data.js';
 import {lightDesk} from './show.js';
 import {savePhoto} from './journal.js';
@@ -20,7 +21,7 @@ import {displayTime,minuteOf,nearestLight,readTime,timeLink} from './daylight.js
 const $=id=>document.getElementById(id);
 const doc=document,body=doc.body,panel=$('panel'),pop=$('pop'),seek=$('seek');
 let canvas=$('island');
-const storage={
+const storage=session.storage??{
   get(key){try{return JSON.parse(localStorage.getItem('tmr.'+key))}catch{return null}},
   set(key,v){try{localStorage.setItem('tmr.'+key,JSON.stringify(v));return true}catch{return false}}
 };
@@ -943,9 +944,11 @@ function padPress(key){
   else if(stage===-1&&(key===0||key===9)&&view.journey)explore();
 }
 gamepad({
-  active:()=>!still&&view&&!social.active()&&panel.hidden&&pop.hidden&&(roaming||closeView()),
+  active:()=>!session.menu?.consuming&&!still&&view&&!social.active()&&panel.hidden&&pop.hidden&&(roaming||closeView()),
   mode:()=>roaming?view?.journey?.mode:'',
-  move:walking.gamepad,press:padPress,sample:roamKeys.sample
+  move:walking.gamepad,
+  press:key=>{if(!session.menu||!session.menu.consuming&&key!==9)padPress(key)},
+  sample:pad=>roamKeys.sample(session.menu?.consuming?null:pad)
 });
 function followLocation(){
   syncSetLink();social.reset();
@@ -1082,6 +1085,7 @@ async function load(allowWebGPU=true){
   if(facingCrowd)view.faceCrowd(true,true);
   if(initial.quality!==config.quality)view.quality(config.quality);
   if(initial.tracing!==config.tracing)view.tracing(config.tracing);
+  if(session.menu?.active)session.pause(true);
   if(initial.wet!==config.wet)view.wet(config.wet);
   if(initial.reduced===config.motion)view.motion(config.motion);
   if(initial.sync!==config.sync)view.sync(config.sync);
@@ -1115,5 +1119,14 @@ function gallery(){
   if(body.dataset.panel==='guide'){dismiss();tab('guide')}
   toast('Gallery view · 3D is unavailable here');
 }
+session.pause=paused=>{
+  if(paused){
+    halt();
+    if(doc.pointerLockElement)doc.exitPointerLock();
+    if(view?.world?.enabled)view.world.save();
+  }
+  view?.pause?.(paused||!panel.hidden);
+  surroundings.focus(!paused&&(roaming||closeView()));
+};
 bindCanvas(canvas);
 load().catch(error=>{console.warn('Using festival gallery',error);gallery()});

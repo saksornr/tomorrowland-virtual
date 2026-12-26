@@ -532,7 +532,7 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
   }
   renderOver(encoder,list,camera,views,{width,height,jitter=[0,0],moment=0,linear=false,now=null,last=null}){
     const pass={formats:[formats.color],depth:true,upward:false,width,height,mode:0,camera,tag:'over',jitter:[2*jitter[0]/width,-2*jitter[1]/height],moment,linear,now,last,key:'over'};
-    const e=encoder.beginRenderPass({label:'Transparent',colorAttachments:[{view:views.color,loadOp:'load',storeOp:'store'}],
+    const e=encoder.beginRenderPass({label:'Transparent',...this.timing?.('transparent'),colorAttachments:[{view:views.color,loadOp:'load',storeOp:'store'}],
       depthStencilAttachment:{view:views.depth,depthLoadOp:'load',depthStoreOp:'store'}});
     this.draw(e,list,pass);
     e.end();
@@ -544,7 +544,7 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
     camera.layers.mask=mask;
     const pass={formats:[formats.color],depth:false,upward:false,width,height,mode:0,camera,tag:'beams',
       jitter:[2*jitter[0]/width,-2*jitter[1]/height],moment,linear:false,key:'beams'};
-    const e=encoder.beginRenderPass({label:'Beams',colorAttachments:[{view,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]}]});
+    const e=encoder.beginRenderPass({label:'Beams',...this.timing?.('beams'),colorAttachments:[{view,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]}]});
     this.draw(e,[...lists.opaque,...lists.transparent],pass);
     e.end();
   }

@@ -120,20 +120,30 @@ export class Run{
   }
 
   // Progress --------------------------------------------------------------
-  begin(){
+  begin(resume=null){
+    if(resume){
+      this.index=resume.index-1;
+      this.elapsed=resume.elapsed;
+      this.skipped=resume.skipped;
+      if(resume.route)this.flags.drum=resume.route;
+    }
     for(const s of this.def.scene??[])this.put(s.id,s.x,s.z,{...s,keep:true});
-    this.advance();
+    this.advance(!!resume);
     this.refresh();
-    this.emit('started',{reward:this.def.reward});
+    this.emit('started',{reward:this.def.reward,resumed:!!resume});
   }
-  wanted(d){return !d.if||this.flags[d.if[0]]===d.if[1]}
-  advance(){
+  wanted(d){
+    if(d.fact&&this.hooks.fact?.(d.fact[0])!==d.fact[1])return false;
+    return !d.if||this.flags[d.if[0]]===d.if[1];
+  }
+  advance(resuming=false){
     do this.index++;while(this.index<this.def.steps.length&&!this.wanted(this.def.steps[this.index]));
     this.fails=0;
     if(this.index>=this.def.steps.length){this.finish();return}
     const {me}=this;
     this.at={x:me.x,z:me.z,yaw:me.yaw,ride:me.riding?me.ride?.kind:null};
     this.enter();
+    if(this.data.checkpoint&&!resuming)this.hooks.checkpoint?.(this);
   }
   enter(){
     const d=this.def.steps[this.index];
@@ -141,11 +151,18 @@ export class Run{
     this.gather(d.cast);
     if(d.cue)this.hooks.cue?.(d.cue,this);
     this.step=steps[d.do](this,d.panel?{...d,panel:this.panels[d.panel]}:d);
-    if(d.prop&&(d.do==='hold'))this.carry(d.prop);
+    if(d.prop&&(d.do==='hold'||d.do==='lose'))this.carry(d.prop);
     this.time=this.limit(d.time);
     this.last={x:this.me.x,z:this.me.z};
     this.state=this.current.state='active';this.current.reason='';
     this.step.enter?.();
+    if(d.checkpoint){
+      // Security can send both events on the same frame. The first one
+      // tears down this step, including these two subscriptions.
+      const caught=()=>this.fail('Security stopped the job');
+      this.listen('confiscate',caught);
+      this.listen('busted',caught);
+    }
   }
   exit(){
     const {step}=this;
@@ -168,6 +185,7 @@ export class Run{
     if(this.state!=='active'||this.over)return;
     this.fails++;
     this.exit();this.talk.clear();
+    if(this.data.checkpoint)this.gather();
     // What this step has put out comes back with the next attempt.
     for(const t of [...this.things])if(t.step===this.index)this.drop(t.mesh);
     this.state=this.current.state='failed';this.current.reason=reason;
@@ -178,17 +196,20 @@ export class Run{
   }
   // Back to where the current step began.
   retry(){
-    if(this.state!=='failed'||this.world.player.down>0)return false;
+    if(this.state!=='failed'||this.world.player.down>0||this.world.byId.heat?.custody?.active)return false;
     const {me,at}=this;
     if(Math.hypot(me.x-at.x,me.z-at.z)>.5||!(me.walking||me.riding)){
-      me.reset(at);
-      if(at.ride&&!this.world.byId.vehicles?.busy)this.world.byId.vehicles?.spawn?.(at.ride,at.x,at.z,at.yaw);
+      if(this.data.checkpoint)this.hooks.restore?.();
+      else{
+        me.reset(at);
+        if(at.ride&&!this.world.byId.vehicles?.busy)this.world.byId.vehicles?.spawn?.(at.ride,at.x,at.z,at.yaw);
+      }
     }
     this.enter();this.refresh();
     return true;
   }
   skip(){
-    if(this.state!=='failed'||this.fails<patience)return false;
+    if(this.state!=='failed'||this.fails<patience||this.world.byId.heat?.custody?.active)return false;
     this.skipped++;
     // A choice cannot be skipped, so take the first answer.
     this.state=this.current.state='active';

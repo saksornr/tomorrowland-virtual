@@ -373,15 +373,20 @@ export async function start(canvas,{width=320,height=180,quality='1',scene:kind=
     props:[[0,.55,2.6],[0,.12,-1]]
   };
   // Compare the pass with the reference, over the pixels that trace.
-  async function compare(){
+  async function compare(breakdown=false){
     const [a,b]=[await floats('reflection'),await floats('truth')];
+    const buckets=[0,.05,.25,1].map(min=>({min,pixels:0,sum:0,reference:0}));
     let n=0,sumA=0,sumB=0,error=0;
     for(let i=0;i<a.length;i+=4){
       if(!(b[i+3]>0)||a[i+3]<.99)continue;
       const y=(c,i)=>.2126*c[i]+.7152*c[i+1]+.0722*c[i+2],p=y(a,i),q=y(b,i);
+      if(breakdown){
+        const bucket=buckets[q<.05?0:q<.25?1:q<1?2:3];
+        bucket.pixels++;bucket.sum+=p;bucket.reference+=q;
+      }
       n++;sumA+=p;sumB+=q;error+=Math.abs(p-q)/(q+.02+.1*Math.max(p,q));
     }
-    return {pixels:n,mean:sumA/n,truth:sumB/n,error:error/n};
+    return {pixels:n,mean:sumA/n,truth:sumB/n,error:error/n,...(breakdown?{buckets}:{})};
   }
   // How much a still picture moves from one frame to the next.
   async function flicker(frames=6){

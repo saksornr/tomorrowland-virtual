@@ -1,0 +1,7 @@
+.island-slot{display:flex;align-items:center;gap:6px;border-bottom:1px solid #ffffff21;padding:9px 0}
+.island-slot button{min-width:42px;min-height:44px;display:grid;place-items:center;border-radius:12px}
+.island-slot button:first-child{flex:1;text-align:left;display:block;line-height:1.6;padding:6px 12px}
+.island-slot small{letter-spacing:.05em;color:#ffda9b}
+.island-slot strong{font-size:16px}
+.island-slot button:is(:hover,:focus-visible){background:#ffffff1c}
+.island-slot [aria-pressed=true]{color:#ffca74;background:#ffca741e}

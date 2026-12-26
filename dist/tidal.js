@@ -1,8 +1,10 @@
 // Pure shader functions. The surface pass and the island BVH use the same
 // positions, colours and animation clock, including rays that miss the screen.
-export const tidalShader=`
+const tidalGeometry=`
   vec3 tidalAxis(){return vec3(sin(-.34),0.,cos(-.34));}
   vec3 tidalCenter(){return vec3(13.35,2.532,-.05)+tidalAxis()*.40;}
+`;
+export const tidalShader=tidalGeometry+`
   vec2 tidalPlane(vec3 p){
     vec3 axis=tidalAxis();
     return vec2(dot(p,vec3(axis.z,0.,-axis.x)),p.y);
@@ -88,7 +90,15 @@ export const tidalShader=`
 
 // Fade through the same pool of light on the near, middle and distant
 // guest rigs. The upward bounce cools cloth while lanterns still warm faces.
-export const tidalGuests=`
+export const tidalGuests=tidalGeometry+`
+  // The pearl lights opposite shoulders on opposite sides of the apron.
+  vec3 tidalEdge(vec3 p,float wash){
+    vec3 axis=normalize(vec3(.862,.253,-.476));
+    if(wash<=0.)return axis;
+    vec3 source=tidalCenter()-p;
+    source.y=max(.25,source.y);
+    return normalize(mix(axis,normalize(source),wash));
+  }
   float tidalWash(vec3 p){
     vec2 d=p.xz-vec2(12.39,2.66);
     float d2=dot(d,d);

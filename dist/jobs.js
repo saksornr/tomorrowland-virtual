@@ -3,6 +3,7 @@
 // hooks, world markers/blips, and persistent saves.
 import {story,byId,locals as homeSpots,threads} from './missions.js';
 import {Run} from './job-run.js';
+import {checkpoint,resumePoint,restorePosition} from './job-checkpoint.js';
 import {Actor,named,isFriend,post,present} from './job-cast.js';
 import {Markers,Gates,hues} from './job-marker.js';
 import {obstacle,whole} from './job-rules.js';
@@ -54,6 +55,7 @@ export const jobs=world=>{
   const counters={played:0,failed:0,skipped:0,replays:0,earned:0};
   const locals=new Map();
 
+  let pending=null;
   let seed=1,entered=false,run=null,markers=null,gates=null,previousAct=null;
 
   // Raise both arms while carrying a job prop on foot.
@@ -106,24 +108,48 @@ export const jobs=world=>{
     return fresh;
   }
 
+  // Only publish compact facts. The underlying events can contain actors,
+  // scenes or mutable vehicle instances that should never be persisted.
+  /** @param {{kind:'alarm',stars:number}|{kind:'witness',action:string,x:number,z:number}|
+   * {kind:'delivery',route:string}|{kind:'venue',venue:string,cue:string}} event */
+  function report(event){
+    if(run)world.emit('campaign',{job:run.def.id,...event});
+  }
+  world.on('heat',e=>report({kind:'alarm',stars:e.stars}));
+  world.on('hushed',e=>report({kind:'witness',action:e.kind,x:e.x,z:e.z}));
+
+  const payout=def=>done.has(def.id)?def.replayReward??Math.max(15,Math.round(def.reward*.4)):def.reward;
+
   const hooks={
+    fact:key=>flags[key],
+    restore:()=>restorePosition(world,pending),
+    checkpoint(active){
+      pending=checkpoint(active);
+      world.save();
+      if(pending.id==='receipt')report({kind:'delivery',route:pending.route});
+    },
     cue(cue,activeRun){
       if(cue==='dark')world.toast('The power just went out!');
       else if(cue==='show')world.toast('MainStage is back on!');
       world.emit('cue',{id:cue,job:activeRun.def.id});
+      report({kind:'venue',venue:'mainstage',cue});
     },
     done(finished){
       const {def}=finished;
       const first=!done.has(def.id);
+      const reward=def.reward;
       done.add(def.id);
-      const reward=first?def.reward:Math.max(15,Math.round(def.reward*.4));
       const elapsed=Math.max(.1,finished.elapsed);
       const prevBest=best.get(def.id);
       if(prevBest==null||elapsed<prevBest)best.set(def.id,Math.round(elapsed*100)/100);
       const earned=medalFor(def,elapsed,finished.skipped);
       const prevMedal=medals.get(def.id);
       if(!prevMedal||medalRank[earned]>medalRank[prevMedal])medals.set(def.id,earned);
-      for(const [k,v] of Object.entries(finished.flags)){
+      // Only explicit choices become campaign facts. Scoring variables
+      // such as cargo condition remain local to the attempt.
+      if(first)for(const step of def.steps){
+        if(step.do!=='choose')continue;
+        const k=step.flag,v=finished.flags[k];
         if(/^[a-z0-9_]+$/i.test(k)&&(typeof v==='string'||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)))
           flags[k]=v;
       }
@@ -132,7 +158,7 @@ export const jobs=world=>{
       counters.earned+=reward;
       counters.skipped+=finished.skipped;
       if(!first)counters.replays++;
-      run=null;
+      run=null;pending=null;
       if(reward>0)world.pay(reward,def.title);
       else world.save();
       world.emit('job',{id:def.id,kind:'story',state:'done',title:def.title,objective:'',
@@ -142,7 +168,7 @@ export const jobs=world=>{
     },
     over(stopped,reason){
       const {def}=stopped;
-      run=null;
+      run=null;pending=null;
       if(reason!=='Left Free Roam'){
         counters.failed++;
         world.save();
@@ -184,6 +210,7 @@ export const jobs=world=>{
   }
 
   function load(saved){
+    pending=null;
     done.clear();best.clear();medals.clear();unlocks.clear();
     for(const k of Object.keys(flags))delete flags[k];
     counters.played=counters.failed=counters.skipped=counters.replays=counters.earned=0;
@@ -215,11 +242,14 @@ export const jobs=world=>{
       for(const k of Object.keys(counters))counters[k]=whole(saved.stats[k],0,1e9,0);
     }
     seed=whole(saved.seed,1,1e9,1);
+    if(done.has('sound1'))unlocks.add('crew_badge');
+    if(done.has('sound1')&&resumePoint(saved.checkpoint,world.field))pending=saved.checkpoint;
   }
 
   function save(){
     return {
       done:[...done],
+      checkpoint:pending,
       best:Object.fromEntries(best),
       medals:Object.fromEntries(medals),
       flags:{...flags},
@@ -237,6 +267,13 @@ export const jobs=world=>{
     gates=new Gates(world);
     previousAct=world.journey.act;
     world.journey.act=carryPose;
+    if(pending){
+      const point=resumePoint(pending,world.field);
+      if(point&&restorePosition(world,point)){
+        launch(byId.get(pending.job),point);
+        world.toast('Resumed '+run.def.title+' · '+run.current.objective);
+      }else pending=null;
+    }
   }
 
   function leave(){
@@ -260,9 +297,13 @@ export const jobs=world=>{
     if(!isUnlocked(def)){world.toast(lockReason(def));return false}
     const blocked=obstacle(world,{job:true,game:true});
     if(blocked){world.toast(blocked);return false}
-    run=new Run(world,def,{locals,seed:seed++,hooks,panels:world.byId.games?.panels??{}});
-    run.begin();
+    launch(def);
     return true;
+  }
+
+  function launch(def,point=null){
+    run=new Run(world,{...def,reward:payout(def)},{locals,seed:point?seed-1:seed++,hooks,panels:world.byId.games?.panels??{}});
+    run.begin(point);
   }
 
   function abandon(){
@@ -355,7 +396,8 @@ export const jobs=world=>{
         giverName:giverName(def),
         detail:def.summary,
         brief:def.summary,
-        reward:def.reward,
+        reward:payout(def),
+        choices:def.steps.filter(d=>d.do==='choose').map(d=>({id:d.flag,values:d.options.map(o=>o.value)})),
         needs:def.needs??[],
         locked:unlocked?false:lockReason(def),
         available:unlocked,

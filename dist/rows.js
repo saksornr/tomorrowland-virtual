@@ -111,7 +111,7 @@ const vertex=head+tidalGuests+outputs+`
     lit+=bounce*bounce*.524*sat(.85*dot(normalize(vec3(-.836,.563,.559)),N)+.15);
     vec3 edge=mix(mix(vec3(.731,.562,.394),vec3(.372,.581,.979),night),vec3(.126,.893,1.504),blue);
     edge=mix(edge,vec3(.247,.911,1.24),wash);
-    lit+=edge*edge*.163*high*sat(dot(N,normalize(vec3(.862,.253,-.476))));
+    lit+=edge*edge*.163*high*sat(dot(N,tidalEdge(world,wash)));
     illumination=sqrt(max(vec3(.0),lit))*(.671+.329*high)*chart.y;
   }
 `;

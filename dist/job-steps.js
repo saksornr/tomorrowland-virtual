@@ -545,9 +545,10 @@ export const steps={
       offer(j){
         if(picked>=0)return run.talk.active&&j.walking?{label:'Next',distance:0,priority:3,use:()=>run.talk.skip()}:null;
         if(!j.walking||gap(j,at)>.7)return null;
-        // The left half of the view is the first answer.
-        const i=side(j,at.x,at.z)>=0?1:0,o=d.options[Math.min(i,d.options.length-1)];
-        return {label:o.label+(d.options.length>1?' (turn for the other answer)':''),distance:0,priority:3,use:()=>s.choose(Math.min(i,d.options.length-1))};
+        // Divide a full turn equally so every route is accessible with E.
+        const angle=side(j,at.x,at.z);
+        const i=Math.min(d.options.length-1,Math.floor((angle/Math.PI+1)*.5*d.options.length));
+        return {label:d.options[i].label+(d.options.length>1?' (turn to choose)':''),distance:0,priority:3,use:()=>s.choose(i)};
       },
       update:()=>picked>=0&&!run.talk.active};
     return s;

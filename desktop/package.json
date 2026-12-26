@@ -1,0 +1,21 @@
+{
+  "name": "last-set-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "node build.mjs --stage && electron build/app",
+    "build": "node build.mjs",
+    "verify": "node manifest.mjs",
+    "test": "node --test test/*.test.mjs",
+    "smoke": "node test/smoke.mjs",
+    "test:edition": "electron test/edition.cjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.2"
+  }
+}

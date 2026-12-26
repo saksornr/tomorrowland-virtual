@@ -325,7 +325,7 @@ function mistTexture(device){
   return texture;
 }
 // Timestamps around each pass, read back a few frames later.
-function stopwatch(device){
+export function stopwatch(device){
   const most=48,B=GPUBufferUsage;
   const set=device.createQuerySet({label:'Post timing',type:'timestamp',count:most*2});
   const raw=device.createBuffer({label:'Post timing',size:most*16,usage:B.QUERY_RESOLVE|B.COPY_SRC});

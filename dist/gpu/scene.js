@@ -3,7 +3,7 @@
 import {T,clamp,mix} from '../model.js';
 import {FrameBlock,formats,jitterAt} from './frame.js';
 import {createRays} from './rays.js';
-import {createPost} from './post.js';
+import {createPost,stopwatch} from './post.js';
 
 const smoothstep=(a,b,x)=>{
   const t=clamp((x-a)/(b-a));
@@ -34,6 +34,7 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
   const sunDir=new T.Vector3(),forward=new T.Vector3();
   const sunColor=[1,.8,.5],sky=[.3,.4,.6];
   const movers=[];
+  let sceneClock=null;
 
   function destroyTargets(){
     if(targets){
@@ -140,6 +141,11 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
 
     const last=cut?vpNow:vpLast;
     const encoder=device.createCommandEncoder({label:'Frame'});
+    if(rays.profile&&device.features.has('timestamp-query')){
+      sceneClock??=stopwatch(device);
+      sceneClock.begin();
+      renderer.timing=name=>({timestampWrites:sceneClock.time(name)});
+    }
     // Assign the cones to layer 2 before collecting the transparent list.
     // Otherwise the first overlay draws them again while writing their depth input.
     const halfW=Math.ceil(w/2),halfH=Math.ceil(h/2);
@@ -168,6 +174,10 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
 
     renderer.renderOver(encoder,lists.transparent,camera,views,{width:w,height:h,jitter,moment,linear:true,now:vpNow,last});
 
+    if(renderer.timing){
+      renderer.timing=null;
+      sceneClock.end(encoder);
+    }
     const output=renderer.context.getCurrentTexture().createView();
     post.encode(encoder,{
       frame,color:views.color,depth:views.depth,normal:views.normal,velocity:views.velocity,
@@ -190,10 +200,12 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
     draw,
     resetCut(){forceCut=true},
     rays,post,frame,
+    get timings(){return sceneClock?.results??null},
     destroy(){
       if(destroyed)return;
       destroyed=true;
       destroyTargets();
+      sceneClock?.destroy();
       rays.destroy();
       post.destroy();
       frame.buffer.destroy();

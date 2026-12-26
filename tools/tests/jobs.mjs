@@ -207,6 +207,7 @@ const journeyOf=world=>world.journey;
   const j=world.byId.jobs;
   assert(j.start('sound2'));
   startTalk(j,world,run);
+  assert(j.choose(0));skipTalk(j,world,run);run(.05,30);
   // goto step
   moveTo(journey,-2.6,7.4);run(.1,30);
   // Fail follow step 3 times by standing right beside the trolley to get spotted.
@@ -391,6 +392,154 @@ const journeyOf=world=>world.journey;
   assert.equal(j.blips().length,3);
   assert(typeof beforeAct==='function'||beforeAct==null);
   assert(beforeChildren>=0);
+}
+
+// Checkpoint tests use the same sandbox snapshot a new process would see.
+// Never call leave before restoring the next process.
+function drumWorld(saved={jobs:{done:['sound1']}}){
+  const w=createWorld({only:[jobs],saved:structuredClone(saved)});
+  return {...w,j:w.world.byId.jobs};
+}
+function reopen(w,id){
+  assert.equal(w.j.active.data.checkpoint,id);
+  const saved=w.store.get('sandbox');
+  assert.equal(saved.jobs.checkpoint.id,id);
+  const next=drumWorld(saved);
+  assert.equal(next.j.active.data.checkpoint,id);
+  assert.equal(next.j.current.objective,w.j.current.objective);
+  assert.equal(next.j.active.flags.drum,w.j.active.flags.drum);
+  assert.equal(next.world.puppets.list.size,w.world.puppets.list.size);
+  return next;
+}
+function recoverDrum(choice,saved){
+  let w=drumWorld(saved);
+  assert(w.j.start('sound2'));
+  w=reopen(w,'briefing');
+  startTalk(w.j,w.world,w.run);
+  w=reopen(w,'plan');
+  assert.equal(w.j.current.options.length,3);
+  assert(w.j.choose(choice));
+  skipTalk(w.j,w.world,w.run);
+  if(choice===0){
+    w=reopen(w,'intercept');
+    moveTo(w.journey,-2.6,7.4);w.run(.05);
+    w=reopen(w,'tail');
+    // Trail the trolley at a safe distance, stopping whenever it stops.
+    for(let i=0;i<1200&&w.j.active.data.do==='follow';i++){
+      const t=w.j.current.target,dx=w.journey.x-t.x,dz=w.journey.z-t.z;
+      const d=Math.hypot(dx,dz);
+      if(d>1.45)moveTo(w.journey,t.x+1.4*dx/d,t.z+1.4*dz/d);
+      w.run(.1);
+      assert.equal(w.j.current.state,'active',w.j.current.reason);
+    }
+    w=reopen(w,'theft');
+  }else if(choice===1){
+    w=reopen(w,'pass');
+    assert(w.j.active.cast.has('steward'));
+    startTalk(w.j,w.world,w.run);
+    w=reopen(w,'signout');
+  }else{
+    w=reopen(w,'circle');
+    moveTo(w.journey,...places.fountain);
+    w.j.offer(w.journey).use();
+    // Use the visible arrow prompts on each beat of the silent 120 BPM clock.
+    for(let i=1;i<=220&&w.j.active.data.do==='dance';i++){
+      w.journey.stop();
+      if(i>=60&&i%15===0){
+        const prompt=w.j.current.objective;
+        w.journey.forward=prompt.includes('up')?1:prompt.includes('down')?-1:0;
+        w.journey.right=prompt.includes('right')?1:prompt.includes('left')?-1:0;
+      }
+      w.run(1/30,30);
+    }
+    assert(w.events.filter(e=>e.type==='beat').length>=4);
+    w=reopen(w,'backstage');
+  }
+  const target=w.j.current.target;
+  moveTo(w.journey,target.x,target.z);
+  w.j.offer(w.journey).use();w.run(.05);
+  if(choice===0){
+    w=reopen(w,'escape');
+    assert(w.j.active.carrying);
+    moveTo(w.journey,0,5);
+    w.run(4.2);
+  }
+  return reopen(w,'handoff');
+}
+
+for(const [choice,route] of ['pursuit','badge','diversion'].entries()){
+  let w=recoverDrum(choice);
+  assert.equal(w.j.flags.drum,undefined);
+  assert(w.j.active.carrying);
+  w.world.emit('confiscate');w.world.emit('busted');
+  assert.equal(w.j.active.fails,1);
+  assert.equal(w.j.active.load,null);
+  assert.equal(w.j.active.off.length,0);
+  assert(w.j.retry());
+  const t=w.j.current.target;
+  travelTo(w.journey,w.run,t.x,t.z);
+  assert.equal(w.events.filter(e=>e.type==='campaign'&&e.kind==='delivery'&&e.route===route).length,1);
+  w=reopen(w,'receipt');
+  skipTalk(w.j,w.world,w.run);
+  assert.equal(w.world.cash,370);
+  assert.equal(w.j.flags.drum,route);
+  assert.equal(w.j.flags.condition,undefined);
+  assert.equal(w.j.save().checkpoint,null);
+  const replay=recoverDrum(1,w.store.get('sandbox'));
+  const gate=replay.j.current.target;
+  travelTo(replay.journey,replay.run,gate.x,gate.z);
+  skipTalk(replay.j,replay.world,replay.run);
+  const final=drumWorld(replay.store.get('sandbox'));
+  assert.equal(final.j.current,null);
+  assert.equal(final.j.flags.drum,route);
+  assert.equal(final.j.save().stats.replays,1);
+  assert.equal(final.j.save().stats.earned,120);
+  assert.equal(final.world.cash,370);
+}
+
+
+// Fleet vehicles round-trip by slot, with no new vehicle or duplicate actor.
+{
+  const a=createWorld({saved:{jobs:{done:['sound1']}}});
+  const garage=a.world.byId.vehicles,ride=garage.call('cart');
+  assert(garage.mount(ride));
+  a.run(.5);
+  assert(a.world.byId.jobs.start('sound2'));
+  const saved=a.store.get('sandbox');
+  const b=createWorld({saved});
+  const j=b.world.byId.jobs;
+  assert.equal(b.world.byId.vehicles.current.slot,ride.slot);
+  b.world.enter();
+  assert.equal(b.world.byId.vehicles.list().filter(v=>v.rider==='visitor').length,1);
+  assert.equal(j.locals.size,2);
+  assert(j.abandon());
+  assert.equal(b.store.get('sandbox').jobs.checkpoint,null);
+  assert.equal(b.world.listeners.get('confiscate').size,0);
+  const cp=saved.jobs.checkpoint;
+  for(const bad of [{job:'fake'},{route:'badge'},{id:'receipt'},{at:{x:100,z:0,yaw:0}},{elapsed:Infinity}]){
+    const invalid=drumWorld({jobs:{done:['sound1'],checkpoint:{...cp,...bad}}});
+    assert.equal(invalid.j.current,null);
+    assert(invalid.j.isDone('sound1'));
+  }
+}
+
+// The real security system must restore an actual alarm. Receiving custody
+// events in succession must remove both the load and the job listener.
+{
+  const checkpoint={job:'sound2',id:'escape',route:'pursuit',at:{x:-14.2,z:1.2,yaw:0},elapsed:68,skipped:0};
+  const {world,events,store}=createWorld({saved:{jobs:{done:['sound1'],checkpoint}}});
+  const {jobs:j,heat}=world.byId;
+  assert(heat.stars>0);
+  assert(j.active.load);
+  world.byId.soakers.confiscate();
+  world.emit('busted');
+  assert.equal(j.active.fails,1);
+  assert(!j.active.load);
+  assert(j.retry());
+  heat.clear();
+  assert(events.some(e=>e.type==='campaign'&&e.kind==='alarm'&&e.stars===0));
+  assert(j.abandon());
+  assert.equal(store.get('sandbox').jobs.checkpoint,null);
 }
 
 console.log('Jobs passed.');

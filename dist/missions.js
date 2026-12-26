@@ -4,6 +4,7 @@
 // A step is {do:kind, text:objective, ...}. `at`, `to` and `of` take [x,z],
 // a name from `places`, or a person. `time` is [seconds on foot, seconds
 // with wheels]. `if:[flag,value]` plays a step only after that choice.
+// `fact:[key,value]` reads a committed choice from an earlier job.
 // Dialogue is [speaker, line]. {cj:for CJ|for anyone else} picks a wording.
 const west=Math.PI/2,east=-Math.PI/2,south=Math.PI;
 
@@ -43,25 +44,44 @@ export const story=[
         ['cj','So can the front row. Half of them just woke up.']]},
       {do:'say',lines:[['cj','That’s the one. Nice hands. Come by later, there’s always something.']]}
     ]},
-  {id:'sound2',thread:'sound',title:'Wrong Drum',giver:'dre',reward:120,needs:['sound1'],
-    summary:'Somebody wheeled a floor tom off the site. Follow the trolley and bring it back.',
+  {id:'sound2',thread:'sound',title:'Wrong Drum',giver:'dre',reward:120,replayReward:0,needs:['sound1'],
+    summary:'Get Dre’s floor tom back. Use your crew badge, start a dance circle or tail the thief.',
     steps:[
-      {do:'talk',to:'dre',lines:[
+      {do:'talk',checkpoint:'briefing',to:'dre',lines:[
         ['dre','You see a drum go past? About this big, gold rim?'],
         ['me','On its own?'],
         ['dre','On a trolley, with a guy in a purple shirt. Left me a note. It just says “upgrade to Nimbus”.'],
         ['me','What’s Nimbus?'],
-        ['dre','A club on a boat. Forty for a lemonade. Go see where he’s taking it. Don’t let him make you.']]},
-      {do:'goto',at:[-2.6,7.4],text:'Get to the path west of the fountain'},
-      {do:'follow',who:'nimbus',prop:'trolley',load:'drum',route:trolley,pace:.23,near:.55,text:'Follow the trolley at a distance',
+        ['dre','A club on a boat. Forty for a lemonade. How do we get the drum back?']]},
+      {do:'choose',checkpoint:'plan',to:'dre',flag:'drum',text:'Choose a way to recover the drum',options:[
+        {label:'Tail the thief',value:'pursuit',lines:[['me','I’ll follow him. Keep the back gate open.']]},
+        {label:'Use the crew badge',value:'badge',lines:[['me','I’ve got a crew pass. Who signs gear out?']]},
+        {label:'Start a dance circle',value:'diversion',lines:[['me','If I draw a crowd, he’ll have to put the drum down.']]}
+      ]},
+
+      {do:'goto',checkpoint:'intercept',if:['drum','pursuit'],at:[-2.6,7.4],text:'Get to the path west of the fountain'},
+      {do:'follow',checkpoint:'tail',if:['drum','pursuit'],who:'nimbus',prop:'trolley',load:'drum',route:trolley,pace:.23,near:.55,text:'Follow the trolley at a distance',
         spotted:'He saw you and left with the drum',
         lines:[['dre','That’s him. If he looks round, stop walking. Or dance. Nobody suspects a dancer.']]},
-      {do:'collect',items:[[-14.2,1.2]],prop:'drum',verb:'Take the drum',crime:'theft',text:'Take the drum back'},
-      {do:'lose',stars:1,text:'Lose security with the drum',lines:[
+      {do:'collect',checkpoint:'theft',if:['drum','pursuit'],items:[[-14.2,1.2]],prop:'drum',verb:'Take the drum',crime:'theft',text:'Take the drum back'},
+      {do:'lose',checkpoint:'escape',if:['drum','pursuit'],stars:1,prop:'drum',text:'Lose security with the drum',lines:[
         ['nimbus','Hey! That’s stolen property!'],
         ['me','Yeah. By you.']]},
-      {do:'deliver',to:'dre',prop:'drum',text:'Bring the drum back to the gate',care:.7},
-      {do:'say',radio:false,lines:[
+
+      {do:'talk',checkpoint:'pass',if:['drum','badge'],to:'steward',cast:[['steward','tent',south,'fold']],
+        text:'Show your crew badge at the security tent',lines:[
+          ['me','Cable crew. We’re missing a floor tom. Gold rim.'],
+          ['steward','Gold rim? Someone tried to sign it out as a boat repair. Go check the patch box.']]},
+      {do:'collect',checkpoint:'signout',if:['drum','badge'],items:[places.patch],prop:'drum',verb:'Sign out the drum',text:'Collect the drum at the MainStage patch box'},
+
+      {do:'dance',checkpoint:'circle',if:['drum','diversion'],at:'fountain',beats:8,level:1,need:.5,
+        cast:[['nimbus',-.52,6.15,east],['june',.52,6.15,west,'cheer'],['tam',0,5.5,south,'cheer']],
+        text:'Dance at the fountain. Hit four of eight arrows'},
+      {do:'collect',checkpoint:'backstage',if:['drum','diversion'],items:[[-.5,6.42]],prop:'drum',verb:'Recover the drum',
+        cast:[['nimbus',-.52,6.15,east,'cheer']],text:'Take the drum while the crew watches the dance'},
+
+      {do:'deliver',checkpoint:'handoff',to:'dre',prop:'drum',text:'Bring the drum back to the gate',fragile:true,care:.7},
+      {do:'say',checkpoint:'receipt',radio:false,lines:[
         ['dre','There she is. They tuned her. Who tunes a drum they stole?'],
         ['me','Is it bad?'],
         ['dre','It’s perfect. I’m so annoyed.']]}
@@ -263,6 +283,8 @@ export const story=[
         each:[null,['bex','It’s purring. One more.'],['bex','That’s cool enough. Breakers next, he’s flipped all four.']]},
       {do:'collect',items:[[-3.2,1.0],[0,2.9],[4.8,2.2],[2.9,5.0]],prop:'lever',keep:true,verb:'Throw the breaker',time:[60,48],text:'Throw the four breakers around the plaza',cast:[['dao','wings',0]],
         each:[['cj','I’ve got lights on the left.'],['dre','Drums are up. I’m playing something. Hurry.'],['kit','Projector’s back. One to go.']]},
+      {do:'say',fact:['vance','poster'],lines:[['toni','Look at the front row. They’ve all got copies of that photo. He can’t slip away.']]},
+      {do:'say',fact:['vance','security'],lines:[['toni','Security matched your picture. They’ve got a steward at every exit.']]},
       {do:'choose',to:[0,1.0],flag:'end',text:'Face Vance at the foot of the stage',
         cast:[['dao','wings',0],['vance',0,.95,south,'fold'],['nimbus3',-.32,.9,south,'fold'],['nimbus2',.32,.9,south,'fold']],
         lines:[['vance','You again. You know what a last song is worth? Everyone leaves happy. Nobody buys a boat.'],
