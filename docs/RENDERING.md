@@ -431,3 +431,92 @@ The High garden, lamp and tree views had the same draw counts on each backend be
 ### Light bars at the gate
 
 The glint shader maps point coordinates to −1…1. At the horizontal sprite edge the streak contributes `0.3 × exp(−6) = 0.000744` and all lobes together contribute 0.002015 before tint. Disabling all glints left the bright paving bars in place. Disabling the paving reflection removed them. A separate straight amber edge across guests disappeared when the job marker columns alone were hidden. In the 480 × 270 WebGL 2 gate image, the 10 × 16 patch at (440, 155) changed by 42.95 mean absolute luma with columns hidden and 2.77 with glints hidden. The lamp sprite was left unchanged.
+
+### World submission and guest updates, Sprint 6
+
+All arrows compare `bb54741` with the world and WebGPU device changes. The browser comparison held view, resolution policy and post-processing at the baseline. The first Lite gate profile submitted 458 draws and 1,925,702 triangles on WebGL 2. Island geometry accounted for about a million triangles and the instanced audience for about 429,000. Guest selection and packing dominated CPU work in most views. Tidal on Ultra spent most of its time animating nearby guests.
+
+The static test uses a 59° first-person camera with the island, rides, stages and reliefs, excluding the concert deck. Its budgets live in `tools/tests/render-work.mjs`. Packing same-material index ranges and trimming the invisible ends of dense cells leaves vertex data and bake order intact. Each camera chooses its own ranges, including the sun. Travel detail keeps its size thresholds with a 6% return margin. No extra occlusion queries or mesh simplification were used. Animated silhouettes, cutouts and reflections need conservative coverage. Persistent render bundles would need invalidation on changing camera ranges, geometry streaming and uniform offsets.
+
+| Static view | Draws | Triangles |
+| --- | --- | --- |
+| Gate | 221 → 52 | 1,027,845 → 964,441 |
+| MainStage | 144 → 50 | 701,332 → 592,424 |
+| Tidal | 95 → 41 | 314,534 → 172,220 |
+| Grove | 107 → 42 | 471,090 → 284,872 |
+
+#### Browser counters
+
+Chromium with SwiftShader via `tools/browser.mjs`, 320 × 180 CSS pixels, seed 8118, first person, sunset, paused, reduced motion, tracing off. The route started at the gate, then visited MainStage (0, 2, yaw 0), Tidal (11.7, 3.4, −0.43), Grove (−11.7, 2.72, 0.14) and MainStage again at five stars. Each stop advanced 40 ticks at 60 Hz and cycled through Lite, High and Ultra. Counts cover the 15th forced submission per preset to allow incremental vehicle builds to settle. Counts can vary from the first frame.
+
+WebGL 2 used renderer totals across passes and intercepted program changes and buffer writes. WebGPU counted encoder draws including post-processing and two triangles per point billboard. Buffer bytes include buffer allocation uploads and subrange writes, excluding textures. The counter run intercepted draws before rasterization and skipped WebGPU submission. A separate image run completed real draws. These figures measure work submitted by JS and give no hardware frame rate.
+
+Summing one submission from each of the 15 cases, WebGL 2 sent 29.3% fewer draws and 8.1% fewer triangles. The number of program changes stayed the same. Stationary crowd data accounts for much of the 99.1% reduction in WebGL buffer traffic. A moving camera can change many more rows.
+
+##### WebGL 2
+
+| View | Draws | Triangles | Program sets | Buffer bytes |
+| --- | --- | --- | --- | --- |
+| Gate Lite | 472 → 285 | 1,939,742 → 1,860,711 | 37 → 37 | 617,186 → 23,010 |
+| Gate High | 523 → 336 | 2,074,523 → 1,995,516 | 54 → 54 | 599,745 → 5,857 |
+| Gate Ultra | 567 → 380 | 2,203,887 → 2,124,892 | 66 → 66 | 594,720 → 1,872 |
+| MainStage Lite | 378 → 245 | 1,706,282 → 1,608,331 | 56 → 56 | 410,440 → 840 |
+| MainStage High | 406 → 273 | 1,773,658 → 1,675,731 | 69 → 69 | 410,216 → 904 |
+| MainStage Ultra | 425 → 292 | 1,966,420 → 1,868,505 | 78 → 78 | 409,176 → 904 |
+| Tidal Lite | 376 → 309 | 1,281,507 → 1,136,836 | 79 → 79 | 70,976 → 0 |
+| Tidal High | 416 → 349 | 1,440,359 → 1,295,808 | 100 → 100 | 70,432 → 0 |
+| Tidal Ultra | 551 → 484 | 2,363,958 → 2,219,983 | 167 → 167 | 71,528 → 840 |
+| Grove Lite | 272 → 190 | 1,157,170 → 883,429 | 36 → 36 | 141,904 → 64 |
+| Grove High | 282 → 200 | 1,186,016 → 912,275 | 38 → 38 | 141,904 → 64 |
+| Grove Ultra | 285 → 203 | 1,277,492 → 1,003,751 | 38 → 38 | 141,904 → 64 |
+| Chase Lite | 379 → 246 | 1,649,506 → 1,551,555 | 57 → 57 | 412,972 → 3,372 |
+| Chase High | 403 → 270 | 1,702,578 → 1,604,651 | 68 → 68 | 412,748 → 3,436 |
+| Chase Ultra | 425 → 292 | 1,828,016 → 1,730,101 | 77 → 77 | 411,708 → 3,436 |
+
+##### WebGPU
+
+Across the same cases WebGPU sent 28.0% fewer draws, 7.9% fewer triangles and 61.0% fewer buffer bytes. Pipeline, bind group and vertex buffer sets fell by 14.4%, 23.0% and 49.3% respectively. For every case, the difference between encoder counts and the device renderer totals matched the fullscreen draws, each one triangle.
+
+| View | Draws | Triangles | Pipeline sets | Buffer bytes | Group sets | Vertex buffer sets |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gate Lite | 492 → 305 | 1,991,380 → 1,912,349 | 63 → 62 | 813,896 → 160,840 | 662 → 445 | 2,402 → 1,021 |
+| Gate High | 542 → 355 | 2,126,228 → 2,047,221 | 91 → 83 | 851,108 → 198,340 | 755 → 538 | 2,547 → 1,168 |
+| Gate Ultra | 586 → 399 | 2,255,640 → 2,176,645 | 111 → 97 | 898,704 → 246,976 | 831 → 614 | 2,706 → 1,326 |
+| MainStage Lite | 398 → 265 | 1,752,912 → 1,654,961 | 97 → 84 | 644,280 → 192,696 | 596 → 438 | 1,770 → 775 |
+| MainStage High | 425 → 292 | 1,820,411 → 1,722,484 | 117 → 99 | 675,032 → 223,736 | 649 → 492 | 1,843 → 851 |
+| MainStage Ultra | 444 → 311 | 2,013,211 → 1,915,296 | 130 → 108 | 702,664 → 252,408 | 684 → 527 | 1,913 → 921 |
+| Tidal Lite | 396 → 329 | 1,328,157 → 1,183,486 | 143 → 117 | 387,760 → 287,856 | 637 → 533 | 1,666 → 1,081 |
+| Tidal High | 435 → 368 | 1,487,024 → 1,342,473 | 179 → 144 | 453,776 → 354,416 | 714 → 610 | 1,809 → 1,228 |
+| Tidal Ultra | 570 → 503 | 2,410,699 → 2,266,724 | 293 → 225 | 702,680 → 603,064 | 971 → 867 | 2,383 → 1,794 |
+| Grove Lite | 292 → 210 | 1,203,778 → 930,037 | 66 → 64 | 284,864 → 111,536 | 453 → 335 | 1,169 → 505 |
+| Grove High | 301 → 219 | 1,232,675 → 958,934 | 71 → 69 | 286,912 → 113,584 | 471 → 354 | 1,176 → 515 |
+| Grove Ultra | 304 → 222 | 1,324,191 → 1,050,450 | 71 → 69 | 288,192 → 114,864 | 476 → 359 | 1,182 → 521 |
+| Chase Lite | 399 → 266 | 1,696,156 → 1,598,205 | 98 → 87 | 638,620 → 187,036 | 597 → 439 | 1,771 → 776 |
+| Chase High | 422 → 289 | 1,749,331 → 1,651,404 | 116 → 101 | 667,324 → 216,028 | 643 → 486 | 1,833 → 841 |
+| Chase Ultra | 444 → 311 | 1,874,847 → 1,776,932 | 129 → 110 | 696,492 → 246,236 | 684 → 527 | 1,905 → 913 |
+
+#### World CPU and allocation
+
+Node 24, shipped walk mesh and decoded cast, 59° lens, motion on. A single process alternated the first build for each of eight pairs of 25 ticks at 60 Hz after 30 warm ticks per preset and view. The chase held five stars by suppressing custody. Columns give median batch means from thread CPU time in microseconds per tick. Update includes journey and world simulation. Frame covers world presentation, including puppets. Audience includes selection, neighbouring guest assignment and instance packing. Animation covers the separate guest rig pass. Heap growth sums positive changes in V8 used heap per tick. This is an allocation proxy sensitive to garbage collection. No browser, renderer or GPU time is included.
+
+Summing the 15 medians, audience selection and packing took 33% less CPU time. The heap growth estimate fell by 45%. Nearby rig animation changed little overall and went up at Tidal on Lite and High. These timings exclude the cost of traversing and submitting the static geometry.
+
+| View | Update µs | Frame µs | Audience µs | Animation µs | Heap bytes |
+| --- | --- | --- | --- | --- | --- |
+| Gate Lite | 392 → 368 | 283 → 304 | 1,275 → 732 | 168 → 139 | 1,005,341 → 424,596 |
+| Gate High | 314 → 382 | 374 → 317 | 1,309 → 705 | 117 → 139 | 1,043,786 → 339,408 |
+| Gate Ultra | 407 → 343 | 484 → 424 | 1,527 → 735 | 188 → 182 | 1,055,336 → 342,518 |
+| MainStage Lite | 335 → 334 | 100 → 100 | 1,205 → 743 | 218 → 223 | 669,976 → 279,925 |
+| MainStage High | 335 → 335 | 159 → 152 | 1,023 → 617 | 189 → 171 | 782,123 → 265,647 |
+| MainStage Ultra | 306 → 329 | 292 → 315 | 1,428 → 949 | 274 → 234 | 746,659 → 269,949 |
+| Tidal Lite | 243 → 280 | 102 → 82 | 729 → 649 | 525 → 575 | 577,670 → 546,977 |
+| Tidal High | 320 → 306 | 100 → 97 | 832 → 757 | 498 → 612 | 510,823 → 454,769 |
+| Tidal Ultra | 340 → 411 | 140 → 80 | 874 → 845 | 1,391 → 1,314 | 745,778 → 672,936 |
+| Grove Lite | 314 → 354 | 40 → 45 | 637 → 448 | 60 → 40 | 290,829 → 182,642 |
+| Grove High | 332 → 279 | 113 → 3 | 669 → 645 | 40 → 40 | 265,281 → 166,041 |
+| Grove Ultra | 323 → 187 | 126 → 111 | 686 → 498 | 40 → 34 | 237,431 → 142,578 |
+| Chase Lite | 685 → 609 | 110 → 116 | 1,230 → 792 | 176 → 223 | 852,254 → 452,546 |
+| Chase High | 995 → 852 | 460 → 503 | 1,327 → 799 | 213 → 171 | 922,837 → 670,041 |
+| Chase Ultra | 728 → 616 | 553 → 474 | 1,298 → 846 | 218 → 121 | 671,810 → 472,418 |
+
+For the image check, each preset drew one pinned frame at the same stops. WebGPU exposure was fixed to 1 and the temporal history reset. The largest mean absolute difference in any one RGB channel across the 30 pairs was 0.028 on WebGL 2 and 0.444 on WebGPU, both on the 0–255 scale in the Ultra chase. The comparison covers reduced motion at sunset, with equal output dimensions for each pair.

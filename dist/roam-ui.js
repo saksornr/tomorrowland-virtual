@@ -275,7 +275,8 @@ export function roamPrompt(j,guest){
 }
 
 export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,onboarding}){
-  const album=journal(storage,toast);
+  let photos;
+  const album=()=>photos??=journal(storage,toast);
   const address=s=>s.name.toLowerCase().replace(/[^a-z0-9]+/g,'-');
   const radar=$('radarMap').getContext('2d');
   const prompt=$('interact'),name=prompt.querySelector('span');
@@ -442,7 +443,7 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
     return true;
   }
   function memories(panel){
-    album.display(panel,()=>tab('destinations'),m=>{
+    album().display(panel,()=>tab('destinations'),m=>{
       if(travel(stops.find(s=>s.id===m.place)))toast(m.hint);
     });
   }
@@ -515,7 +516,7 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
     node.append(desk);
     const open=document.createElement('button');
     open.id='openAlbum';
-    open.innerHTML=icon('camera',22)+'<span><b>Island album</b><small>'+album.label()+'</small></span><strong>Open '+icon('right',15)+'</strong>';
+    open.innerHTML=icon('camera',22)+'<span><b>Island album</b><small>'+album().label()+'</small></span><strong>Open '+icon('right',15)+'</strong>';
     open.onclick=()=>tab('album');
     node.append(open);
     const redraw=()=>{
@@ -591,5 +592,5 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
     else return false;
     return true;
   }
-  return {hud,start,end,status,destinations,memories,remember:album.remember,command};
+  return {hud,start,end,status,destinations,memories,remember:(id,blob)=>album().remember(id,blob),command};
 }

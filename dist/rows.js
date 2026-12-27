@@ -174,21 +174,28 @@ export function rows(scene,U){
       group.add(batch);batches.set(key,batch);
     }
     const g=batch.geometry;
-    g.attributes.serial.setX(g.instanceCount++,count);
+    const serial=g.attributes.serial,slot=g.instanceCount++;
+    if(serial.array[slot]!==count){
+      serial.array[slot]=count;
+      batch.userData.changed=true;
+    }
     const actor=pool[count]??=guest();
     actor.face=face;actor.device.visible=recording;actor.shades=shades;
     count++;
     return actor;
   }
+  function set(pos,v,w){v.toArray(table,pos);table[pos+3]=w}
   function freeze(){
     group.visible=count>0;
     for(const m of batches.values()){
       m.visible=m.geometry.instanceCount>0;
-      if(m.visible)m.geometry.attributes.serial.needsUpdate=true;
+      if(m.visible&&m.userData.changed){
+        const serial=m.geometry.attributes.serial;
+        const end=Math.max(serial.updateRanges[0]?.count||0,m.geometry.instanceCount);
+        serial.clearUpdateRanges();serial.addUpdateRange(0,end);
+        serial.needsUpdate=true;m.userData.changed=false;
+      }
     }
-    const set=(pos,v,w)=>{
-      v.toArray(table,pos);table[pos+3]=w;
-    };
     for(let i=0;i<count;i++){
       const actor=pool[i],{mesh,face,source:{data,k},dye}=actor,offset=i*fields*4;
       set(offset+228,mesh.position,mesh.scale.y);

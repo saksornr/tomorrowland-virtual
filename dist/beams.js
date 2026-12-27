@@ -24,6 +24,46 @@ function hull(list){
   return geometry;
 }
 
+// Keep programme edits in venue order. Compact only the GPU copy, and
+// enclose the full sweep and desk cue so a moving tip cannot pop in.
+function beamVisibility(geometry,list){
+  const source=geometry.attributes.start.data;
+  const live=new T.InstancedInterleavedBuffer(source.array.slice(),13).setUsage(T.DynamicDrawUsage);
+  const bounds=list.map(({from,to,width,wave})=>{
+    const r=1.06*(.026+width)+.002,w=Math.abs(wave);
+    const span=new T.Vector3(r+3.61*w,r+1.28*w,r+1.12*w);
+    const end=new T.Vector3().fromArray(to);
+    return new T.Box3().setFromCenterAndSize(end,span.multiplyScalar(2))
+      .expandByPoint(end.fromArray(from)).expandByScalar(.028);
+  });
+  geometry.userData.programme={lamp:geometry.attributes.lamp,params:geometry.attributes.params};
+  for(const name of ['start','end','lamp','params','venue']){
+    const a=geometry.attributes[name];
+    geometry.setAttribute(name,new T.InterleavedBufferAttribute(live,a.itemSize,a.offset));
+  }
+  const order=new Int32Array(list.length).fill(-1);
+  let version=-1;
+  return frustum=>{
+    const data=source.array;
+    let n=0,changed=false;
+    for(let i=0;i<bounds.length;i++){
+      if(!frustum.intersectsBox(bounds[i]))continue;
+      if(order[n]!==i||version!==source.version){
+        order[n]=i;changed=true;
+        for(let k=0;k<13;k++)live.array[n*13+k]=data[i*13+k];
+      }
+      n++;
+    }
+    geometry.instanceCount=n;
+    if(changed){
+      const end=Math.max(live.updateRanges[0]?.count||0,n*13);
+      live.clearUpdateRanges();live.addUpdateRange(0,end);live.needsUpdate=true;
+    }
+    if(version!==source.version)order.fill(-1,n);
+    version=source.version;
+  };
+}
+
 const shared=head+`
   varying vec3 origin,axis,world,tint;
   varying float span,spread;
@@ -139,8 +179,9 @@ const fragmentShader=shared+`
 // a half-resolution light buffer on HDR devices.
 export function beamRig(camera){
   const uniforms={occluders:{value:null},invFrame:{value:new T.Vector2()},clip:{value:new T.Vector2()}};
-  const cones=[];
+  const cones=[],scene=new T.Scene(),frustum=new T.Frustum(),clip=new T.Matrix4();
   return {
+    scene,
     add(parent,list,U){
       const material=new T.ShaderMaterial({uniforms:{...U,...uniforms},vertexShader,fragmentShader,
         depthWrite:false,transparent:true,blending:T.AdditiveBlending,side:T.BackSide});
@@ -148,13 +189,30 @@ export function beamRig(camera){
       mesh.renderOrder=4;
       mesh.frustumCulled=false;
       parent.add(mesh);
-      cones.push(mesh);
+      // The HDR pass needs only these few batches. Share the live
+      // instance buffers and uniforms without traversing the island again.
+      const light=new T.Mesh(mesh.geometry,material);
+      light.renderOrder=mesh.renderOrder;light.frustumCulled=false;light.layers.set(2);
+      scene.add(light);
+      cones.push({mesh,light,cull:beamVisibility(mesh.geometry,list)});
     },
     prepare(depth=null,light=null){
       uniforms.clip.value.set(camera.near,camera.far);
       uniforms.occluders.value=depth;
       if(light)uniforms.invFrame.value.set(1/light.width,1/light.height);
-      for(const mesh of cones)mesh.layers.set(light?2:0);
+      frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      let active=false;
+      for(const batch of cones){
+        const {mesh}=batch;
+        mesh.layers.set(light?2:0);
+        batch.cull(frustum);
+        if(!light)continue;
+        let visible=mesh.geometry.instanceCount>0;
+        for(let o=mesh;o&&visible;o=o.parent)visible=o.visible;
+        batch.light.visible=visible;
+        active||=visible;
+      }
+      return active;
     }
   };
 }

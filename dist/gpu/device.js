@@ -16,6 +16,8 @@ const factors={[T.ZeroFactor]:'zero',[T.OneFactor]:'one',[T.SrcColorFactor]:'src
   [T.OneMinusDstAlphaFactor]:'one-minus-dst-alpha',[T.DstColorFactor]:'dst',[T.OneMinusDstColorFactor]:'one-minus-dst'};
 const operations={[T.AddEquation]:'add',[T.SubtractEquation]:'subtract',[T.ReverseSubtractEquation]:'reverse-subtract',[T.MinEquation]:'min',[T.MaxEquation]:'max'};
 const matrix=new T.Matrix4(),normal=new T.Matrix3(),center=new T.Vector3(),frustum=new T.Frustum(),viewProjection=new T.Matrix4();
+const opaqueOrder=(a,b)=>a.order-b.order||a.bucket-b.bucket||a.shader-b.shader||a.type-b.type||a.z-b.z||a.id-b.id;
+const blendOrder=(a,b)=>a.order-b.order||b.z-a.z||a.id-b.id;
 const align=(n,to)=>Math.ceil(n/to)*to;
 
 export async function gpuDevice(){
@@ -69,6 +71,12 @@ export class GPURenderer{
     // Set before the first draw once the G-buffer frame exists (docs/HANDOFF.md).
     // Until then the materials write the same picture as in WebGL.
     this.surfaces=false;
+    this.renderItems=new WeakMap();
+    this.vertexSlots=[];
+    this.textureRecords=[];
+    this.offsets=new Uint32Array(2);
+    this.drawCount={};
+    this.staticWorld={matrixWorld:new T.Matrix4()};
     this.filterable=device.features.has('float32-filterable');
     this.ratio=1;this.width=canvas.width;this.height=canvas.height;
     this.clear={r:0,g:0,b:0,a:1};
@@ -331,7 +339,7 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
   }
 
   // ---------------------------------------------------------------- Programs
-  program(material,mode,integers){
+  materialRecord(material){
     let m=this.materials.get(material);
     if(!m||m.version!==material.version){
       const key=JSON.stringify(material.defines||{})+material.vertexShader+'\n#'+material.fragmentShader;
@@ -339,7 +347,11 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
       m={version:material.version,shader:shaderIds.get(key),programs:new Map(),blocks:new Map()};
       this.materials.set(material,m);
     }
-    const id=mode+integers.key;
+    return m;
+  }
+  program(material,mode,integers){
+    const m=this.materialRecord(material);
+    const id=integers.key?mode+integers.key:mode;
     let p=m.programs.get(id);
     if(p)return p;
     const key=m.shader+':'+id;
@@ -386,7 +398,12 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
     }
     let v=g.programs.get(p.id);
     const list=p.attributes;
-    if(v&&v.slots.every(s=>s.record.epoch===s.epoch)&&v.sources.every((s,i)=>list[i]&&geometry.attributes[list[i].name]===s)&&v.sources.length===list.length)return v;
+    if(v&&v.sources.length===list.length){
+      let valid=true;
+      for(const s of v.slots)if(s.record.epoch!==s.epoch||this.buffers.get(s.source)!==s.record){valid=false;break}
+      for(let i=0;valid&&i<list.length;i++)valid=geometry.attributes[list[i].name]===v.sources[i];
+      if(valid)return v;
+    }
     const slots=[],bySource=new Map(),constants=[];
     const step=p.points?'instance':'vertex';
     v={sources:list.map(a=>geometry.attributes[a.name]),slots};
@@ -429,9 +446,11 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
   // The names of unscaled integer attributes select a shader variant.
   integerKey(geometry){
     let g=geometry.gpuIntegers;
-    if(!g||g.count!==Object.keys(geometry.attributes).length){
+    let count=0;
+    for(const key in geometry.attributes)count++;
+    if(!g||g.count!==count){
       const types=this.integers(geometry),names=Object.keys(types).sort();
-      g={types,key:names.map(n=>','+n+types[n][0]).join(''),count:Object.keys(geometry.attributes).length};
+      g={types,key:names.map(n=>','+n+types[n][0]).join(''),count};
       Object.defineProperty(geometry,'gpuIntegers',{value:g,configurable:true,writable:true,enumerable:false});
     }
     return g;
@@ -440,9 +459,16 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
     let state=0;
     for(const [k,bits] of stateLayout)state=state*(1<<bits)+(Number(material[k])&(1<<bits)-1);
     const topology=object.isLineSegments?1:object.isLine?2:0,mirrored=object.matrixWorld.determinant()<0?1:0;
+    const simple=!material.polygonOffset&&material.blending!==T.CustomBlending;
+    const record=this.materials.get(material),recent=record.recent;
+    if(simple&&recent&&recent.p===p&&recent.v===v.id&&recent.kinds===kinds&&recent.state===state&&
+      recent.topology===topology&&recent.mirrored===mirrored&&recent.pass===pass.key)return recent.pipeline;
     const key=[p.id,v.id,kinds,state,topology,mirrored,pass.key,material.polygonOffset?material.polygonOffsetFactor+'/'+material.polygonOffsetUnits:'',material.blending===T.CustomBlending?[material.blendSrc,material.blendDst,material.blendEquation,material.blendSrcAlpha,material.blendDstAlpha]:''].join();
     let pipeline=this.pipelines.get(key);
-    if(pipeline)return pipeline;
+    if(pipeline){
+      if(simple)record.recent={p,v:v.id,kinds,state,topology,mirrored,pass:pass.key,pipeline};
+      return pipeline;
+    }
     const side=material.side,cull=topology||p.points||side===T.DoubleSide?'none':side===T.BackSide?'front':'back';
     // Drawing upside down, as WebGL stores images, turns every triangle over.
     const ccw=!pass.upward!==!!mirrored;
@@ -486,6 +512,7 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
   // ---------------------------------------------------------------- Drawing
   collect(scene,camera){
     const opaque=[],transparent=[];
+    let bucket=0;
     const visit=o=>{
       if(!o.visible)return;
       if(o.layers.test(camera.layers)&&(o.isMesh||o.isPoints||o.isLine)&&o.geometry&&o.material&&(!o.frustumCulled||frustum.intersectsObject(o))){
@@ -496,19 +523,33 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
             const sphere=o.boundingSphere||(o.geometry.boundingSphere||(o.geometry.computeBoundingSphere(),o.geometry.boundingSphere));
             center.copy(sphere.center).applyMatrix4(o.matrixWorld).applyMatrix4(viewProjection);z=center.z;
           }
-          (material.transparent?transparent:opaque).push({object:o,material,z,order:o.renderOrder,id:o.id,type:material.id});
+          let item=this.renderItems.get(o);
+          if(!item){item={object:o,id:o.id};this.renderItems.set(o,item)}
+          item.material=material;item.z=z;item.order=o.renderOrder;item.type=material.id;
+          if(material.transparent)transparent.push(item);
+          else{
+            // Keep special depth or blend draws as barriers. Within each
+            // opaque run group identical shaders across different actors.
+            const ordered=!material.depthTest||!material.depthWrite||material.depthFunc!==T.LessEqualDepth||
+              material.blending!==T.NormalBlending&&material.blending!==T.NoBlending;
+            item.bucket=ordered?++bucket:bucket;
+            if(ordered)bucket++;
+            item.shader=this.materialRecord(material).shader;
+            opaque.push(item);
+          }
         }
       }
       for(const c of o.children)visit(c);
     };
     visit(scene);
-    opaque.sort((a,b)=>a.order-b.order||a.type-b.type||a.z-b.z||a.id-b.id);
-    transparent.sort((a,b)=>a.order-b.order||b.z-a.z||a.id-b.id);
+    opaque.sort(opaqueOrder);
+    transparent.sort(blendOrder);
     return {opaque,transparent};
   }
   prepare(scene,camera){
     if(scene.matrixWorldAutoUpdate!==false)scene.updateMatrixWorld();
     if(!camera.parent&&camera.matrixWorldAutoUpdate!==false)camera.updateMatrixWorld();
+    scene.onBeforeRender(this,scene,camera,this.target);
     viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(viewProjection);
     return this.collect(scene,camera);
@@ -588,39 +629,59 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
     return this.pipeline(p,v,kinds,material,object,pass,true);
   }
   draw(e,list,pass){
-    const {camera}=pass;let lastPipeline,lastGroup,lastIndex,lastInputs;
+    const {camera}=pass,{vertexSlots:slots,textureRecords:records,offsets}=this;
+    slots.length=0;
+    let lastPipeline,lastGroup,lastIndex,lastInputs,lastObject,lastMaterial,lastProgram,kinds;
     for(let n=0;n<list.length;n++){
       const {object,material}=list[n],{geometry}=object;
       const p=this.variant(object,material,pass),points=p.points;
       const v=this.inputs(geometry,p,material);
       const count=this.count(geometry,v);if(!count.elements||!count.instances)continue;
 
-      // Textures
-      let kinds=0;const records=[];
-      for(let i=0;i<p.textures.length;i++){
-        const t=p.textures[i],r=t.shadow?this.depthRecord(material.uniforms[t.name]?.value):this.texture(material.uniforms[t.name]?.value);
-        records.push(r);if(!t.shadow&&!r.filter)kinds|=1<<i;
+      // Textures and uniforms are constant for a material within a pass.
+      let block=lastGroup;
+      if(material!==lastMaterial||p!==lastProgram){
+        kinds=0;
+        records.length=p.textures.length;
+        for(let i=0;i<p.textures.length;i++){
+          const t=p.textures[i],value=material.uniforms[t.name]?.value;
+          const r=records[i]=t.shadow?this.depthRecord(value):this.texture(value);
+          if(!t.shadow&&!r.filter)kinds|=1<<i;
+        }
+        block=this.block(material,p,pass,records,kinds);
       }
-      const block=this.block(material,p,pass,records,kinds);
       const own=this.objectBlock(object,camera,pass);
-      if(!block||!own){this.grow();lastGroup=null;n--;continue}
+      if(!block||!own){this.grow();lastMaterial=lastGroup=lastObject=null;n--;continue}
       const pipeline=this.pipeline(p,v,kinds,material,object,pass);
       if(pipeline!==lastPipeline){e.setPipeline(pipeline);lastPipeline=pipeline}
-      if(lastGroup!==block){e.setBindGroup(0,block.group,p.velocity?[block.at,block.last]:[block.at]);lastGroup=block}
-      e.setBindGroup(1,this.objectGroup,[own.at,own.last]);
+      if(lastGroup!==block){
+        offsets[0]=block.at;offsets[1]=block.last;
+        e.setBindGroup(0,block.group,offsets,0,p.velocity?2:1);
+        lastGroup=block;lastMaterial=material;lastProgram=p;
+      }
+      if(lastObject!==own){
+        offsets[0]=own.at;offsets[1]=own.last;
+        e.setBindGroup(1,this.objectGroup,offsets,0,2);
+        lastObject=own;
+      }
       if(lastInputs!==v){
-        v.slots.forEach((s,i)=>e.setVertexBuffer(i,this.vertexBuffer(s.source,s.all).buffer));
-        if(v.constant)e.setVertexBuffer(v.slots.length,v.constant.buffer);
+        let i=0;
+        for(const s of v.slots){
+          const r=s.record.version===s.source.version?s.record:this.vertexBuffer(s.source,s.all);
+          if(slots[i]!==r.buffer)e.setVertexBuffer(i,slots[i]=r.buffer);
+          i++;
+        }
+        if(v.constant&&slots[i]!==v.constant.buffer)e.setVertexBuffer(i,slots[i]=v.constant.buffer);
         lastInputs=v;
       }
       this.info.render.calls++;
-      if(points){e.draw(4,count.elements,0,count.start);continue}
+      if(points){e.draw(4,count.elements,0,count.start);this.info.render.triangles+=2*count.elements;continue}
       if(geometry.index){
         const r=this.indexBuffer(geometry.index);
         if(lastIndex!==r){e.setIndexBuffer(r.buffer,r.format);lastIndex=r}
         e.drawIndexed(count.elements,count.instances,count.start);
       }else e.draw(count.elements,count.instances,count.start);
-      this.info.render.triangles+=count.elements*count.instances/3;
+      if(!object.isLine)this.info.render.triangles+=Math.floor(count.elements/3)*count.instances;
     }
   }
   depthRecord(t){return t&&this.textures.get(t)||(this.farCompare??={...this.farRecord,id:++ids,sampler:this.sampler({min:'linear',mag:'linear',compare:'less-equal'})})}
@@ -637,7 +698,9 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
         if(instances===Infinity)instances=1;
       }
     }
-    return {start,elements:Number.isFinite(elements)?elements:0,instances};
+    const result=this.drawCount;
+    result.start=start;result.elements=Number.isFinite(elements)?elements:0;result.instances=instances;
+    return result;
   }
   // Uniforms of a material, written once for each pass.
   block(material,p,pass,records,kinds){
@@ -681,6 +744,9 @@ struct O{@builtin(position) at:vec4f,@location(0) uv:vec2f}
     return b;
   }
   objectBlock(object,camera,pass){
+    // World-space scenery shares one identity transform and one previous
+    // camera per pass. A temporarily stationary mover keeps its own history.
+    if(!object.matrixWorldAutoUpdate&&object.matrixWorld.equals(this.staticWorld.matrixWorld))object=this.staticWorld;
     let o=object.gpuBlocks;
     if(!o)Object.defineProperty(object,'gpuBlocks',{value:o=new Map(),configurable:true,enumerable:false});
     let b=o.get(pass.tag);if(!b)o.set(pass.tag,b={frame:-9});

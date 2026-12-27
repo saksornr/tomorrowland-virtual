@@ -5,7 +5,7 @@ import {stages} from './data.js';
 export function programmes(){
   const banks=new Map(stages.map(s=>[s.id,[]]));
   function add(mesh,ids,beams){
-    const attrs=mesh.geometry.attributes;
+    const attrs=mesh.geometry.userData.programme??mesh.geometry.attributes;
     const color=beams?attrs.lamp:attrs.rgb,level=beams?attrs.params:attrs.settings;
     for(let i=0;i<ids.length;){
       const start=i,id=ids[i++];

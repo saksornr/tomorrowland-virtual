@@ -7,8 +7,7 @@
 //
 // All inputs are views from docs/gpu.md. `frame` is a FrameBlock or its buffer.
 // `beams` is the additive layer of beams.js in the square-root palette, or null.
-// `shade` has ambient visibility in r, contact shadow in g and the octahedral
-// world direction of least occlusion in ba, at full or half resolution.
+// `shade` stores visibility and contact shadow, at full or half resolution.
 import {atmosphereWGSL,commonWGSL,settingsFloats} from './post-common.wgsl.js';
 import {depthWGSL,occlusionWGSL,reduceWGSL,settleWGSL} from './post-ambient.wgsl.js';
 import {airWGSL,clearAirWGSL,lightWGSL} from './post-air.wgsl.js';
@@ -26,7 +25,7 @@ const levels=[
 ];
 const hdr='rgba16float',clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 
-export async function createPost(device,{width,height,outputWidth=width,outputHeight=height,outputFormat,quality=1}){
+export async function createPost(device,{width,height,outputWidth=width,outputHeight=height,outputFormat,quality=1,deferred=false}){
   const U=GPUTextureUsage,B=GPUBufferUsage,S=GPUShaderStage;
   const both=S.FRAGMENT|S.COMPUTE;
   const linear=device.createSampler({label:'Post linear',magFilter:'linear',minFilter:'linear',mipmapFilter:'nearest'});
@@ -64,9 +63,9 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
   const started=Object.entries({
     depth:pass('Depth',depthWGSL,'d','r32float'),
     reduce:pass('Depth levels',reduceWGSL,'u','r32float'),
-    occlusion:each(q=>pass('Occlusion',occlusionWGSL,'ut','rgba8unorm',
+    occlusion:each(q=>pass('Occlusion',occlusionWGSL,'ut','rg8unorm',
       {constants:{base:q.base,slices:q.slices,steps:q.steps,shadowSteps:q.shadow}})),
-    settle:pass('Occlusion filter',settleWGSL,'tutu',hdr),
+    settle:pass('Occlusion filter',settleWGSL,'tutu','rg16float'),
     air:each(q=>pass('Air',airWGSL,'utvs',hdr,{constants:{steps:q.air}})),
     clearAir:pass('Air filter',clearAirWGSL,'tutt',hdr),
     light:pass('Light',lightWGSL,'tutttt',hdr),
@@ -101,8 +100,8 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
   const nothing=black.createView(),unshaded=white.createView();
   const mist=mistTexture(device),mistView=mist.createView();
 
-  let size={},T={},fps=null,q=levels[quality]||levels[1];
-  let index=0,imageValid=false,depthValid=false,prepared=false,clock=0,dead=false;
+  let size={},T={},draws=0,q=levels[quality]||levels[1];
+  let index=0,imageValid=false,depthValid=false,prepared=false,shot=null,clock=0,dead=false;
   const texture=(label,w,h,format,mips=1)=>{
     const t=device.createTexture({label:'Post '+label,size:[Math.max(1,w),Math.max(1,h)],format,mipLevelCount:mips,
       usage:U.TEXTURE_BINDING|U.RENDER_ATTACHMENT|U.COPY_SRC});
@@ -138,13 +137,11 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
       const aw=q.base?hw:width,ah=q.base?hh:height;
       const pair=make=>[make(0),make(1)];
       T.pyramid=pair(()=>texture('depth',w,h,'r32float',n));
-      T.shade=texture('occlusion',aw,ah,'rgba8unorm');
-      T.shaded=pair(()=>texture('occlusion history',aw,ah,hdr));
+      T.shade=texture('occlusion',aw,ah,'rg8unorm');
+      T.shaded=pair(()=>texture('occlusion history',aw,ah,'rg16float'));
       T.haze=texture('air',hw,hh,hdr);
       T.air=pair(()=>texture('air history',hw,hh,hdr));
       T.light=texture('light',width,height,hdr);
-      T.tiles=texture('motion tiles',Math.ceil(width/tileSize),Math.ceil(height/tileSize),'rg16float');
-      T.spread=texture('motion spread',T.tiles.width,T.tiles.height,'rg16float');
       depthValid=prepared=false;
     }
     if(fitted){
@@ -180,6 +177,7 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
       {binding:0,resource:{buffer:block}},{binding:1,resource:{buffer:settingsBuffer}},{binding:2,resource:linear}]}));
   }
   function draw(encoder,p,view,inputs,loadOp='clear'){
+    draws++;
     const run=encoder.beginRenderPass({label:p.name,timestampWrites:watch?.time(p.name),
       colorAttachments:[view].flat().map(view=>({view,loadOp,storeOp:'store',clearValue:[0,0,0,0]}))});
     run.setPipeline(p.pipeline);run.setBindGroup(0,common);run.setBindGroup(1,group(p,inputs));
@@ -197,13 +195,16 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
     for(let i=1;i<now.mips.length;i++)draw(encoder,P.reduce,now.mips[i],[now.mips[i-1]]);
     prepared=true;
   }
-  function ambient(encoder,{frame,depth,normal}){
+  function ambient(encoder,{frame,depth,normal,state}){
     if(dead)return unshaded;
-    watch?.begin();
+    draws=0;
+    if(!state)watch?.begin();
     begin(frame);
-    // encode() completes these before the queue runs them. Set what this half
-    // needs in case it is submitted on its own.
-    write({});
+    // The scene supplies the whole shot up front. The standalone AO
+    // harness can still submit this pass without the rest of the chain.
+    shot=state;
+    if(state)clock=state.time??clock+1/60;
+    write(state||{});
     prepare(encoder,depth);
     const now=T.pyramid[index&1],last=T.pyramid[1-(index&1)],out=T.shaded[index&1];
     draw(encoder,P.occlusion[level()],T.shade.view,[now.view,normal]);
@@ -219,7 +220,7 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
       f.distance||0,f.distance?clamp(f.weight||0,0,1):0,state.viewDepth||f.distance||7.8,pov,
       state.exposure??1,state.aberration??1-pov,.012,still?0:1,
       state.haze??.084,state.nightfall||0,state.atmosphere?1:0,clock,
-      size.outputWidth>size.width?.85:.5,.0+(q.streaks?.16*night:0),1,still?0:index,
+      Math.min(.8,.5+1.4*(1-size.width/size.outputWidth)),.0+(q.streaks?.16*night:0),1,still?0:index,
       imageValid&&!state.cut?1:0,depthValid&&!state.cut?1:0,f.near??f.distance??0,index
     ]);
     device.queue.writeBuffer(settingsBuffer,0,settings);
@@ -230,15 +231,22 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
   // atmosphere (true if the scene was drawn without the haze of lighting.js).
   function encode(encoder,{frame,color,depth,normal,velocity,ambient:shade,beams,output,state={}}){
     if(dead)return;
-    if(!prepared)watch?.begin();
+    if(!prepared){draws=0;watch?.begin()}
     begin(frame);
-    clock=state.time??clock+1/60;
-    write(state);
+    if(!prepared||shot!==state){
+      clock=state.time??clock+1/60;
+      write(state);
+    }
     if(!prepared)prepare(encoder,depth);
     const a=index&1,b=1-a,now=T.pyramid[a],rays=beams||nothing;
-    draw(encoder,P.air[level()],T.haze.view,[now.view,rays,mistView,repeat]);
-    draw(encoder,P.clearAir,T.air[a].view,[T.haze.view,now.view,T.air[b].view,velocity]);
-    draw(encoder,P.light,T.light.view,[color,now.view,normal,shade||unshaded,T.air[a].view,rays]);
+    // At full map height all three air contributions are multiplied by
+    // zero. Keep the same half-size grid for joint depth/occlusion taps.
+    const air=(state.mapView??0)<1;
+    if(air){
+      draw(encoder,P.air[level()],T.haze.view,[now.view,rays,mistView,repeat]);
+      draw(encoder,P.clearAir,T.air[a].view,[T.haze.view,now.view,T.air[b].view,velocity]);
+    }
+    draw(encoder,P.light,T.light.view,[color,now.view,normal,shade||unshaded,air?T.air[a].view:nothing,rays]);
     let image=T.resolved[a];
     draw(encoder,P.resolve,[image.view,T.flicker[a].view],[T.light.view,now.view,velocity,T.resolved[b].view,T.pyramid[b].view,T.flicker[b].view]);
     // Every step below takes the image and returns another.
@@ -249,7 +257,7 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
       const t=texture('image',size.outputWidth,size.outputHeight,hdr);work.push(t);return t;
     };
     const portrait=settings[9]>.004,wide=!state.pov&&(state.mapView||0)<.99&&level()>0;
-    if(portrait||wide){
+    if(state.allowFocus!==false&&(portrait||wide)){
       const w=Math.ceil(size.outputWidth/2),h=Math.ceil(size.outputHeight/2);
       const A=lazy('aperture',()=>texture('aperture',w,h,hdr)),D=lazy('bokeh',()=>texture('bokeh',w,h,hdr));
       draw(encoder,P.aperture,A.view,[image.view,now.view]);
@@ -259,7 +267,9 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
       draw(encoder,P.focus,out.view,[image.view,now.view,A.view]);
       image=out;
     }
-    if(q.smear&&!state.reduced){
+    if(q.smear&&!state.reduced&&state.blur!==false&&!state.cut){
+      lazy('tiles',()=>texture('motion tiles',Math.ceil(size.width/tileSize),Math.ceil(size.height/tileSize),'rg16float'));
+      lazy('spread',()=>texture('motion spread',T.tiles.width,T.tiles.height,'rg16float'));
       draw(encoder,P.tiles,T.tiles.view,[velocity,now.view]);
       draw(encoder,P.spread,T.spread.view,[T.tiles.view]);
       const out=canvas();
@@ -283,12 +293,19 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
     for(let i=glow.length-2;i>=0;i--)draw(encoder,P.scatter,glow[i],[glow[i+1]],'load');
     draw(encoder,P.film,output,[image.view,glow[0],streaks,now.view,meterBuffer]);
     watch?.end(encoder);
-    imageValid=depthValid=true;prepared=false;
+    imageValid=depthValid=true;prepared=false;shot=null;
     index++;
   }
-  resize({width,height,outputWidth,outputHeight});
+  if(!deferred)resize({width,height,outputWidth,outputHeight});
   return {
     resize,ambient,encode,
+    get draws(){return draws},
+    get gpuMs(){return watch?.elapsed??null},
+    get geometry(){return watch?.geometry??null},
+    // Use the existing post readback for the entire GPU interval. The
+    // enclosing timestamps include reflections without splitting compute.
+    start(){watch?.begin()},
+    timing:watch?name=>({timestampWrites:watch.time(name)}):null,
     // Linear colour of the last finished frame, for reflections.
     get history(){return T.resolved[1-(index&1)].view},
     // How many different jitter offsets the anti-aliasing can use.
@@ -331,13 +348,23 @@ export function stopwatch(device){
   const raw=device.createBuffer({label:'Post timing',size:most*16,usage:B.QUERY_RESOLVE|B.COPY_SRC});
   const spare=Array.from({length:3},()=>({names:[],buffer:device.createBuffer(
     {label:'Post timing',size:most*16,usage:B.MAP_READ|B.COPY_DST})}));
-  const waiting=[],results={};
+  const waiting=[],results={},geometry={};
+  let elapsed=null;
   let names=[],dead=false;
   function read(slot){
     slot.buffer.mapAsync(GPUMapMode.READ).then(()=>{
       const t=new BigInt64Array(slot.buffer.getMappedRange()),sum={};
       slot.names.forEach((name,i)=>{sum[name]=(sum[name]||0)+Math.max(0,Number(t[2*i+1]-t[2*i]))/1e6});
+      const span=Number(t[slot.names.length*2-1]-t[0])/1e6;
+      if(span>0)elapsed=span;
       slot.buffer.unmap();
+      geometry.total=0;
+      for(const name of ['surface','beams','transparent']){
+        if(name in sum){
+          geometry[name]=(geometry[name]??sum[name])*.8+sum[name]*.2;
+          geometry.total+=geometry[name];delete sum[name];
+        }else delete geometry[name];
+      }
       let total=0;
       for(const name in sum){total+=sum[name];results[name]=(results[name]??sum[name])*.8+sum[name]*.2}
       for(const name in results)if(!(name in sum)&&name!=='total')delete results[name];
@@ -346,7 +373,8 @@ export function stopwatch(device){
     }).catch(()=>{});
   }
   return {
-    results,
+    results,geometry,
+    get elapsed(){return elapsed},
     // The copies of the previous frame have been submitted by now.
     begin(){names=[];while(waiting.length)read(waiting.shift())},
     time(name){

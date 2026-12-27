@@ -147,7 +147,7 @@ fn radiance(p:vec2i)->vec3f{
   let kind=round(textureLoad(normals,p,0).a*3.);
   let sky=isSky(z);
   // Pick the half resolution neighbours that lie on the same surface.
-  let size=vec2i(textureDimensions(air));
+  let size=(vec2i(textureDimensions(source))+1)/2;
   let h=s.uv*vec2f(size)-.5;
   let base=vec2i(floor(h));let f=h-floor(h);
   let level=min(1,i32(textureNumLevels(depths))-1);
@@ -160,7 +160,7 @@ fn radiance(p:vec2i)->vec3f{
     let zq=textureLoad(depths,min(q,limit),level).r;
     let b=mix(1.-f,f,vec2f(o));
     let w=(b.x*b.y+.002)/(.002+abs(zq-z)/z);
-    fog+=textureLoad(air,q,0)*w;
+    if(post.mood.w<1.){fog+=textureLoad(air,q,0)*w;}
     if(small){shade+=textureLoad(ambient,min(q,vec2i(textureDimensions(ambient))-1),0).rg*w;}
     total+=w;
   }

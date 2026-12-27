@@ -70,7 +70,7 @@ export function squad(world,nav,{signs,hooks}){
   // What the first pair of eyes knows, and what the radio has passed on.
   const live={x:0,y:0,z:0,vx:0,vz:0,time:-99},shared={x:0,y:0,z:0,vx:0,vz:0,time:-99};
   const target={x:journey.x,y:journey.y,z:journey.z,vx:0,vz:0,speed:0,foot:true,ashore:true,land:true};
-  let clock=0,seen=false,seenFor=0,unseen=0,plan=0,chatter=0,quality=1,stars=0,cover=0,shore=null,landCheck=0;
+  let clock=0,seen=false,seenFor=0,unseen=0,plan=0,chatter=0,stars=0,cover=0,shore=null,landCheck=0;
   // Written over and over, so nothing is allocated while they run.
   const point={x:0,z:0},moves={pace:0,target:null,arrive:.02,spacing:undefined};
   function steer(g,dt,pace,target=null,arrive=.02,spacing=undefined){
@@ -94,8 +94,9 @@ export function squad(world,nav,{signs,hooks}){
     world.puppets.remove(g.puppet);
   }
   const ending=()=>world.byId.jobs?.ending;
-  const rosterSize=()=>[6,7,8][quality]-(ending()==='crowd'?2:ending()==='solo'?1:0);
-  api.cap=()=>[7,9,10][quality];
+  // Use the simulation roster even before the first frame or on Lite.
+  const rosterSize=()=>7-(ending()==='crowd'?2:ending()==='solo'?1:0);
+  api.cap=()=>9;
   function muster(){
     for(const post of posts.slice(0,rosterSize())){
       const at=field.nearest(post.x,post.z,1.4);
@@ -592,7 +593,7 @@ export function squad(world,nav,{signs,hooks}){
 
   function update(dt,order){
     clock+=dt;chatter-=dt;
-    stars=order.stars;cover=order.cover;quality=order.quality;
+    stars=order.stars;cover=order.cover;
     watch(dt);senses(dt);
     if(stars||order.busy){
       const know=clock-live.time<.5?live:shared;

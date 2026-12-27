@@ -111,7 +111,7 @@ class Forest{
   destroy(){for(const s of this.stores)s.buffer?.destroy()}
 }
 
-export async function createRays(device,{width,height,quality=1,uniforms=null}){
+export async function createRays(device,{width,height,quality=1,uniforms=null,deferred=false}){
   const q=device.queue;
   const shapes=layouts(device);
   const status={state:'loading',trees:0,error:null,stats:[],timings:null,rays:0};
@@ -186,15 +186,21 @@ export async function createRays(device,{width,height,quality=1,uniforms=null}){
   const panoramaView=panorama.createView();
   const levels=Array.from({length:7},(_,i)=>panorama.createView({baseMipLevel:i,mipLevelCount:1}));
   let size=null,half=0,textures=[];
+  function release(){
+    for(const t of textures)t.destroy();
+    size?.queue.destroy();size?.hits?.destroy();size?.args.destroy();
+    textures=[];groups.clear();size=null;
+  }
   function resize(w,h,wanted=quality){
     w=max(1,Math.floor(w));h=max(1,Math.floor(h));quality=wanted;
     let scale=quality>=2?1:2;
     // A hit takes 16 bytes. Fall back to half size where that is too much.
     if(scale===1&&w*h*16>min(device.limits.maxStorageBufferBindingSize,device.limits.maxBufferSize))scale=2;
-    if(size&&size.w===w&&size.h===h&&size.scale===scale)return;
-    for(const t of textures)t.destroy();
-    size?.queue.destroy();size?.hits.destroy();size?.args.destroy();
-    textures=[];groups.clear();
+    if(size&&size.w===w&&size.h===h&&size.scale===scale){
+      if(!quality&&size.hits){size.hits.destroy();size.hits=null;groups.clear()}
+      return;
+    }
+    release();
     const tw=ceil(w/scale),th=ceil(h/scale),n=tw*th;
     const make=(label,format,W=tw,H=th,mipLevelCount=1)=>{
       const t=device.createTexture({label:'Rays '+label,size:[W,H],format,mipLevelCount,usage:SAMPLED|WRITTEN|(label==='output'?COPY_SRC_TEXTURE:0)});
@@ -209,7 +215,6 @@ export async function createRays(device,{width,height,quality=1,uniforms=null}){
       history:[view('history','rgba16float'),view('history','rgba16float')],traits:[view('traits','rgba32uint'),view('traits','rgba32uint')],
       output:view('output','rgba16float'),
       queue:device.createBuffer({label:'Rays queue',size:4*n+16,usage:STORAGE|COPY_DST}),
-      hits:device.createBuffer({label:'Rays hits',size:16*n,usage:STORAGE}),
       args:device.createBuffer({label:'Rays count',size:16,usage:STORAGE|INDIRECT|COPY_SRC})};
     if(scale===2){size.smooth=size.output;size.output=view('output','rgba16float',w,h)}
   }
@@ -381,7 +386,7 @@ export async function createRays(device,{width,height,quality=1,uniforms=null}){
     // The panorama follows the light at once and the drifting clouds lazily.
     const key=U?['night','nightfall','cue','theater','roam','mapView','haze'].map(k=>value(k,0).toFixed(2)).join()+
       value('sunKey',sunKey).x.toFixed(3)+value('sunsetSun',dusk).y.toFixed(3)+value('moonDirection',moon).y.toFixed(3):'';
-    if(key!==skyKey||++skyAge>(U?60:8)){
+    if(key!==skyKey||value('motion',1)&&++skyAge>(U?60:8)){
       skyKey=key;skyAge=0;
       stage('sky',pipes.panorama,[group('sky',shared,common(white)),group('bake',own.panorama,[levels[0]])],PANORAMA[0]/8,PANORAMA[1]/8);
       for(let i=1;i<levels.length;i++)
@@ -393,6 +398,7 @@ export async function createRays(device,{width,height,quality=1,uniforms=null}){
     stage('march',pipes.march,[main,group('march',own.march,[depth,normal,specular,velocity,previous,size.pyramid,blueView,size.ray,size.light,size.queue])],gx,gy);
     stage('trace',pipes.args,[group('args',own.args,[size.queue,size.args])],1,1);
     if(traced){
+      size.hits??=device.createBuffer({label:'Rays hits',size:16*tw*th,usage:STORAGE});
       const land=group('island'+forest.version,island,[...forest.stores.map(s=>s.buffer),moverBuffer]);
       stage('trace',pipes.trace,[main,group('trace',own.trace,[depth,normal,size.ray,size.queue,size.hits]),land],size.args);
       stage('shade',pipes.shade,[main,group('shade',own.shade,[depth,normal,size.ray,size.queue,size.hits,previous,velocity,blueView,size.light]),land],size.args);
@@ -417,24 +423,23 @@ export async function createRays(device,{width,height,quality=1,uniforms=null}){
   }
   const output=()=>size?.output??null;
   const rays={
-    profile:false,status,encode,resize,setScene,
+    profile:false,status,encode,resize,release,setScene,
     setMoving(list){moving=list||[]},
     compose:composite,
-    get output(){return size.output},
+    get output(){return output()},
     get texture(){return textures.at(-1)},
     // For other passes over the same trees, such as the test page.
     get land(){return {trees,layouts:[shared,island],buffers:[...forest.stores.map(s=>s.buffer),moverBuffer],
       groups:sky=>[group('shared',shared,sky),group('island'+forest.version,island,[...forest.stores.map(s=>s.buffer),moverBuffer])],
       block:blockBuffer,samplers:[smoothly,tiled],panorama:panoramaView,write:(o,traced)=>describe(o,traced)}},
-    get scale(){return size.scale},
+    get scale(){return size?.scale},
     destroy(){
       closed=true;current++;jobs.destroy();forest.destroy();timer?.destroy();
-      for(const t of [...textures,panorama,blue])t.destroy();
-      for(const b of [size.queue,size.hits,size.args,blockBuffer,moverBuffer])b.destroy();
-      groups.clear();
+      release();
+      for(const resource of [panorama,blue,blockBuffer,moverBuffer])resource.destroy();
     }
   };
-  resize(width,height,quality);
+  if(!deferred)resize(width,height,quality);
   return rays;
 }
 const COPY_SRC_TEXTURE=1;

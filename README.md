@@ -107,7 +107,7 @@ Movement, camera and phone hints and the gold action prompt follow your bindings
 
 Use the gear or open **Phone → Settings → All settings and controls**. Changes stay in this browser.
 
-- **Display** offers full screen where supported, resolution from 50% to 100% and a frame cap of 30, 60 or off. Off leaves pacing to the renderer and browser.
+- **Display** offers graphics presets, individual effects, a performance readout and full screen where supported.
 - **Audio** adjusts master volume and the music, effects, ambience and voices separately. Turn on Island sounds for the world mix. External streaming players have their own controls.
 - **Access** includes Simple and Full HUD modes and high contrast for Free Roam. It adjusts HUD and panel text from 100% to 200%, subtitles, motion, and hold or toggle for aim, block and sprint. Motion follows the browser’s reduced motion preference until you change it.
 - **Controls** lets you select a key or pad button and press its replacement. Choose **Swap** to exchange occupied bindings. Escape or B cancels. The phone always has a shortcut, and menus keep their standard navigation. **Reset controls** restores the bindings below.
@@ -117,6 +117,14 @@ Use the gear or open **Phone → Settings → All settings and controls**. Chang
 The dashed circle on the radar and map marks the search area. Arrows mark potential exits. The bar under the warning shows how closely security is watching. Stay out of sight beyond the circle until the stars go out. A disguise shows its remaining time. Check the phone or passport for venue control. **N** marks Nimbus, **?** means contested and **✓** means free.
 
 Use **Tab** and **Shift+Tab** or the D-pad to move between controls. Press **Enter** or **A** to choose and **Escape** or **B** to go back. D-pad left and right adjust sliders and lists. **LB** and **RB** scroll panels. Up and down scroll messages, the ledger and the credits. Choose **Phone → Pause** for a break. With a keyboard you can also press **Pause** in Free Roam.
+
+### Choosing graphics
+
+Open **Settings → Display**. Start with **Auto** to let the game adjust to your device. **Lite** saves work on slower devices. **Balanced** keeps rich lighting with lighter crowds and shadows. Try **High** or **Ultra** for more detail.
+
+If walking feels uneven, try **85% resolution** or turn off **Ray tracing** first. Automatic resolution lets the game lower the rendered size during busy scenes. The frame cap offers **30**, **60** or **120 fps**. **Off** leaves pacing to the game and browser. WebGPU adds reflection quality, motion blur and **After the rain**.
+
+Changing a setting shows **Custom**. Choosing another preset updates its effects and keeps your resolution, frame cap, ray tracing and rain choices. **Restore defaults** for the selected preset also resets those four choices. The optional **Performance readout** shows frames per second, frame time, rendered → output size, active preset and renderer. Press **H** to hide the HUD. Photos always omit it.
 
 ### Default controls
 

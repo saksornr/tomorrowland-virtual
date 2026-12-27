@@ -56,3 +56,15 @@ On High and Ultra the conversation camera projects the faces into the current vi
 | `depth` | depth32float | 0 near, 1 far. Not reversed. |
 
 `gpu/frame.js` has the uniform block with cameras, sun and time, plus the WGSL helpers for the encodings.
+
+## Resolution and frame pacing
+
+`view.graphics(choice,custom)` uses the same values as `options.graphics={choice,custom}` at mount. `view.quality(id)` chooses a preset and clears individual effect overrides. The controls for tracing, rain, resolution and frame cap remain separate. The full set of levels and switches lives in [graphics.js](../dist/graphics.js).
+
+The preset's pixel budget sets the output size. At a lower render scale, WebGPU draws the G-buffer, occlusion, air, beams and reflections on a smaller grid. The resolve places jittered samples on the output grid, with 8 to 32 phases depending on the ratio of output to input area. The lens and film run at output size. A cut starts with a centred sample. Reduced motion keeps samples centred at full resolution. Below output resolution, later frames still use jitter to recover thin detail. WebGL 2 with the HDR lens reconstructs in the existing final pass, limiting sharpening across strong edges. Direct WebGL 2 rendering scales the canvas. The DOM overlay is independent of both grids.
+
+The occlusion pass and its histories store only visibility and contact shadow, in RG8 and RG16F respectively. At 1920 × 1080 on High these three textures together use 5,184,000 bytes, down from 10,368,000. The full map omits both air passes, and a camera cut omits the three motion blur passes. Only reflections that can hit island geometry start the acceleration structure build. Turning tracing off releases the ray targets. A previously built tree stays available for a live switch back on.
+
+Auto or an explicit dynamic override enables [governor.js](../dist/governor.js). Its default budget is 60 fps, bounded by the observed refresh rate. A frame cap supplies the target when set. It moves resolution in sixteenths, then lowers the preset. Sustained CPU pressure bypasses the resolution steps. Recovery requires several windows of spare capacity, with longer waits after failed upgrades. Individual overrides remain in force. Idle Lite, High and Ultra run at up to 20, 30 and 60 fps respectively, with the existing 10 fps software-renderer limit. Input wakes an idle view subject to the player's cap.
+
+`view.stats()` reports the inner and output sizes, active preset, scale, frame interval, JS submission time and draw counts. On timestamp-capable WebGPU devices, `gpuMs` measures from the surface pass through film, including ray work and excluding the earlier separate shadow submissions. WebGL 2 uses the optional disjoint timer query extension around shadows through lens. Readback is asynchronous. The value is null while waiting for a sample or when timestamps are unavailable. Run `node tools/test.mjs governor frame` for synthetic timing, shadow invalidation, beam visibility and jitter checks.

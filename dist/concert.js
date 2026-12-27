@@ -1,8 +1,6 @@
 import {stages} from './data.js';
 import {sets,venues,dateLabel,time} from './timetable.js';
 import {watchURL,picks,videoLabel,recordings} from './recordings.js';
-import {stream} from './stream.js';
-import {audioStream} from './audio-stream.js';
 import {mixes,audioURL} from './mixes.js';
 import {SetClock} from './set-clock.js';
 import {media} from './media.js';
@@ -181,10 +179,19 @@ export function concert({catalogue,radio,book,refresh,browse,join,prepare,toast}
     }
     screen.append(el);
   }
-  function connect(){
-    player?.stop();
+  async function connect(){
+    player?.stop();player=null;
     screen.innerHTML='<span class="connecting" role="status">Connecting to '+provider()+'…</span>';
-    const createPlayer=video.audio?audioStream:stream;
+    // The player may have been closed or replaced during the download.
+    const waiting=screen.firstChild;
+    let createPlayer;
+    try{
+      createPlayer=video.audio?(await import('./audio-stream.js')).audioStream:(await import('./stream.js')).stream;
+    }catch{
+      if(waiting.isConnected){slate('Could not load the player.');change('error')}
+      return;
+    }
+    if(!waiting.isConnected)return;
     player=createPlayer(screen,{
       state:change,
       failure(reason,at){

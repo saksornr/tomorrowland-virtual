@@ -1500,3 +1500,22 @@ body:is([data-text="150"],[data-text="200"]) #panel .tally dd{flex-shrink:0}
   color:var(--gold);white-space:normal;overflow-wrap:anywhere
 }
 #panel .notices pre{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Reserve space outside the playfield, including the touch HUD. */
+#performanceMeter{
+  position:absolute;inset:0 0 auto;padding:env(safe-area-inset-top) 4px 0;
+  text-align:center;font:600 12px/20px DM,sans-serif;font-variant-numeric:tabular-nums;
+  white-space:pre-wrap;color:#fff3d5;pointer-events:none;
+}
+body:not(.ready) #performanceMeter,.clean #performanceMeter,.still #performanceMeter{display:none}
+body.ready:not(.clean,.still) main:has(#performanceMeter:not([hidden])){padding-top:calc(20px + env(safe-area-inset-top))}
+@media(max-width:540px){
+  body.ready:not(.clean,.still) main:has(#performanceMeter:not([hidden])){padding-top:calc(40px + env(safe-area-inset-top))}
+}
+.graphics{display:grid;gap:8px}
+.graphics h3{font-size:1em;display:flex;justify-content:space-between;flex-wrap:wrap}
+#custom,#restorePreset{color:var(--gold)}
+#panel .graphics .segmented{flex-wrap:wrap}
+#panel .graphics .segmented button{height:auto;min-height:44px;min-width:max-content;flex:1 0 auto;padding-inline:6px}
+#panel .preferencesBody select{min-height:44px}
+#panel .graphics p,.preferencesBody:has(.graphics)>p{font-size:.9em}

@@ -53,7 +53,6 @@ export function feel(p,dt){
 
 export function bystanders(world,api){
   const {field,journey}=world,found=[],movers=[],chance=random(4127);
-  const eye={x:0,z:0,fx:0,fz:-1,known:false};
   let clock=0,turn=0;
 
   // Somebody who looks this way, staff from further off.
@@ -67,11 +66,13 @@ export function bystanders(world,api){
     for(const p of world.puppets.list)if(p.visible&&p.mode==='walk'&&abs(p.y-y)<.3&&sees(p,2))return p;
     return null;
   }
-  // Is a spot out of the picture? Then people can come and go there.
+  // A simulation without bystanders used to allow traffic to reset as
+  // soon as it was stuck. In a crowd use the player's bearing, even when
+  // there has been no draw since the last turn.
   function unseen(x,z){
-    if(!eye.known)return true;
-    const dx=x-eye.x,dz=z-eye.z,d=hypot(dx,dz);
-    return d>7||d>.4&&(dx*eye.fx+dz*eye.fz)/d<.25;
+    if(!world.guests)return true;
+    const dx=x-journey.x,dz=z-journey.z,d=hypot(dx,dz);
+    return d>7||d>(journey.first?.4:1.4)&&(-dx*sin(journey.yaw)-dz*cos(journey.yaw))/d<.25;
   }
   function start(g,v,side,pace,time){
     const look=world.guests.borrow(g.id);
@@ -233,12 +234,6 @@ export function bystanders(world,api){
         }
       }
       for(let i=movers.length-1;i>=0;i--)step(movers[i],dt);
-    },
-    frame(camera){
-      const e=camera.matrixWorld?.elements;
-      if(!e)return;
-      const n=hypot(e[8],e[10])||1;
-      Object.assign(eye,{x:camera.position.x,z:camera.position.z,fx:-e[8]/n,fz:-e[10]/n,known:true});
     },
     clear(){for(const m of [...movers])dismiss(m)}
   };

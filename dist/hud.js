@@ -771,7 +771,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     if(now-savedAt>20000){savedAt=now;storage?.set('tally',stats)}
   }
   function start(links){
-    if(links)phone.connect(links);
+    if(links)phoneLinks=links;
     started=0;
     active=true;entered=0;last=0;
     if(world())bind(world());
@@ -805,7 +805,12 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   el.moreTools.onclick=()=>extras(!el.roamHud.classList.contains('more'));
   $('roamTools').addEventListener('click',()=>{if(el.roamHud.classList.contains('more'))extras(false)});
 
-  const phone=phoneUI({world,tab,dismiss,toast,pin:setWaypoint,stats,
-    relearn(){seen.clear();storage?.set('hints',[]);entered=performance.now();tipAt=entered+1500}});
-  return {start,end,status,choose,phone:phone.open,back:phone.back,move:phone.move,focus:phone.focus,state,stats};
+  let phone,phoneLinks;
+  function openPhone(panel,page){
+    phone??=phoneUI({world,tab,dismiss,toast,pin:setWaypoint,stats,
+      relearn(){seen.clear();storage?.set('hints',[]);entered=performance.now();tipAt=entered+1500}});
+    if(phoneLinks)phone.connect(phoneLinks);
+    phone.open(panel,page);
+  }
+  return {start,end,status,choose,phone:openPhone,back:()=>phone?.back()??false,move:key=>phone?.move(key)??false,focus:()=>phone?.focus(),state,stats};
 }

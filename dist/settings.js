@@ -1,3 +1,5 @@
+import {cleanGraphics,presetIds,resolveGraphics,switches} from './graphics.js';
+
 // Bind physical controls to the original Free Roam inputs. Menus and
 // conversations always use their own navigation keys.
 export const buttons=['A','B','X','Y','LB','RB','LT','RT','View','Menu','L3','R3','D-pad up','D-pad down','D-pad left','D-pad right'];
@@ -23,7 +25,7 @@ export function remap(map,device,key,value,swap=false){
   map[key]=value;
   return null;
 }
-const choices={scale:[1,.85,.75,.5],fps:[0,30,60],text:[1,1.1,1.25,1.5,2],caption:[1,1.25,1.5],
+const choices={scale:[1,.85,.75,.5],fps:[0,30,60,120],performance:[false,true],text:[1,1.1,1.25,1.5,2],caption:[1,1.25,1.5],
   hud:['simple','full'],contrast:[false,true],subtitles:[true,false],aim:[false,true],block:[false,true],sprint:[false,true]};
 const channels=['music','effects','ambience','voices'];
 export function validate(saved){
@@ -78,9 +80,100 @@ export function changeStory(storage,world,restore){
   return true;
 }
 
-export function playerSettings({storage,view,radio,surroundings,setVolume,reset}){
+const names={auto:'Auto',0:'Lite',balanced:'Balanced',1:'High',2:'Ultra'};
+const notes={
+  auto:'Adjusts detail to keep movement smooth.',
+  0:'Simpler lighting and fewer moving guests.',
+  balanced:'Rich lighting with lighter shadows and crowds.',
+  1:'Detailed scenery, soft light and lively crowds.',
+  2:'The sharpest picture and most detailed lighting.'
+};
+const fields={dynamic:'Automatic resolution',shadows:'Shadows',crowd:'Crowd density',reflections:'Reflections',
+  effects:'Effects',detail:'View detail',blur:'Motion blur',focus:'Depth of field'};
+const gpuOnly=['reflections','blur'];
+export function graphicsPrefs(storage){
+  const choice=storage.get('quality');
+  return {quality:presetIds.includes(choice)?choice:'auto',graphics:cleanGraphics(storage.get('graphics'))};
+}
+function custom(config){
+  return Object.keys(config.graphics).length||prefs.scale!==1||prefs.fps!==0||!config.tracing||config.wet;
+}
+export function performanceText(s,config){
+  const label=(custom(config)?'Custom · ':'')+(s.auto?'Auto / ':'')+names[s.preset];
+  return Math.round(s.fps)+' fps · '+s.frameMs.toFixed(1)+' ms   '+s.width+'×'+s.height+' → '+
+    s.outputWidth+'×'+s.outputHeight+'   '+label+' · '+(s.renderer==='webgpu'?'WebGPU':'WebGL 2');
+}
+function display(screen,config,setOption,save,option){
+  const gpu=document.getElementById('island').dataset.renderer==='webgpu';
+  const field=k=>{
+    if(!gpu&&gpuOnly.includes(k))return '';
+    const labels=switches.includes(k)?['Off','On']:['Low','High','Ultra'];
+    return '<label>'+fields[k]+'<select data-graphics="'+k+'">'+labels.map((v,i)=>'<option value="'+i+'">'+v+'</option>').join('')+'</select></label>';
+  };
+  screen.insertAdjacentHTML('afterbegin','<div class="graphics"><h3>Graphics <span id="custom"></span></h3>'+
+    '<div class="segmented" role="group" aria-label="Graphics preset">'+presetIds.map(id=>
+      '<button data-quality="'+id+'">'+names[id]+'</button>').join('')+'</div>'+
+    '<p id="qualityNote" role="status"></p><button id="restorePreset">Restore preset</button></div>'+
+    option('scale','Resolution',['100%','85%','75%','50%'])+field('dynamic')+
+    option('fps','Frame cap',['Off','30 fps','60 fps','120 fps'])+
+    '<p>Resolution and ray tracing cost the most. Try 85% or turn off ray tracing for smoother movement.</p>'+
+    ['shadows','crowd','reflections','effects','detail','blur','focus'].map(field).join('')+
+    '<p>'+(gpu?'Reflections need ray tracing. Motion blur needs Motion and High or Ultra effects.':
+      'Reflection quality, motion blur and After the rain require WebGPU.')+'</p>'+
+    option('performance','Performance readout',['Off','On']));
+  const restore=screen.querySelector('#restorePreset');
+  function refresh(){
+    const {quality,graphics}=config,base=resolveGraphics(quality),changed=custom(config);
+    for(const b of screen.querySelectorAll('[data-quality]'))b.setAttribute('aria-pressed',b.dataset.quality===quality);
+    screen.querySelector('#custom').textContent=changed?'Custom':'';
+    screen.querySelector('#qualityNote').textContent=notes[quality];
+    restore.hidden=!changed;
+    restore.textContent='Restore '+names[quality]+' defaults';
+    for(const select of screen.querySelectorAll('[data-graphics]')){
+      const k=select.dataset.graphics;
+      const auto=base.auto&&!switches.includes(k);
+      if(auto&&!select.querySelector('[value=auto]'))select.prepend(new Option('Auto','auto'));
+      if(!auto)select.querySelector('[value=auto]')?.remove();
+      select.value=graphics[k]!=null?Number(graphics[k]):auto?'auto':Number(base[k]);
+    }
+  }
+  for(const select of screen.querySelectorAll('[data-graphics]'))select.onchange=()=>{
+    const k=select.dataset.graphics,base=resolveGraphics(config.quality);
+    const value=switches.includes(k)?!!Number(select.value):Number(select.value);
+    const overrides={...config.graphics,[k]:value};
+    if(select.value==='auto'||(!base.auto||switches.includes(k))&&value===base[k])delete overrides[k];
+    setOption('graphics',cleanGraphics(overrides));
+    refresh();
+  };
+  for(const b of screen.querySelectorAll('[data-quality]'))b.onclick=()=>{
+    setOption('quality',b.dataset.quality);
+    refresh();
+  };
+  restore.onclick=()=>{
+    prefs.scale=1;prefs.fps=0;save();
+    for(const el of screen.querySelectorAll('[data-choice=scale],[data-choice=fps]'))el.selectedIndex=0;
+    for(const [key,val] of [['tracing',true],['wet',false]]){
+      setOption(key,val);
+      document.querySelector('[data-pref='+key+']')?.setAttribute('aria-checked',val);
+    }
+    setOption('graphics',{});
+    screen.querySelector('[aria-pressed=true]').focus();
+    refresh();
+  };
+  refresh();
+  return refresh;
+}
+
+export function playerSettings({storage,view,radio,surroundings,setVolume,reset,config}){
   Object.assign(prefs,validate(storage.get('player')));
-  let capture=null,applied,scale,fps;
+  let capture=null,applied,scale,fps,interval;
+  const meter=document.getElementById('performanceMeter');
+  function updateMeter(){
+    const s=view()?.stats?.();
+    if(!s||document.hidden)return;
+    const text=performanceText(s,config);
+    if(meter.textContent!==text)meter.textContent=text;
+  }
   function apply(){
     const root=document.body;
     root.dataset.text=Math.round(prefs.text*100);
@@ -95,6 +188,12 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
     const renderer=view();
     if(renderer!==applied||scale!==prefs.scale)renderer?.renderScale?.(prefs.scale);
     if(renderer!==applied||fps!==prefs.fps)renderer?.frameLimit?.(prefs.fps);
+    if(meter){
+      meter.hidden=!prefs.performance;
+      if(prefs.performance&&!interval)interval=setInterval(updateMeter,500);
+      if(!prefs.performance&&interval){clearInterval(interval);interval=null}
+      if(prefs.performance)updateMeter();
+    }
     applied=renderer;scale=prefs.scale;fps=prefs.fps;
     for(const [id,k] of Object.entries({dance:'g',eyes:'c',photo:'p',islandSounds:'v',cinema:'h',leap:' ',radar:'m',passport:'m',phoneButton:'k',musicButton:'y'})){
       const b=document.getElementById(id);
@@ -148,7 +247,7 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
     }
     save();finish();return true;
   }
-  function mount(panel){
+  function mount(panel,displayConfig={quality:'auto',graphics:{},tracing:true},setOption=()=>{}){
     capture=null;
     const area=panel.querySelector('.scroller'),guide=area.querySelectorAll('.guide,.about');
     const nav=document.createElement('div');
@@ -168,9 +267,15 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
     };
     const option=(k,name,labels)=>'<label>'+name+'<select data-choice="'+k+'">'+choices[k].map((v,i)=>
       '<option value="'+i+'" '+(prefs[k]===v?'selected':'')+'>'+labels[i]+'</option>').join('')+'</select></label>';
-    const screen=add('Display',(document.fullscreenEnabled?'<button id="screen">Toggle full screen</button>':'')+
-      option('scale','Resolution',['100%','85%','75%','50%'])+option('fps','Frame cap',['Off','30 fps','60 fps']));
-    screen.querySelector('button')?.addEventListener('click',()=>document.getElementById('full').click());
+    const screen=add('Display',document.fullscreenEnabled?'<button id="screen">Toggle full screen</button>':'');
+    screen.querySelector('#screen')?.addEventListener('click',()=>document.getElementById('full').click());
+    const refreshDisplay=displayConfig&&display(screen,displayConfig,setOption,save,option);
+    for(const el of area.querySelectorAll('[data-pref]'))el.onclick=()=>{
+      const k=el.dataset.pref,value=!displayConfig[k];
+      el.setAttribute('aria-checked',value);
+      setOption(k,value);
+      refreshDisplay?.();
+    };
     const audio=add('Audio',['master',...channels].map(k=>'<label>'+k[0].toUpperCase()+k.slice(1)+
       '<input type="range" min="0" max="100" data-mix="'+k+'" value="'+Math.round(100*(prefs[k]??radio.volume))+'"></label>').join(''));
     for(const slider of audio.querySelectorAll('input'))slider.oninput=()=>{
@@ -233,6 +338,7 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
     area.insertAdjacentHTML('beforeend','<p id="saveNote" role="status"></p><button id="defaults">Reset all settings</button>');
     for(const select of area.querySelectorAll('[data-choice]'))select.onchange=()=>{
       const k=select.dataset.choice;prefs[k]=choices[k][select.selectedIndex];save();
+      if(k==='fps'||k==='scale')refreshDisplay();
     };
     area.querySelector('#defaults').onclick=()=>{
       ask('Reset display, audio, accessibility and controls to defaults?','Reset',()=>{

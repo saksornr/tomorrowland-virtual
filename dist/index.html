@@ -13,7 +13,7 @@
 // workers and artwork all follow it. Plain HTTP still serves dist directly.
 if(location.protocol==='https:'||new URLSearchParams(location.search).has('hosted')){
   const base=document.createElement('base');
-  base.href='/festival-r5/';
+  base.href='/festival-r6/';
   document.head.append(base);
 }
 // A failed module graph never reaches app.js. Keep retry in the document.
@@ -34,8 +34,24 @@ addEventListener('error',event=>{
 <link rel="preload" href="vendor/cinzel.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="app.js">
 <link rel="modulepreload" href="vendor/three.js">
+<link rel="modulepreload" href="view.js">
+<link rel="modulepreload" href="roam-ui.js">
+<link rel="modulepreload" href="systems.js">
+<link rel="modulepreload" href="crowd.js">
+<link rel="modulepreload" href="ensemble.js">
+<link rel="modulepreload" href="job-steps.js">
+<link rel="modulepreload" href="game-stalls.js">
+<link rel="modulepreload" href="soak-zone.js">
+<link rel="modulepreload" href="heat.js">
+<link rel="modulepreload" href="lighting.js">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="hud.css">
+<!-- Stream large shared assets while the module graph resolves. -->
+<link rel="preload" href="assets/reliefs.bin" as="fetch" crossorigin>
+<link rel="preload" href="assets/island.walk" as="fetch" crossorigin>
+<link rel="preload" href="assets/visibility.bin" as="fetch" crossorigin>
+<link rel="preload" href="assets/bounce.bin" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/people.bin" as="fetch" crossorigin fetchpriority="low">
 </head>
 <body data-view="map">
 <dialog id="loadProblem">
@@ -43,6 +59,7 @@ addEventListener('error',event=>{
   <button class="primary capsule" onclick="location.reload()">Reload</button>
 </dialog>
 <main id="app">
+<div id="performanceMeter" hidden></div>
 <div id="saveWarning" role="alert" hidden></div>
 <div id="playfield"><div id="scene">
   <div id="backdrop" aria-hidden="true"></div>

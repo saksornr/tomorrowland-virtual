@@ -28,7 +28,7 @@ const html=read('dist/index.html'),config=JSON.parse(read('vercel.json'));
 const base=html.match(/base.href='(\/[^/]+\/)'/)?.[1];
 assert(base&&html.indexOf('base.href')<html.indexOf('<link'));
 assert.equal(config.outputDirectory,'dist');
-assert.equal(base,'/festival-r5/');
+assert.equal(base,'/festival-r6/');
 const resolve=url=>{
   for(const rule of config.routes){
     const re=new RegExp('^'+rule.src+'$');
@@ -38,6 +38,16 @@ const resolve=url=>{
 };
 assert.equal(resolve('/'),'/');
 assert.equal(resolve('/festival-r4/app.js'),410);
+assert.equal(resolve('/festival-r5/app.js'),410);
+const headers=path=>config.routes.find(rule=>new RegExp('^'+rule.src+'$').test(base+path)).headers;
+for(const name of ['app.js','assets/people.bin','assets/hall.rays','assets/reliefs.bin']){
+  assert.match(headers(name)['Cache-Control'],/max-age=31536000, immutable/);
+  assert.equal(headers(name)['Content-Encoding'],undefined);
+}
+assert.equal(headers('app.js')['Content-Type'],'text/javascript; charset=utf-8');
+assert.equal(headers('assets/people.bin')['Content-Type'],'application/gzip');
+assert.equal(headers('assets/reliefs.bin')['Content-Type'],'application/octet-stream');
+for(const [,href] of html.matchAll(/<link rel="(?:module)?preload" href="([^"]+)"/g))assert(files.includes(href),href);
 for(const name of files){
   assert.equal(resolve(base+name),'/'+name);
   if(!['index.html','mark.svg'].includes(name))assert.equal(resolve('/'+name),410,name);

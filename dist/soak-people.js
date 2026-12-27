@@ -2,6 +2,7 @@
 // steps out of the crowd as a puppet, reacts, and walks back to the exact
 // spot where they stood.
 import {clamp,cos,mix,rgb,sin} from './model.js';
+import {behindPlayer} from './puppet.js';
 import {gravity} from './soak-streams.js';
 import {Acting,faces} from './soak-poses.js';
 import {Brain} from './soak-brain.js';
@@ -272,12 +273,8 @@ export class People{
     world.emit('say',{name:'Guest',text:all[this.turn++%all.length],who:p,x:p.x,y:p.y+.2,z:p.z});
   }
   unseen(p,home){
-    const {world}=this.kit;
-    if(!world.renderer)return true;
-    if(p.seen!==false)return false;
-    const {puppets}=world;
-    puppets.bound.center.set(home.x,home.y+.11,home.z);puppets.bound.radius=.17;
-    return !puppets.frustum.intersectsSphere(puppets.bound);
+    const {journey}=this.kit.world;
+    return behindPlayer(journey,p)&&behindPlayer(journey,home);
   }
   release(actor){
     const {world}=this.kit,p=actor.puppet;

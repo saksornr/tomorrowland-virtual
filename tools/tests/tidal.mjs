@@ -114,6 +114,8 @@ async function renderChecks(){
   const g=await open({page:'model.js',gpu:true,size:[320,180],quality:'0',motion:false,storage:{tracing:false}});
   const {page}=g,errors=[],seen=[];
   page.on('pageerror',e=>errors.push(e.message));
+  const requests=new Map();
+  page.on('request',r=>requests.set(r.url(),(requests.get(r.url())||0)+1));
   const wait=async expected=>{
     await page.waitForFunction(name=>name==='gallery'?document.body.classList.contains('still'):
       document.body.classList.contains('ready')&&document.querySelector('#island').dataset.renderer===name&&
@@ -126,8 +128,21 @@ async function renderChecks(){
   };
   const boot=async(query,expected)=>{
     console.log('Load',query);
+    const first=g.errors.length;
+    requests.clear();
     await page.goto(g.url+'?debug&'+query+'#roam/sunset',{timeout:90000});
     await wait(expected);
+    if(expected==='gallery')return;
+    // Adapter selection after context loss can outlast Chromium's preload
+    // warning timer. Verify actual consumption and transfers on this boot.
+    const files=await page.evaluate(()=>Array.from(document.querySelectorAll('link[rel=preload][as=fetch]'),
+      link=>[link.href,window.fetched.has(link.href)]));
+    for(const [url,used] of files){
+      assert(used,'Unused preload '+url);
+      assert.equal(requests.get(url),1,'Expected one transfer for '+url);
+      const i=g.errors.findIndex((s,i)=>i>=first&&s.startsWith('The resource '+url+' was preloaded using link preload but not used within a few seconds'));
+      if(i>=0)g.errors.splice(i,1);
+    }
   };
   async function walk(){
     assert(await g.run(t=>{
@@ -239,6 +254,12 @@ async function renderChecks(){
   }
   try{
     await page.addInitScript(()=>{
+      const fetchFile=window.fetch;
+      window.fetched=new Set();
+      window.fetch=(url,options)=>{
+        window.fetched.add(new URL(url.url??url,document.baseURI).href);
+        return fetchFile(url,options);
+      };
       let seed=8118;
       Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32);
       const q=new URLSearchParams(location.search);
@@ -289,7 +310,13 @@ async function renderChecks(){
     assert.deepEqual(seen[0],seen[1]);
     await loseDevice();await wait('gallery');
     await boot('autoGPU','webgpu');
-    await loseDevice();await wait('webgl');
+    await g.key('k');
+    assert.equal(await page.evaluate(()=>document.body.dataset.panel),'phone');
+    await loseDevice();
+    assert(await page.locator('#panel').isHidden(),'The old phone must close before the HUD is replaced');
+    await wait('webgl');
+    await g.key('k');await g.key('Escape');
+    assert(await page.locator('#panel').isHidden());
     assert.deepEqual(errors,[]);
     assert.deepEqual(g.errors.filter(s=>!/^(WebGPU:|Falling back to WebGL 2:)/.test(s)),[]);
     console.log('Renderer fault and finale checks passed');

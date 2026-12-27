@@ -360,6 +360,10 @@ Object.assign(globalThis,{
     setWaypoint(){},setObjective:p=>routes.push(p),tip:t=>tips.push(t)
   });
   hud.start();
+  // Navigation may arrive before the deferred phone has opened.
+  assert.equal(hud.back(),false);
+  assert.equal(hud.move('arrowdown'),false);
+  hud.focus();
   hud.status(journey);
   assert.equal(getEl('healthArc').style.getPropertyValue('--level'),'60');
   assert.equal(getEl('staminaArc').style.getPropertyValue('--level'),'40');

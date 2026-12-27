@@ -129,15 +129,18 @@ try{
         if(!round)return;
         round.meter=1;t.world.command('attack');t.world.command('attack',false);
       });
-      await wait(()=>!tmr.world.byId.games.busy&&!!document.querySelector('#card.on'));
-      const result=await page.locator('#card').textContent();
-      assert(result.includes('Ring The Bell')&&result.includes('Gold medal'),result);
-      await snap('score');
-      const score=await page.locator('#card').evaluate(card=>{
-        const r=card.getBoundingClientRect(),button=document.getElementById('interact');
-        return r.width>0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&
-          card.scrollWidth<=card.clientWidth+1&&!button.hidden&&r.bottom<=button.getBoundingClientRect().top;
+      // The card leaves after a few seconds, which can be a single software
+      // frame. Read it in the same task that sees it.
+      const shown=await wait(()=>{
+        const card=document.querySelector('#card.on'),button=document.getElementById('interact');
+        if(tmr.world.byId.games.busy||!card||button.hidden)return null;
+        const r=card.getBoundingClientRect();
+        return {text:card.textContent,clear:r.width>0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&
+          card.scrollWidth<=card.clientWidth+1&&r.bottom<=button.getBoundingClientRect().top};
       });
+      const {text:result,clear:score}=await shown.jsonValue();
+      await snap('score');
+      assert(result.includes('Ring The Bell')&&result.includes('Gold medal'),result);
       assert(score,'The replay prompt must leave the score and medal visible');
     }else{
       await press('e',2,'#interact');

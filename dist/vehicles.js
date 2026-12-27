@@ -504,6 +504,7 @@ export const vehicles=world=>{
         if(!v.rider)c.brake=max(c.brake,.4);
         if(v.calm>.6){v.asleep=true;v.vx=v.vz=v.yawRate=v.skid=0}
       }
+      if(v.spec.sea&&v.asleep)v.settleAsleep(world.clock??0);
       if(v.rider&&v.rider!=='visitor')v.seated(v.rider,0,dt);
       for(const [i,p] of v.passengers.entries())if(p)v.seated(p,i+1,dt);
       if(!v.asleep)happenings(v);
@@ -579,12 +580,10 @@ export const vehicles=world=>{
         bodies.set(v,body);
         if(v!==journey.ride)relight='built';
       }
-      if(v.spec.sea&&v.asleep)v.settleAsleep(world.clock??0);
       body.show(d<near*(body.level===0?1.12:1)||v===journey.ride?0:1,quality);
       if(relight!=='built'&&body.dark&&d<closest){closest=d;relight=body}
     }
     if(relight&&relight!=='built')relight.relight();
-    crowd.frame(camera);
     trail.frame();
   }
   return api;

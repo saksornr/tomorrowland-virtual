@@ -2,6 +2,7 @@
 // bicycle. Each is a puppet with the same looks. They react in their own
 // way and always end up back where they were standing.
 import {clamp,sin,cos} from './model.js';
+import {behindPlayer} from './puppet.js';
 import {bearing} from './brawl-fighter.js';
 import {styleFor,travel} from './brawl-mind.js';
 import {line} from './brawl-lines.js';
@@ -19,7 +20,7 @@ export class Crowd{
     const {scene,world}=this;
     if(this.list.length>=mostGuests){
       // Make room with whoever is only on the way home.
-      const old=this.list.find(p=>p.mood==='home'&&!p.fighter.body.seen)??this.list.find(p=>p.mood==='home');
+      const old=this.list.find(p=>p.mood==='home'&&behindPlayer(world.journey,p.puppet))??this.list.find(p=>p.mood==='home');
       if(!old)return null;
       this.restore(old);
     }
@@ -102,7 +103,7 @@ export class Crowd{
     if(f.pause>0)return;
     const d=scene.world.distance(puppet);
     // Far away and out of the picture nobody has to walk home.
-    if(d>3.6&&p.mood!=='fight'&&p.time>1.5&&!puppet.seen&&world.distance(home)>3){this.restore(p);return}
+    if(d>3.6&&p.mood!=='fight'&&p.time>1.5&&this.unseen(puppet,home)&&world.distance(home)>3){this.restore(p);return}
     switch(p.mood){
       case 'startled':
         // The first reaction plays out. Then they make up their mind.
@@ -189,7 +190,7 @@ export class Crowd{
   // Nobody notices the change from here.
   unseen(puppet,home){
     const {world}=this;
-    return !puppet.seen&&(world.distance(home)>2.2||puppet.seen===undefined||world.distance(puppet)<.05);
+    return behindPlayer(world.journey,puppet)&&behindPlayer(world.journey,home);
   }
   restore(p){
     const {scene,world}=this,i=this.list.indexOf(p);

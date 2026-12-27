@@ -24,7 +24,7 @@ const names={5:'The whole team',4:'All units',3:'Backup',2:'Security',1:'Securit
 export const heat=world=>{
   const {journey,field}=world;
   let nav,squad,custody,signs,seen,sea,sky,roads,force,tent=null;
-  let level=0,stars=0,cool=0,peak=0,chaseTime=0,quality=1,unseen=0,talk=0,fled=false,sorry=0,sampled=0,
+  let level=0,stars=0,cool=0,peak=0,chaseTime=0,unseen=0,talk=0,fled=false,sorry=0,sampled=0,
     disguise=0,parked=0,outfit='',blending=null,cover=0,blend=1,hint=false,dragged=0,drag=1;
   let records={stars:0,time:0,escapes:0,busts:0};
   const crowd=[],off=[],awards=prizes(world,30,54);
@@ -258,7 +258,7 @@ export const heat=world=>{
     seen.update(dt);
     custody.update(dt);
     sea.update(dt,{stars,cover});sky.update(dt,{stars,cover});roads.update(dt,{stars});force.update(dt,{stars});
-    squad.update(dt,{stars,cover,quality,busy:custody.active});
+    squad.update(dt,{stars,cover,busy:custody.active});
     if(!custody.active){converse(dt);search(dt)}
     seize(dt);
     if(dragged>0){
@@ -338,7 +338,7 @@ export const heat=world=>{
       sky.warm();
       if(!signs.icons.length)signs.mark(null,'!',0);
     },
-    frame(camera,q){quality=q;signs.frame(camera);sky?.frame(camera,q)},
+    frame(camera,q){signs.frame(camera);sky?.frame(camera,q)},
     command(name,down){
       if(!custody.active)return false;
       // Whoever is held can only wriggle.

@@ -483,9 +483,15 @@ assert(events.some(event=>event[4]>.79)&&events.some(event=>event[4]===0));
       assert.equal(current.depthTexture.compareFunction,T.GreaterEqualCompare);
       assert(current.depthTexture===u.castDepth.value);
       assert(lens.layers.isEnabled(castLayer));
+      const frustum=new T.Frustum().setFromProjectionMatrix(u.castMatrix.value);
       for(const [m,saved] of casters){
         assert(m.frustumCulled&&m.boundingSphere.radius>0);
         assert(Number.isFinite(m.boundingSphere.center.lengthSq()));
+        if(!frustum.intersectsObject(m)){
+          assert.equal(m.material,saved.material);
+          assert.equal(m.geometry,saved.geometry);
+          continue;
+        }
         assert.equal(m.material.colorWrite,false);
         if(m.geometry!==saved.geometry){
           assert(m.geometry.index.count<saved.geometry.index.count);

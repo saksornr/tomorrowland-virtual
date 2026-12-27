@@ -39,10 +39,10 @@ fn historyAt(uv:vec2f)->Past{
   let at=(s.uv+frame.jitter.xy)*size;
   let centre=clamp(vec2i(floor(at)),vec2i(0),limit);
   let ratio=post.output.xy*frame.size.zw;
+  let enlarge=post.output.x>size.x;
   var sum=vec3f(0.);var total=0.;var closest=0.;
   var soft=vec3f(0.);var softTotal=0.;
   var m1=vec3f(0.);var m2=vec3f(0.);
-  var low=vec3f(1e3);var high=vec3f(-1e3);
   var front=1e9;var frontAt=centre;
   for(var y=-1;y<=1;y++){for(var x=-1;x<=1;x++){
     let q=clamp(centre+vec2i(x,y),vec2i(0),limit);
@@ -51,13 +51,18 @@ fn historyAt(uv:vec2f)->Past{
     let d=dot(o,o);
     let w=exp(-4.4*d);
     sum+=c*w;total+=w;closest=max(closest,w);
-    let v=exp(-1.1*dot(o/ratio,o/ratio));
+    let v=exp(-select(1.1,2.15,enlarge)*dot(o/ratio,o/ratio));
     soft+=c*v;softTotal+=v;
-    m1+=c;m2+=c*c;low=min(low,c);high=max(high,c);
+    m1+=c;m2+=c*c;
     let z=textureLoad(depths,q,0).r;
     if(z<front){front=z;frontAt=q;}
   }}
   soft/=softTotal;
+  // The first frame after a cut has no offset. Enlarge it smoothly, since
+  // the narrow filter would copy single samples into blocks.
+  if(enlarge&&all(frame.jitter.xy==vec2f(0.))){
+    return Resolved(vec4f(max(expand(fromYCoCg(soft)),vec3f(0.)),.35),vec4f(0.));
+  }
   let now=mix(soft,sum/max(total,1e-6),smoothstep(.0,.02,total));
   // After a cut a still camera may only draw once. Keep samples that
   // already land on a pixel centre. Widen the filter to fill gaps when
@@ -66,7 +71,10 @@ fn historyAt(uv:vec2f)->Past{
   // Only a single sample represents a thin highlight until the history
   // builds. Give it less weight than an edge supported by its neighbours.
   let lone=smoothstep(1.45,2.65,abs(now.x-mean.x)/(sigma.x+.008));
-  let initial=mix(soft,now,mix(.84,.22,lone)*smoothstep(.12,.96,closest));
+  // At reduced resolution a regular grid of output pixels falls
+  // between input samples. Keep fine detail there on the first frame.
+  let support=select(smoothstep(.12,.96,closest),.72+.28*closest,enlarge);
+  let initial=mix(soft,now,mix(.84,.22,lone)*support);
   let fresh=Resolved(vec4f(max(expand(fromYCoCg(initial)),vec3f(0.)),.35),vec4f(0.));
   if(!imageKept()){return fresh;}
   // The edge of a moving figure travels with the figure, not the wall behind.
@@ -112,7 +120,9 @@ fn historyAt(uv:vec2f)->Past{
   let over=abs(away)/box;
   let kept=mean+away/max(max(over.x,max(over.y,over.z)),1.);
   count=min(count,mix(mix(28.,7.,smoothstep(.0,3.,speed)),3.,change));
-  let gain=clamp(closest,.0,1.);
+  // Sparse taps can miss a moving edge through several jitter phases.
+  // Give a changed silhouette a vote even between those phases.
+  let gain=max(closest,select(0.,.24*max(moving,change),enlarge));
   let share=gain/(count+gain+1e-4);
   let c=mix(kept,now,share);
   let swing=mix(flicker,abs(now.x-kept.x),.1*gain)*(1.-.6*moving);

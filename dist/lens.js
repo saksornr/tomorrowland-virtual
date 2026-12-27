@@ -35,6 +35,7 @@ const expose=`
 uniform highp sampler2D image,surfaceDepth,nearHalo,midHalo,farHalo,beams;
 uniform float night,cue,theater,pixels,viewDepth,mapView,pov;
 uniform vec3 closeFocus;
+uniform float useFocus,sharpen;
 uniform vec3 sunUV;
 `+filmShader+`
 uniform vec2 clip;
@@ -70,7 +71,7 @@ float contact(float z){
 // and suppress nearer surfaces when resolving an out-of-focus background.
 vec3 focus(vec3 c,float z){
   vec3 sum=c*c;
-  if(mapView>.99||z>clip.y*.97&&closeFocus.y==0.)return sum;
+  if(useFocus<.5||mapView>.99||z>clip.y*.97&&closeFocus.y==0.)return sum;
   float defocus=max(abs(viewDepth/z-1.)-.173,0.);
   float scale=clamp(.00131/texel.y,.662,2.08);
   float radius=min(defocus*1.193,mix(3.04,1.32,pov))*scale*(1.-mapView);
@@ -118,8 +119,22 @@ vec3 glow(sampler2D field,vec2 offset){
   return .25*(texture2D(field,p+offset).rgb+texture2D(field,p-offset).rgb+
        texture2D(field,p+vec2(offset.x,-offset.y)).rgb+texture2D(field,p+vec2(-offset.x,offset.y)).rgb);
 }
+// Work in the scene's square-root palette. Sharpen along a contour
+// more than across it, and keep highlights inside their local range.
+vec3 reconstruct(){
+  vec3 c=texture2D(image,p).rgb;
+  if(sharpen==0.)return c;
+  vec2 x=vec2(texel.x,0.),y=vec2(0.,texel.y);
+  vec3 l=texture2D(image,p-x).rgb,r=texture2D(image,p+x).rgb;
+  vec3 u=texture2D(image,p-y).rgb,d=texture2D(image,p+y).rgb;
+  vec3 lum=vec3(.25,.6,.15);
+  float dx=abs(dot(r-l,lum))+.035,dy=abs(dot(d-u,lum))+.035;
+  vec3 soft=mix(l+r,u+d,dx/(dx+dy))*.5;
+  vec3 lo=min(min(l,r),min(u,d)),hi=max(max(l,r),max(u,d));
+  return clamp(c+sharpen*(c-soft),min(c,lo),max(c,hi));
+}
 void main(){
-  vec3 imageColor=max(vec3(0.),texture2D(image,p).rgb);
+  vec3 imageColor=max(vec3(0.),reconstruct());
   float z=depth(p);
   #ifdef PORTRAIT_ONLY
   // Lite already developed the image. Reuse the same depth-aware disk
@@ -150,7 +165,7 @@ export function lens(renderer,scene,camera,U,rig){
   const canvas=renderer.domElement;
   const depth={value:null},beams={value:null},sun=new T.Vector3();
   const common={beams,surfaceDepth:depth,image:{value:null},stepUV:{value:new T.Vector2()},extract:{value:0}};
-  const uniforms={beams,pov:U.pov,night:U.night,theater:U.theater,cue:U.cue,pixels:U.pixels,
+  const uniforms={sharpen:{value:0},useFocus:{value:1},beams,pov:U.pov,night:U.night,theater:U.theater,cue:U.cue,pixels:U.pixels,
     sunUV:{value:new T.Vector3()},viewDepth:U.viewDepth,mapView:U.mapView,
     image:{value:null},surfaceDepth:depth,clip:{value:new T.Vector2()},closeFocus:{value:new T.Vector3()},
     nearHalo:{value:null},midHalo:{value:null},farHalo:{value:null},texel:{value:new T.Vector2()}};
@@ -170,8 +185,9 @@ export function lens(renderer,scene,camera,U,rig){
     for(const level of chain)level.dispose();
     chain=[];
   }
-  return function develop(draw,enabled,focus=null){
-    const w=canvas.width,h=canvas.height;
+  function develop(draw,enabled,focus=null,useFocus=true,w=canvas.width,h=canvas.height){
+    uniforms.useFocus.value=Number(useFocus);
+    uniforms.sharpen.value=Math.min(.48,2.4*(1-w/canvas.width));
     const weight=focus?.weight||0,distance=focus?.distance||0;
     uniforms.closeFocus.value.set(distance,weight,focus?.near??distance);
     if(standard&&(!weight||enabled&&samples)){
@@ -220,14 +236,17 @@ export function lens(renderer,scene,camera,U,rig){
       uniforms.farHalo.value=chain[4].texture;
     }
     U.hdr.value=1;
-    rig.prepare(buffer.depthTexture,light);
+    const lit=rig.prepare(buffer.depthTexture,light);
+    beams.value=lit?light.texture:null;
     renderer.setRenderTarget(buffer);
     draw();
-    const layers=camera.layers.mask;
-    camera.layers.set(2);
-    renderer.setRenderTarget(light);
-    renderer.render(scene,camera);
-    camera.layers.mask=layers;
+    if(lit){
+      const layers=camera.layers.mask;
+      camera.layers.set(2);
+      renderer.setRenderTarget(light);
+      renderer.render(rig.scene,camera);
+      camera.layers.mask=layers;
+    }
     quad.material=down;
     let source=buffer;
     for(const target of chain){
@@ -248,5 +267,7 @@ export function lens(renderer,scene,camera,U,rig){
     const fade=front?1-T.MathUtils.smoothstep(Math.max(Math.abs(sun.x),Math.abs(sun.y)),1.,1.27):0;
     uniforms.sunUV.value.set(.5+.5*sun.x,.5+.5*sun.y,fade);
     renderer.render(quad,cam);
-  };
+  }
+  develop.hdr=!!samples;
+  return develop;
 }

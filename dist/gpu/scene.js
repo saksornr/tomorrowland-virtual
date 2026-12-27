@@ -3,7 +3,7 @@
 import {T,clamp,mix} from '../model.js';
 import {FrameBlock,formats,jitterAt} from './frame.js';
 import {createRays} from './rays.js';
-import {createPost,stopwatch} from './post.js';
+import {createPost} from './post.js';
 
 const smoothstep=(a,b,x)=>{
   const t=clamp((x-a)/(b-a));
@@ -16,17 +16,16 @@ const noonSky=[.36,.45,.6],duskSky=[.05,.055,.11],moonSky=[.007,.011,.03];
 
 export async function createScene({renderer,scene,camera,U,rig,batches,boats,world,textures,onReady}){
   const device=renderer.device,canvas=renderer.domElement;
-  const w0=Math.max(1,canvas.width),h0=Math.max(1,canvas.height);
   const frame=new FrameBlock(device);
   const [rays,post]=await Promise.all([
-    createRays(device,{width:w0,height:h0,quality:1,uniforms:U}),
-    createPost(device,{width:w0,height:h0,outputFormat:renderer.format,quality:1})
+    createRays(device,{deferred:true,uniforms:U}),
+    createPost(device,{deferred:true,outputFormat:renderer.format})
   ]);
-  rays.setScene({batches}).then(()=>onReady?.()).catch(()=>onReady?.());
+  let started=false;
 
   const depthSampler=renderer.sampler({min:'nearest',mag:'nearest'});
-  let gW=0,gH=0,gQuality=-1,targets=null,views=null,beamsTex=null,beamsView=null,depthRecord=null,depthSeq=0;
-  let forceCut=true,destroyed=false;
+  let gW=0,gH=0,gEffects=-1,gRays=-1,outW=0,outH=0,targets=null,views=null,beamsTex=null,beamsView=null,depthRecord=null,depthSeq=0;
+  let forceCut=true,destroyed=false,composited=false;
 
   const lastEye=new T.Vector3(),lastForward=new T.Vector3();
   let lastScale=0,lastPortrait=false;
@@ -35,7 +34,6 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
   const sunDir=new T.Vector3(),forward=new T.Vector3();
   const sunColor=[1,.8,.5],sky=[.3,.4,.6];
   const movers=[];
-  let sceneClock=null;
 
   function destroyTargets(){
     if(targets){
@@ -46,7 +44,7 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
     depthRecord=null;
   }
 
-  function ensureTargets(w,h,q){
+  function ensureTargets(w,h,{effects,reflections},tracing){
     const resized=w!==gW||h!==gH;
     if(resized){
       destroyTargets();
@@ -66,10 +64,22 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
       depthRecord={isGPURecord:true,id:-(++depthSeq),texture:targets.depth,view:views.depth,sampler:depthSampler,filter:false,depth:true};
       gW=w;gH=h;
     }
-    if(resized||q!==gQuality){
-      gQuality=q;
-      rays.resize(w,h,q);
-      post.resize({width:w,height:h,outputWidth:w,outputHeight:h,quality:q});
+    // Screen and sky reflections need neither island meshes nor hit
+    // storage. A later switch to traced rays can build the forest once.
+    if(!started&&tracing&&reflections>0){
+      started=true;
+      rays.setScene({batches}).then(onReady,onReady);
+    }else if(!started&&rays.status.state==='loading')rays.status.state='ready';
+    if(!tracing&&gRays>=0){
+      gRays=-1;rays.release();
+    }else if(tracing&&(resized||reflections!==gRays)){
+      gRays=reflections;
+      rays.resize(w,h,reflections);
+      forceCut=true;
+    }
+    if(resized||effects!==gEffects||outW!==canvas.width||outH!==canvas.height){
+      gEffects=effects;outW=canvas.width;outH=canvas.height;
+      post.resize({width:w,height:h,outputWidth:outW,outputHeight:outH,quality:effects});
       // post.resize() recreates resolved history on quality changes as well as resizes.
       forceCut=true;
     }
@@ -100,10 +110,9 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
     rays.setMoving(movers);
   }
 
-  function draw({quality,tracing,reduced,dt,clock,focus,parkVisible}){
+  function draw({graphics,width:w,height:h,tracing,reduced,dt,clock,focus,parkVisible}){
     if(destroyed||renderer.lost)return;
-    const w=Math.max(1,canvas.width),h=Math.max(1,canvas.height);
-    ensureTargets(w,h,quality);
+    ensureTargets(w,h,graphics,tracing);
     U.hdr.value=1;
 
     camera.layers.enable(0);
@@ -130,33 +139,38 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
     }
 
     vpNow.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    const jitter=reduced||cut?[0,0]:jitterAt(frame.index,post.phases);
+    // The offset is smaller than a pixel. Below output resolution it is also
+    // what fills in thin detail, so reduced motion needs it there too.
+    const jitter=cut||reduced&&w===canvas.width?[0,0]:jitterAt(frame.index,post.phases);
     const ride=world?.byId?.vehicles?.current;
     const speed=ride?Math.min(1,Math.abs(ride.speed||0)/3):0;
     const moment=frame.index;
 
     frame.update(camera,{
       width:w,height:h,jitter,sun:sunDir,sunIntensity,sunColor,sky,night,
-      time:clock,dt,haze:U.haze.value,cue,nightfall,concert,quality,
+      time:clock,dt,haze:U.haze.value,cue,nightfall,concert,quality:graphics.effects,
       focus:focus?.distance||0,focusStrength:focus?.weight||0,speed,cut
     });
 
     const last=cut?vpNow:vpLast;
     const encoder=device.createCommandEncoder({label:'Frame'});
-    if(rays.profile&&device.features.has('timestamp-query')){
-      sceneClock??=stopwatch(device);
-      sceneClock.begin();
-      renderer.timing=name=>({timestampWrites:sceneClock.time(name)});
-    }
+    post.start();
+    renderer.timing=post.timing;
+    const state={
+      night,cue,theater:concert,pov:U.pov.value,mapView:U.mapView.value,
+      focus,allowFocus:graphics.focus,blur:graphics.blur,viewDepth:U.viewDepth.value,
+      haze:U.haze.value,nightfall,time:clock,reduced,cut,atmosphere:false
+    };
     // Assign the cones to layer 2 before collecting the transparent list.
     // Otherwise the first overlay draws them again while writing their depth input.
     const halfW=Math.ceil(w/2),halfH=Math.ceil(h/2);
-    rig.prepare(depthRecord,{width:halfW,height:halfH});
+    const lit=rig.prepare(depthRecord,{width:halfW,height:halfH});
     const lists=renderer.renderSurface(encoder,scene,camera,views,{width:w,height:h,jitter,moment,linear:true,now:vpNow,last});
-    const shade=post.ambient(encoder,{frame,depth:views.depth,normal:views.normal});
+    const shade=post.ambient(encoder,{frame,depth:views.depth,normal:views.normal,state});
 
+    composited=tracing;
     if(tracing){
-      collectMovers(parkVisible);
+      if(graphics.reflections>0)collectMovers(parkVisible);
       const dayView=renderer.texture(textures.day).view;
       const duskView=renderer.texture(textures.dusk).view;
       const noiseView=renderer.texture(U.noiseMap.value).view;
@@ -172,23 +186,15 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
       });
     }
 
-    renderer.renderBeams(encoder,scene,camera,beamsView,{width:halfW,height:halfH,jitter:[jitter[0]*halfW/w,jitter[1]*halfH/h],moment});
+    if(lit)renderer.renderBeams(encoder,rig.scene,camera,beamsView,{width:halfW,height:halfH,jitter:[jitter[0]*halfW/w,jitter[1]*halfH/h],moment});
 
-    renderer.renderOver(encoder,lists.transparent,camera,views,{width:w,height:h,jitter,moment,linear:true,now:vpNow,last});
+    if(lists.transparent.length)renderer.renderOver(encoder,lists.transparent,camera,views,{width:w,height:h,jitter,moment,linear:true,now:vpNow,last});
 
-    if(renderer.timing){
-      renderer.timing=null;
-      sceneClock.end(encoder);
-    }
+    renderer.timing=null;
     const output=renderer.context.getCurrentTexture().createView();
     post.encode(encoder,{
       frame,color:views.color,depth:views.depth,normal:views.normal,velocity:views.velocity,
-      ambient:shade,beams:beamsView,output,
-      state:{
-        night,cue,theater:concert,pov:U.pov.value,mapView:U.mapView.value,
-        focus,viewDepth:U.viewDepth.value,
-        haze:U.haze.value,nightfall,time:clock,reduced,cut,atmosphere:false
-      }
+      ambient:shade,beams:lit?beamsView:null,output,state
     });
 
     renderer.submit(encoder);
@@ -203,12 +209,13 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
     draw,
     resetCut(){forceCut=true},
     rays,post,frame,
-    get timings(){return sceneClock?.results??null},
+    get draws(){return post.draws+Number(composited)},
+    get gpuMs(){return post.gpuMs},
+    get timings(){return post.geometry},
     destroy(){
       if(destroyed)return;
       destroyed=true;
       destroyTargets();
-      sceneClock?.destroy();
       rays.destroy();
       post.destroy();
       frame.buffer.destroy();

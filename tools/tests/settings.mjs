@@ -180,3 +180,141 @@ import {Radio} from '../../dist/radio.js';
   assert.match(warnings[1],/Free up/);
   assert.equal(data.get('tmr.sandbox'),'{"cash":6}');
 }
+
+import {graphicsPrefs,performanceText} from '../../dist/settings.js';
+import {cleanGraphics,presetIds,resolveGraphics} from '../../dist/graphics.js';
+for(const scale of [1,.85,.75,.5])for(const fps of [0,30,60,120]){
+  assert.equal(validate({fps}).fps,fps);
+  assert.equal(validate({scale}).scale,scale);
+}
+assert.equal(validate({fps:'120'}).fps,0);
+assert.equal(validate().performance,false);
+assert.equal(validate({performance:'true'}).performance,false);
+assert.equal(validate({performance:true}).performance,true);
+for(const quality of presetIds){
+  const legacy=graphicsPrefs({get:k=>k==='quality'?quality:null});
+  assert.deepEqual(legacy,{quality,graphics:{}});
+  if(['0','1','2'].includes(quality))assert.equal(resolveGraphics(quality).tier,Number(quality));
+}
+assert.deepEqual(graphicsPrefs({get:k=>k==='quality'?'constructor':{tier:1,shadows:'2',crowd:0,focus:false,blur:1}}),
+  {quality:'auto',graphics:{crowd:0,focus:false}});
+assert.deepEqual(cleanGraphics({dynamic:true,blur:false,effects:3,detail:-1,reflections:1.2}),{dynamic:true,blur:false});
+assert.equal(resolveGraphics('balanced',{shadows:2}).shadows,2);
+assert.equal(resolveGraphics('balanced').shadows,0);
+assert.equal(resolveGraphics('auto').dynamic,true);
+const sample={fps:59.9,frameMs:16.66,width:640,height:360,outputWidth:1280,outputHeight:720,renderer:'webgpu',auto:true,preset:'1'};
+assert.match(performanceText(sample,{graphics:{focus:false},tracing:true}),/60 fps · 16.7 ms +640×360 → 1280×720 +Custom · Auto \/ High · WebGPU/);
+console.log('Graphics defaults, validation and performance readout passed');
+
+// node tools/tests/settings.mjs --browser [/tmp/captures]
+// Use the real controls on one SwiftShader adapter, then lose the device.
+if(process.argv.includes('--browser'))await browser();
+async function browser(){
+  const {open,connectPad}=await import('../browser.mjs');
+  const out=process.argv[process.argv.indexOf('--browser')+1];
+  const game=await open({page:'mark.svg',gpu:true,size:[320,568],touch:true,quality:'0',motion:false,storage:{player:{scale:.5}}});
+  const {page,run}=game;
+  const ready=renderer=>page.waitForFunction(name=>window.tmr?.stats?.().renderer===name&&
+    document.body.classList.contains('ready')&&island.dataset.people==='ready',renderer,{timeout:180000,polling:200});
+  const settings=()=>page.evaluate(()=>{if(document.body.dataset.panel!=='guide')document.getElementById('help').click()});
+  const saved=()=>page.evaluate(()=>Object.fromEntries(['quality','graphics','wet','tracing','player'].map(k=>[k,JSON.parse(localStorage.getItem('tmr.'+k))])));
+  async function exercise(gpu){
+    await settings();
+    const result=await run((t,gpu)=>{
+      const find=selector=>document.querySelector(selector);
+      const change=(selector,value)=>{
+        const el=find(selector);
+        if(!el.labels.length)throw Error('Missing label '+selector);
+        el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));
+      };
+      const presets=[];
+      for(const b of document.querySelectorAll('[data-quality]')){
+        b.click();const s=t.stats();
+        presets.push(s.auto?'auto':s.preset);
+      }
+      find('[data-quality=balanced]').click();
+      for(const name of ['scale','fps'])for(let i=0;i<4;i++)change('[data-choice='+name+']',i);
+      change('[data-choice=performance]',1);
+      for(const el of document.querySelectorAll('[data-graphics]')){
+        const k=el.dataset.graphics;
+        change('[data-graphics='+k+']',el.value==='0'?1:0);
+      }
+      const trace=find('[data-pref=tracing]');
+      if(trace.getAttribute('aria-checked')==='false')trace.click();
+      trace.click();
+      if(gpu)find('[data-pref=wet]').click();
+      return {presets,custom:find('#custom').textContent,renderer:t.stats().renderer,
+        gpuFields:document.querySelectorAll('[data-pref=wet],[data-graphics=blur],[data-graphics=reflections]').length};
+    },gpu);
+    assert.deepEqual(result,{presets:presetIds,custom:'Custom',renderer:gpu?'webgpu':'webgl',gpuFields:gpu?3:0});
+    const current=await saved();
+    assert.equal(current.quality,'balanced');
+    assert.equal(current.player.scale,.5);assert.equal(current.player.fps,120);
+    assert.equal(current.player.performance,true);
+    assert.deepEqual(current.graphics,{dynamic:true,shadows:1,crowd:1,effects:0,detail:1,focus:false,...gpu?{blur:false,reflections:1}:{}});
+    assert.equal(current.tracing,false);
+    if(gpu)assert.equal(current.wet,true);
+    await game.frames(2);
+    assert(await run(t=>t.stats().draws>0&&t.uniforms.fx.value===.42));
+    await page.waitForFunction(()=>performanceMeter.innerText.includes('fps')&&
+      performanceMeter.getBoundingClientRect().bottom<=playfield.getBoundingClientRect().top);
+    await page.evaluate(()=>document.getElementById('dismiss').click());
+    await game.key('h');assert(await page.locator('#performanceMeter').isHidden());await game.key('h');
+    console.log('Live settings passed',result.renderer);
+    return current;
+  }
+  try{
+    // As in tidal.mjs, let the auto selector accept the software device once.
+    await page.addInitScript(()=>{
+      if(location.search.includes('renderer'))return;
+      const create=GPUAdapter.prototype.requestDevice;
+      GPUAdapter.prototype.requestDevice=async function(...args){
+        const device=await create.apply(this,args);
+        let check=false;
+        Object.defineProperty(device,'software',{set(){},get(){const first=!check;check=true;return !first}});
+        return device;
+      };
+    });
+    await page.goto(game.url+'?debug#mainstage/day');
+    await ready('webgpu');
+    const first=await exercise(true);
+    await run(t=>t.world.renderer.device.destroy());
+    await ready('webgl');
+    assert.deepEqual(await saved(),first);
+    assert(await run(t=>t.uniforms.fx.value===.42&&t.stats().preset==='balanced'));
+    const second=await exercise(false);
+    await page.goto(game.url+'?debug&renderer=webgl#mainstage/day');
+    await ready('webgl');
+    assert.deepEqual(await saved(),second);
+    await settings();
+    await page.evaluate(()=>document.getElementById('restorePreset').click());
+    const restored=await saved();
+    assert.deepEqual(restored.graphics,{});
+    assert.equal(restored.player.scale,1);assert.equal(restored.player.fps,0);
+    assert.equal(restored.tracing,true);assert.equal(restored.wet,false);
+    const pad=await connectPad(game);
+    await page.focus('[data-choice=fps]');await pad(15);
+    assert.equal((await saved()).player.fps,30);
+    await page.evaluate(()=>{document.getElementById('defaults').click();document.querySelector('#playerConfirm .primary').click()});
+    assert.equal((await saved()).quality,'auto');
+    assert.equal((await saved()).player.performance,false);
+    assert(await page.locator('#performanceMeter').isHidden());
+    if(out){
+      const {mkdirSync}=await import('node:fs');
+      mkdirSync(out,{recursive:true});
+      for(const [width,height,large,name] of [[320,568,false,'phone'],[320,568,true,'large'],[1152,760,false,'desktop']]){
+        await page.setViewportSize({width,height});
+        await page.evaluate(large=>{
+          const el=document.querySelector('[data-choice=text]');
+          el.selectedIndex=large?4:0;el.dispatchEvent(new Event('change'));
+          const box=document.querySelector('.scroller');
+          box.scrollTop=large?document.querySelector('.graphics').getBoundingClientRect().top-box.getBoundingClientRect().top:0;
+          if(box.scrollWidth>box.clientWidth)throw Error('Horizontal overflow');
+        },large);
+        await game.shot(out+'/settings-'+name+'.png');
+      }
+    }
+    assert.deepEqual(game.errors.filter(s=>!/^(WebGPU:|Falling back to WebGL 2:)/.test(s)),[]);
+    console.log('Renderer swap, reload, restore, controller and reset passed');
+  }finally{await game.close()}
+}

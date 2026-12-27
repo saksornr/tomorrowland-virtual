@@ -1,4 +1,4 @@
-import {firstSteps,browserStorage,nextStory,playerSettings,prefs,inputKey,hint} from './settings.js';
+import {graphicsPrefs,firstSteps,browserStorage,nextStory,playerSettings,prefs,inputKey,hint} from './settings.js';
 import {intermission,notices} from './credits.js';
 import {session} from './session.js';
 import {stages,cameraList,POV,DESK} from './data.js';
@@ -39,7 +39,7 @@ const inRange=(value,allowed,def)=>allowed.includes(value)?value:def;
 const reducedMedia=matchMedia('(prefers-reduced-motion: reduce)');
 const config={
   dusk:inRange(storage.get('dusk'),[true,false],true),
-  quality:inRange(storage.get('quality'),['auto','0','1','2'],'auto'),
+  ...graphicsPrefs(storage),
   tracing:inRange(storage.get('tracing'),[true,false],true),
   wet:inRange(storage.get('wet'),[true,false],false),
   motion:inRange(storage.get('motion'),[true,false],!reducedMedia.matches),
@@ -216,7 +216,7 @@ social=socialUI({
 const lastVolume=storage.get('volume');
 if(Number.isFinite(lastVolume)&&lastVolume>=0&&lastVolume<=1)radio.volume=lastVolume;
 surroundings.volume(radio.volume);
-const preferences=playerSettings({storage,view:()=>view,radio,surroundings,setVolume,reset(){
+const preferences=playerSettings({storage,config,view:()=>view,radio,surroundings,setVolume,reset(){
   for(const [k,v] of Object.entries({quality:'auto',tracing:true,wet:false,motion:!reducedMedia.matches,labels:true,ambient:false,sync:true,rumble:true}))setOption(k,v);
   storage.set('motion',null);
   dismiss();tab('guide');
@@ -445,7 +445,10 @@ function setOption(key,val){
   }
   if(key==='labels'){$('markers').hidden=!val;pins.measure();poster()}
   if(key==='tracing'){view?.tracing(val);traceStatus(val?canvas.dataset.tracing==='on'?'on':'loading':'off')}
-  if(key==='quality')view?.quality(val);
+  if(key==='quality'){
+    config.graphics={};storage.set('graphics',{});
+  }
+  if(key==='graphics'||key==='quality')view?.graphics?.(config.quality,config.graphics);
   if(key==='wet')view?.wet?.(val);
   if(key==='sync'){view?.sync(val);lamp(light)}
   if(key==='ambient'){
@@ -611,16 +614,14 @@ function roamGuide(touch){
   return '<div class="guide sect"><h3>'+icon('boot',19)+'Free Roam</h3><dl>'+rows.map(([a,b])=>'<div><dt>'+a+'</dt><dd data-guide="'+b+'"'+(a.startsWith('Gamepad')?' data-pad':'')+'>'+hint(b,a.startsWith('Gamepad'))+'</dd></div>').join('')+'</dl></div>';
 }
 function settings(){
-  const choices=['Auto','Lite','High','Ultra'];
-  const variant=['auto','0','1','2'];
-  const descriptions=['Adapts to your display and frame rate.','Caches scenery for smoother movement.','Adds HDR lighting, depth of field and soft light shafts where supported.','Highest resolution, detailed crowds and the full lighting effects.'];
   const toggle=(k,name,text)=>`<button role="switch" aria-checked="${config[k]}" data-pref="${k}" class="setting"><span><b>${name}</b><small>${text}</small></span><i></i></button>`;
   const touch=matchMedia('(pointer: coarse)').matches;
+  // In reduced motion the ray data can finish without another frame.
+  const rays=view?.gpu?.rays.status.state==='ready'?'on':canvas.dataset.tracing||'loading';
   panel.insertAdjacentHTML('beforeend',`
     <div class="scroller">
-      ${still?'<div class="sect"><h3>Gallery view</h3><p>3D graphics are unavailable here. You can still explore the stage views, play music and plan your weekend.</p></div>':
-       '<div class="sect"><h3>Graphics quality</h3><div class="segmented" role="group" aria-label="Graphics quality">'+choices.map((v,i)=>'<button data-quality="'+variant[i]+'" aria-pressed="'+(config.quality===variant[i])+'">'+v+'</button>').join('')+'</div><p id="qualityNote">'+descriptions[variant.indexOf(config.quality)]+'</p></div>'}
-      ${still?'':toggle('tracing','Ray tracing',rayNotes[config.tracing?canvas.dataset.tracing||'loading':'off'])}
+      ${still?'<div class="sect"><h3>Gallery view</h3><p>3D graphics are unavailable here. You can still explore the stage views, play music and plan your weekend.</p></div>':''}
+      ${still?'':toggle('tracing','Ray tracing',rayNotes[config.tracing?rays:'off'])}
       ${!still&&canvas.dataset.renderer==='webgpu'?toggle('wet','After the rain','Add puddles and ripples to the island paths. Turn on ray tracing to see reflections.'):''}
       ${still?'':toggle('motion','Motion','Animate the crowd, water and stage effects.')}
       ${still?'':toggle('labels','Stage labels','Show stage names on the island map.')}
@@ -657,19 +658,7 @@ function settings(){
         ${notices()}
       </div>
     </div>`);
-  preferences.mount(panel);
-  const note=$('qualityNote');
-  for(const el of panel.querySelectorAll('[data-quality]'))el.onclick=()=>{
-    const v=el.dataset.quality;
-    setOption('quality',v);
-    for(const b of panel.querySelectorAll('[data-quality]'))press(b,b===el);
-    note.textContent=descriptions[variant.indexOf(v)];
-  };
-  for(const el of panel.querySelectorAll('[data-pref]'))el.onclick=()=>{
-    const val=!config[el.dataset.pref];
-    el.setAttribute('aria-checked',val);
-    setOption(el.dataset.pref,val);
-  };
+  preferences.mount(panel,still?null:config,setOption);
 }
 
 function tabs(current){
@@ -1176,6 +1165,8 @@ async function load(allowWebGPU=true){
     console.warn('Falling back to WebGL 2:',reason);
     halt();
     if(view?.world?.enabled)view.world.save();
+    // Back and phone shortcuts must not reach the old HUD during the swap.
+    if(roaming)dismiss();
     roamHud?.end();roamHud=null;
     view?.dispose?.();view=null;
     body.classList.remove('ready');
@@ -1188,12 +1179,13 @@ async function load(allowWebGPU=true){
   const context=!device&&canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
   if(!device&&!context)return gallery();
   canvas.dataset.renderer=device?'webgpu':'webgl';
+  if(body.dataset.panel==='guide'){panel.querySelector('.scroller').remove();settings();panel.querySelector('.preferences button').focus()}
   $('roam').hidden=false;
   const [{mount},{roamUI},missions,actors]=await Promise.all([
     import('./view.js'),import('./roam-ui.js'),import('./missions.js'),import('./job-cast.js')]);
   story=[...missions.story,...(missions.contracts??[])];cast=actors;
   if(still)return;
-  const initial={stage,shot,context,device,dusk:light!=='day',quality:config.quality,tracing:config.tracing,wet:config.wet,traceStatus,
+  const initial={stage,shot,context,device,dusk:light!=='day',graphics:{choice:config.quality,custom:config.graphics},tracing:config.tracing,wet:config.wet,traceStatus,
     reduced:!config.motion,player:radio,pins,ready:activate,sync:config.sync};
   initial.progress=storage.get('passport')||{};
   initial.waitForGuest=roaming&&!!(atGate(arrival)||playing(arrival)||savedLead(initial.progress));
@@ -1229,7 +1221,7 @@ async function load(allowWebGPU=true){
     }
   }else if(initial.stage!==stage||initial.shot!==shot)view.focus(stage,shot);
   if(facingCrowd)view.faceCrowd(true,true);
-  if(initial.quality!==config.quality)view.quality(config.quality);
+  if(initial.graphics.choice!==config.quality||initial.graphics.custom!==config.graphics)view.graphics(config.quality,config.graphics);
   if(initial.tracing!==config.tracing)view.tracing(config.tracing);
   if(roaming&&doc.hidden)overlay.pause('You left this tab.');
   if(session.menu?.active)session.pause(true);

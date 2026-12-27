@@ -104,7 +104,7 @@ export function sunShadows(renderer,scene,U){
     if(!target||target.width!==size){
       target?.dispose();
       target=new T.WebGLRenderTarget(size,size,{
-        depthTexture:new T.DepthTexture(size,size,T.UnsignedIntType),
+        format:T.RedFormat,depthTexture:new T.DepthTexture(size,size,T.UnsignedIntType),
         depthBuffer:true,minFilter:T.NearestFilter,magFilter:T.NearestFilter
       });
       U.sunDepth.value=target.depthTexture;

@@ -270,12 +270,14 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
   let host,conversation,walker;
   const choices=regions.map((rows,i)=>dressAudience(rows,stride,i===5));
   if(social)social.roles=choices;
-  const active=[],waiting=[],close=[],middle=rows(scene,U);
+  const active=[],waiting=[],offers=[],close=[],middle=rows(scene,U);
   let previous=new Map(),current=new Map();
   let count=0;
   const group=new T.Group();
   group.name='Nearby festival guests';
   scene.add(group);
+  const priority=(a,b)=>Number(b.partner)-Number(a.partner)||Number(b.detailed)-Number(a.detailed)||a.d2-b.d2;
+  let sorted=true;
   function offer(data,k,i,depth,height,batch,q,d2,fade){
     // Vendors and walking groups are much more sparsely spaced than the
     // floor crowd. Cover the entire width of a path and across the counter.
@@ -289,7 +291,11 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
     if(!partner&&(d2>area*area||!staff&&height<[60,50,42][q]*(i===5?.83:1)))return false;
     const featured=visitor?byVoice.get(visitor.voice):byTag.get(data[k+20]);
     const detailed=partner||featured||d2<=threshold*threshold&&(staff||height>=[94,78,65][q]*(i===5?.63:1));
-    waiting.push({data,k,i,depth,height,batch,d2,detailed,partner,visitor,featured,fade});
+    const n=waiting.length,item=offers[n]??={};
+    item.data=data;item.k=k;item.i=i;item.depth=depth;item.height=height;item.batch=batch;
+    item.d2=d2;item.detailed=detailed;item.partner=partner;item.visitor=visitor;item.featured=featured;item.fade=fade;
+    if(sorted&&n&&priority(waiting[n-1],item)>0)sorted=false;
+    waiting.push(item);
     return true;
   }
   function update(quality,player){
@@ -298,7 +304,8 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
     conversation=player?.world?.conversation;
     [current,previous]=[previous,current];
     current.clear();
-    waiting.sort((a,b)=>Number(b.partner)-Number(a.partner)||Number(b.detailed)-Number(a.detailed)||a.d2-b.d2);
+    if(!sorted)waiting.sort(priority);
+    sorted=true;
     const budget=[32,51,73][quality],fine=[8,14,21][quality];
     const radius=[.337,.443,.562][quality];
     const extra=[68,141,219][quality];
@@ -309,7 +316,7 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
       const {data,k,i,height,d2,batch,detailed}=other;
       const near=other.featured||detailed&&n<budget;
       if(!near&&other.fade>.5)continue;
-      if(!near&&active.length-n>=extra){batch.rows.push(data,k);continue}
+      if(!near&&active.length-n>=extra){batch.add(i,k);continue}
       const outfit=other.visitor??other;
       const original=regions[outfit.i],key=outfit.k;
       const at=key/stride*3,identity=choices[outfit.i].looks,index=identity[at];
@@ -330,7 +337,7 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
         n++;
       }else{
         actor=middle.take(person,faces[index],style,shades,filming);
-        if(!actor){batch.rows.push(data,k);continue}
+        if(!actor){batch.add(i,k);continue}
       }
       active.push(actor);
       actor.source=other;

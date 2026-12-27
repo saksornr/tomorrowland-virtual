@@ -1,4 +1,4 @@
-// Ambient occlusion, bent normals and contact shadows from the depth buffer.
+// Ambient occlusion and contact shadows from the depth buffer.
 import {commonWGSL} from './post-common.wgsl.js';
 
 // Distance along the view axis, in world units.
@@ -37,12 +37,6 @@ fn origin(p:vec2i,level:i32)->vec2i{
   for(var i=0;i<level;i++){q=q*2+vec2i((q.y&1)^1,(q.x&1)^1);}
   return min(q,vec2i(textureDimensions(depths))-1);
 }
-// Turn the vector that points at the viewer to the actual view direction.
-fn towards(v:vec3f,view:vec3f)->vec3f{
-  let axis=vec3f(-view.y,view.x,0.);
-  let k=1./(1.+view.z);
-  return v*view.z+cross(axis,v)+axis*(dot(axis,v)*k);
-}
 fn contact(P:vec3f,N:vec3f,z:f32,noise:f32)->f32{
   let L=normalize((frame.view*vec4f(frame.sun.xyz,0.)).xyz);
   let facing=dot(N,L);
@@ -79,7 +73,7 @@ fn contact(P:vec3f,N:vec3f,z:f32,noise:f32)->f32{
   let at=origin(p,base);
   let surface=textureLoad(normals,at,0);
   let kind=round(surface.a*3.);
-  let none=vec4f(1.,1.,surface.rg);
+  let none=vec4f(1.);
   if(isSky(z)||kind<.5){return none;}
   let N=normalize((frame.view*vec4f(decodeNormal(surface.rg),0.)).xyz);
   let uv=(vec2f(at)+.5)/vec2f(full)-frame.jitter.xy;
@@ -93,7 +87,7 @@ fn contact(P:vec3f,N:vec3f,z:f32,noise:f32)->f32{
   let scale=abs(frame.projection[1][1])*.5*radius/z; // of the height of the image
   let pixels=scale*frame.size.y;
   let aspect=vec2f(frame.size.y*frame.size.z,1.);
-  var light=0.;var bent=vec3f(0.);
+  var light=0.;
   if(pixels>1.5){
     for(var slice=0;slice<slices;slice++){
       let phi=(f32(slice)+noise)*PI/f32(slices);
@@ -130,19 +124,14 @@ fn contact(P:vec3f,N:vec3f,z:f32,noise:f32)->f32{
       let h1=cosine(clamp(horizon.x,-1.,1.));
       let length_=mix(len,1.,.05);
       light+=length_*.25*(cosN+2.*h0*sin(n)-cos(2.*h0-n)+cosN+2.*h1*sin(n)-cos(2.*h1-n));
-      let t0=(6.*sin(h0-n)-sin(3.*h0-n)+6.*sin(h1-n)-sin(3.*h1-n)+16.*sin(n)-3.*(sin(h0+n)+sin(h1+n)))/12.;
-      let t1=(-cos(3.*h0-n)-cos(3.*h1-n)+8.*cos(n)-3.*(cos(h0+n)+cos(h1+n)))/12.;
-      bent+=towards(vec3f(dir*t0,t1),V)*length_;
     }
     light=sat(light/f32(slices));
     // Rejoin the unoccluded state for what is too small to sample.
     light=mix(1.,light,smoothstep(1.5,5.,pixels));
-  }else{light=1.;bent=N;}
-  bent=normalize(bent+N*.02);
-  let world=normalize((frame.inverseView*vec4f(bent,0.)).xyz);
+  }else{light=1.;}
   var shadow=1.;
   if(kind<1.5||kind>2.5){shadow=contact(P,N,z,noise2);}
-  return vec4f(max(light,.03),shadow,encodeNormal(world));
+  return vec4f(max(light,.03),shadow,0.,0.);
 }`;
 // Smooth along surfaces, then over time.
 export const settleWGSL=commonWGSL+/* wgsl */`
@@ -167,7 +156,7 @@ export const settleWGSL=commonWGSL+/* wgsl */`
   let k=1./z;
   let gx=select(1./zx-k,k-1./zw,abs(zw-z)<abs(zx-z));
   let gy=select(1./zy-k,k-1./zn,abs(zn-z)<abs(zy-z));
-  var sum=vec2f(first.rg);var bent=decodeNormal(first.ba);var total=1.;
+  var sum=vec2f(first.rg);var total=1.;
   var low=first.rg;var high=first.rg;
   for(var y=-2;y<=2;y++){for(var x=-2;x<=2;x++){
     if((x==0&&y==0)||abs(x)+abs(y)>3){continue;}
@@ -176,10 +165,10 @@ export const settleWGSL=commonWGSL+/* wgsl */`
     let expected=k+gx*f32(x)+gy*f32(y);
     let w=exp(-abs(there-expected)*z*46.)*exp(-f32(x*x+y*y)*.17);
     let c=textureLoad(raw,q,0);
-    sum+=c.rg*w;bent+=decodeNormal(c.ba)*w;total+=w;
+    sum+=c.rg*w;total+=w;
     if(w>.05){low=min(low,c.rg);high=max(high,c.rg);}
   }}
-  var now=vec4f(sum/total,encodeNormal(normalize(bent)));
+  let now=vec4f(sum/total,0.,0.);
   let uv=(vec2f(p)+.5)/vec2f(size);
   if(!depthKept()){return now;}
   // Follow the camera. What moves by itself fails the depth test below or
@@ -193,10 +182,8 @@ export const settleWGSL=commonWGSL+/* wgsl */`
   let known=1.-smoothstep(.02,.06,abs(old-then)/max(then,.001));
   let last=textureSampleLevel(before,bilinear,was,0.);
   let slack=.04+.5*(high-low);
-  let kept=vec4f(clamp(last.rg,min(low,now.rg)-slack,max(high,now.rg)+slack),last.ba);
-  // A step across the fold of the octahedron must not blend through the middle.
-  let fold=step(.35,distance(kept.ba,now.ba));
+  let kept=clamp(last.rg,min(low,now.rg)-slack,max(high,now.rg)+slack);
   let speed=length((was-uv-frame.jitter.zw+frame.jitter.xy)*frame.size.xy);
   let keep=known*mix(.93,.8,sat(speed*.2));
-  return vec4f(mix(now.rg,kept.rg,keep),mix(now.ba,kept.ba,keep*(1.-fold)));
+  return vec4f(mix(now.rg,kept,keep),0.,0.);
 }`;

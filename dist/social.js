@@ -61,7 +61,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
   const known=new Set(),upset=new Set();
   let guest=null,chat=null,selected=null,more=false,restore,voiceTimer,noticeTimer,tapTimer,ending;
   let composing=false;
-  let frame=0,typing=false,saveDelay,warmed=false;
+  let frame=0,typing=false,saveDelay;
   const active=()=>!!guest||!crew.hidden;
   const speech=new Speech({
     enabled:storage.get('voices')!==false,
@@ -133,12 +133,6 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     const changed=selected?.id!==face.id||call!==talk.dataset.call;
     selected=face;
     if(changed){
-      // Warm just one bank on entry while the player reads the cue.
-      // Walking past a crowd must not download every voice in it.
-      if(!warmed&&speech.enabled&&!navigator.connection?.saveData){
-        warmed=true;
-        speech.bank(face.voice);
-      }
       const friend=book.people.get(face.id)?.friend;
       talk.dataset.call=call;
       talk.querySelector('span').textContent='Talk to '+face.name;
@@ -621,7 +615,10 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     typing=false;resize();
     if(guest){guest.listening=!!speech.question||mic.listening;world()?.refresh()}
   };
-  talk.onpointerenter=()=>{if(selected&&speech.enabled)speech.bank(selected.voice)};
+  // Warm the voice only after the player targets Talk.
+  talk.onfocus=talk.onpointerenter=()=>{
+    if(selected&&speech.enabled&&!navigator.connection?.saveData)speech.bank(selected.voice);
+  };
   talk.onclick=()=>open(selected);
   friends.onclick=openFriends;
   $('closeCrew').onclick=()=>close();

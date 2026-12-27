@@ -54,9 +54,36 @@ export function castShadows(renderer,scene,U){
   const aim=new T.Vector3(),point=new T.Vector3(),axis=U.castAxis.value;
   const casters=[];
   let target,compact;
+  const frustum=new T.Frustum(),last=new T.Matrix4(),pose=[],saved=[];
+  // A still pose includes hands, hair and facial movement. Only compare
+  // these inputs for reduced motion, where exact repeats are common.
+  const vectors=['expression','articulation','trailing','cameraLift','curl','point','gaze','skull','features'];
+  function unchanged(size){
+    if(U.motion.value){saved.length=0;return false}
+    pose.length=0;
+    pose.push(size);
+    let previous=null;
+    for(const mesh of casters){
+      pose.push(mesh.id,mesh.geometry.id,mesh.geometry.attributes.position?.version);
+      mesh.matrixWorld.toArray(pose,pose.length);
+      const u=mesh.material.uniforms;
+      if(previous===u)continue;
+      previous=u;
+      pose.push(u.filming.value,u.cut.value,u.beard.value);
+      for(const key of vectors)u[key].value.toArray(pose,pose.length);
+      for(const joint of u.joints.value)joint.toArray(pose,pose.length);
+    }
+    if(last.equals(U.castMatrix.value)&&pose.length===saved.length&&pose.every((x,i)=>x===saved[i]))return true;
+    last.copy(U.castMatrix.value);
+    saved.length=pose.length;
+    for(let i=0;i<pose.length;i++)saved[i]=pose[i];
+    return false;
+  }
   function collect(object){
     if(!object.layers.isEnabled(castLayer))return;
     if(!object.isMesh)return;
+    object.updateWorldMatrix(true,false);
+    if(object.frustumCulled&&!frustum.intersectsObject(object))return;
     casters.push(object);
     object.material=object.userData.cast;
     if(compact&&object.userData.shadowShape){
@@ -91,6 +118,7 @@ export function castShadows(renderer,scene,U){
     camera.bottom=y-radius;camera.top=y+radius;
     camera.updateProjectionMatrix();
     U.castMatrix.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(U.castMatrix.value);
     const previous=renderer.getRenderTarget();
     try{
       scene.traverseVisible(collect);
@@ -99,12 +127,13 @@ export function castShadows(renderer,scene,U){
         target?.dispose();
         const depthTexture=shadowTexture(size);
         target=new T.WebGLRenderTarget(size,size,{
-          depthTexture,depthBuffer:true,
+          format:T.RedFormat,depthTexture,depthBuffer:true,
           minFilter:T.NearestFilter,magFilter:T.NearestFilter
         });
         U.castDepth.value=target.depthTexture;
       }
       step.set(1/size,span,quality===0?.5:1);
+      if(unchanged(size))return;
       renderer.setRenderTarget(target);
       renderer.render(scene,camera);
     }finally{

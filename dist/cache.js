@@ -1,6 +1,56 @@
 import {T} from './model.js';
 import {shadowLayer} from './sunlight.js';
 
+// The same cells can be visible to the sun but outside the eye camera.
+// Rebuild runs for the current pass, leaving the packed GPU indices alone.
+// Trim long offscreen runs at both ends of dense cells without extra
+// meshes, index uploads or changes to the order within a cell.
+const chunk=256*3;
+const scenery=new WeakMap();
+function register(parent,cells){
+  let scene=parent;
+  while(scene.parent)scene=scene.parent;
+  if(!scene.isScene)return;
+  let groups=scenery.get(scene);
+  if(!groups){
+    scenery.set(scene,groups=[]);
+    const clip=new T.Matrix4(),frustum=new T.Frustum(),before=scene.onBeforeRender;
+    scene.onBeforeRender=function(renderer,world,camera,target){
+      before.call(this,renderer,world,camera,target);
+      if(!(camera.layers.mask&((1<<shadowLayer)|3)))return;
+      frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      for(const group of groups){
+        if(!group.parent.visible)continue;
+        let run=null;
+        for(const cell of group.cells){
+          const {mesh,geometry,parts}=cell;
+          if(!mesh.layers.test(camera.layers))continue;
+          mesh.visible=frustum.intersectsBox(geometry.boundingBox);
+          if(!mesh.visible||mesh.geometry!==geometry){run=null;continue}
+          let {start,count}=cell;
+          if(parts){
+            let first=0,last=parts.length-1;
+            while(first<=last&&!frustum.intersectsBox(parts[first]))first++;
+            if(first>last){mesh.visible=false;run=null;continue}
+            while(last>first&&!frustum.intersectsBox(parts[last]))last--;
+            start+=first*chunk;
+            count=Math.min(count,(last+1)*chunk)-first*chunk;
+          }
+          if(run&&run.material===mesh.material&&run.layers.mask===mesh.layers.mask&&
+            run.geometry.drawRange.start+run.geometry.drawRange.count===start){
+            run.geometry.drawRange.count+=count;
+            mesh.visible=false;
+          }else{
+            geometry.setDrawRange(start,count);
+            run=mesh;
+          }
+        }
+      }
+    };
+  }
+  groups.push({parent,cells});
+}
+
 // Partition only the index buffers. Triangles at cell boundaries retain all
 // three vertices in one draw, including the original smooth normals, transfer
 // weights and UVs. The island bake and the ray field keep their own ordering.
@@ -9,7 +59,7 @@ export function addArchitecture(parent,batch,material,solid=material,cover){
   const {position,surface}=geometry.attributes;
   const p=position.array,props=surface.array;
   const bins=new Map(),awning=new Set();
-  const distant=[];
+  const distant=[],cells=[];
   const radius=geometry.boundingSphere.radius;
   const step=radius<6?0:radius>12?1/6:1/4;
   for(let j=0;j<indices.length;j+=3){
@@ -31,10 +81,13 @@ export function addArchitecture(parent,batch,material,solid=material,cover){
   const vertex=new T.Vector3();
   for(const [id,list] of bins){
     const g=new T.BufferGeometry();
-    g.setIndex(new T.BufferAttribute(new Uint32Array(list),1));
     for(const [name,attribute] of Object.entries(geometry.attributes))g.setAttribute(name,attribute);
-    const box=new T.Box3();
-    for(let i=0;i<list.length;i++)box.expandByPoint(vertex.fromBufferAttribute(position,list[i]));
+    const box=new T.Box3(),parts=list.length>2*chunk?[]:null;
+    for(let i=0;i<list.length;i+=chunk){
+      const piece=parts?new T.Box3():box,end=Math.min(i+chunk,list.length);
+      for(let j=i;j<end;j++)piece.expandByPoint(vertex.fromBufferAttribute(position,list[j]));
+      if(parts){box.union(piece);parts.push(piece.expandByScalar(.146))}
+    }
     // Include vertex displacement by gusts and the rippling standards.
     g.boundingBox=box.expandByScalar(.146);
     g.boundingSphere=box.getBoundingSphere(new T.Sphere());
@@ -44,19 +97,36 @@ export function addArchitecture(parent,batch,material,solid=material,cover){
     const mesh=new T.Mesh(g,roof?cover.near:id%4===0?solid:material);
     mesh.layers.set(id===1?0:1);
     mesh.layers.enable(shadowLayer);
+    mesh.matrixAutoUpdate=mesh.matrixWorldAutoUpdate=false;
+    mesh.frustumCulled=false;
     parent.add(mesh);
+    const cell={mesh,geometry:g,id,list,parts,start:0,count:list.length};
+    cells.push(cell);
     if(id!==1)distant.push({
-      mesh,geometry:g,material:mesh.material,travel:roof?cover.far:null,simplify:!(id&4)&&!batch.relief,levels:[g]
+      mesh,geometry:g,cell,level:0,material:mesh.material,travel:roof?cover.far:null,simplify:!(id&4)&&!batch.relief,levels:[g]
     });
   }
+  // Adjacent cells with the same shader can then share one draw. Each
+  // batch still refers to its original, asynchronously lit vertex arrays.
+  cells.sort((a,b)=>a.mesh.material.id-b.mesh.material.id||a.id-b.id);
+  const packed=new T.BufferAttribute(position.count<65536?new Uint16Array(indices.length):new Uint32Array(indices.length),1);
+  let cursor=0;
+  for(const cell of cells){
+    cell.start=cursor;
+    packed.array.set(cell.list,cursor);cell.list=null;
+    cell.geometry.setIndex(packed);
+    cell.geometry.setDrawRange(cursor,cell.count);
+    cursor+=cell.count;
+  }
+  register(parent,cells);
   return distant;
 }
 
 // Weld nearby vertices only within a material, keeping a real source
 // vertex (including its UV and light transfer). The full buffers used by
 // photographs, the walking grid and ray queries remain untouched.
-export function cluster(geometry,scale){
-  const index=geometry.index.array;
+export function cluster(geometry,scale,range=geometry.drawRange){
+  const index=geometry.index.array.subarray(range.start,range.start+range.count);
   if(index.length<900)return geometry;
   const {position,surface}=geometry.attributes;
   const p=position.array,material=surface.array;
@@ -96,11 +166,13 @@ export function travelDetail(entries,camera,pixels,material){
       const {center,radius}=geometry.boundingSphere;
       const depth=center.distanceTo(eye)-radius*.68;
       const units=depth/Math.max(pixels,1);
-      level=units>.039?2:units>.013?1:0;
-      levels[level]??=cluster(geometry,level===2?12:36);
+      // A small dead band avoids repeated switches while walking.
+      level=units>.039*(entry.level===2?.94:1)?2:units>.013*(entry.level?.94:1)?1:0;
+      levels[level]??=cluster(geometry,level===2?12:36,entry.cell);
     }
-    mesh.material=material&&entry.simplify?entry.travel||material:entry.material;
-    mesh.geometry=levels[level];
+    const next=material&&entry.simplify?entry.travel||material:entry.material;
+    if(mesh.material!==next)mesh.material=next;
+    if(entry.level!==level){entry.level=level;mesh.geometry=levels[level]}
   }
 }
 

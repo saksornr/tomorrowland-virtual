@@ -16,7 +16,7 @@ Open [the map](http://127.0.0.1:8586/) in a current browser. Choose **Start stor
 
 1. Record the current production commit and deployment ID. Verify a previous working deployment is available. See the rollback warning below before testing any real saves.
 2. Read [the asset inventory and owner questions](ASSETS.md). Resolve outstanding permissions and attribution questions before public distribution.
-3. Sprint 5 uses `/festival-r5/`. Pick a **new, unique release path** for every different set of published bytes. Change the matching prefix in [index.html](../dist/index.html) and [vercel.json](../vercel.json) together. Never reuse a path for different files, including a hotfix. Keep the old root asset URLs blocked with HTTP 410. Update the expected prefix in [the release test](../tools/tests/release.mjs). A byte-identical promotion can keep its tested path.
+3. Sprint 6 uses `/festival-r6/`. Pick a **new, unique release path** for every different set of published bytes. Change the matching prefix in [index.html](../dist/index.html) and [vercel.json](../vercel.json) together. Never reuse a path for different files, including a hotfix. Keep the old root asset URLs blocked with HTTP 410. Update the expected prefix in [the release test](../tools/tests/release.mjs). A byte-identical promotion can keep its tested path.
 4. Test the final committed candidate. A clean working tree has no output from the status command. Store the evidence outside the repository. These shell commands require tar, cmp and mktemp.
 
 ```sh

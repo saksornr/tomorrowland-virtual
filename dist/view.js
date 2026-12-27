@@ -1,4 +1,6 @@
 import {T,PI,sin,cos,clamp,mix} from './model.js';
+import {resolveGraphics,ladder} from './graphics.js';
+import {governor,pacer} from './governor.js';
 import {media} from './media.js';
 import {signClearance} from './camera-visibility.js';
 import {landscape} from './island.js';
@@ -126,6 +128,34 @@ async function unpack(name){
   const file=await asset(name);
   return await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
+// One outstanding query bounds the readback cost. Poll only on later
+// frames and discard both ends of a disjoint interval.
+function timer(gl){
+  const ext=gl?.getExtension('EXT_disjoint_timer_query_webgl2');
+  if(!ext)return null;
+  const query=gl.createQuery();
+  if(!query)return null;
+  let pending=false,active=false,ms=null;
+  return {
+    get ms(){return ms},
+    begin(){
+      if(pending){
+        if(!gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE))return;
+        const ns=gl.getQueryParameter(query,gl.QUERY_RESULT);
+        ms=gl.getParameter(ext.GPU_DISJOINT_EXT)||!ns?null:ns/1e6;
+        pending=false;
+      }
+      gl.beginQuery(ext.TIME_ELAPSED_EXT,query);
+      active=true;
+    },
+    end(){
+      if(!active)return;
+      gl.endQuery(ext.TIME_ELAPSED_EXT);
+      active=false;pending=true;
+    },
+    destroy(){gl.deleteQuery(query)}
+  };
+}
 export async function mount(canvas,options){
   const {pins=()=>{},player,ready=()=>{}}=options;
   const gpu=options.device?await import('./gpu/device.js'):null;
@@ -139,18 +169,28 @@ export async function mount(canvas,options){
   const U=Object.assign(worldUniforms(),preciseUniforms());
   U.wetness.value=gpu&&options.wet?1:0;
   U.rain.value=U.wetness.value*.35;
+  // WebGL ignores UNPACK_FLIP_Y_WEBGL on bitmaps. Flip at decode time.
   const loader=gpu?gpu.bitmapLoader:new T.TextureLoader();
-  const loadImages=Promise.all(['dusk','day','fragment','sculptures','limestone','visions','botanical','expressions','terrain'].map(n=>loader.loadAsync(media(n+'.webp'))));
+  const bitmap=!gpu&&globalThis.createImageBitmap&&new T.ImageBitmapLoader()
+    .setOptions({imageOrientation:'flipY',premultiplyAlpha:'none'});
+  async function image(name){
+    const url=media(name+'.webp');
+    if(!bitmap)return loader.loadAsync(url);
+    const texture=new T.Texture(await bitmap.loadAsync(url));
+    texture.needsUpdate=true;
+    return texture;
+  }
+  const loadImages=Promise.all(['dusk','day','fragment','sculptures','limestone','visions','botanical','expressions','terrain'].map(image));
   const depth=asset('reliefs.bin').then(r=>r.arrayBuffer()).then(a=>new Uint8Array(a));
   canvas.dataset.people='loading';
   let refreshDetail=()=>{};
   U.monitors={value:null};
-  loader.loadAsync(media('monitors.webp')).then(image=>{
+  image('monitors').then(image=>{
     U.monitors.value=image;
     refreshDetail();
   }).catch(()=>{});
   const cast=Promise.all([unpack('people.bin').then(decodePeople),
-    ...['faces','faces2','mali','cj','visitors','prints','prints-woven'].map(n=>loader.loadAsync(media(n+'.webp')))
+    ...['faces','faces2','mali','cj','visitors','prints','prints-woven'].map(image)
   ]).then(([people,faces,faces2,mali,cj,visitors,prints,woven])=>{
     for(const image of [faces,faces2,mali,cj,visitors,prints,woven])image.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
     Object.assign(U,{faces:{value:faces},faces2:{value:faces2},mali:{value:mali},cj:{value:cj},visitors:{value:visitors},prints:{value:prints},woven:{value:woven}});
@@ -178,7 +218,18 @@ export async function mount(canvas,options){
   // request must never block navigation to another stage.
   const firstGrid=options.stage===0&&options.shot!==3?1:0;
   if(tracing)streamGrid(firstGrid);
-  const [sky,day,ceramic,statues,limestone,visions,botanical,expressions,surfaces]=await loadImages;
+  // Build the island while the atlases download. Keep batch order stable
+  // for the baked lighting and split the heavy venues across frames.
+  async function island(){
+    const batches=[...landscape(),landmarks()];
+    for(let i=0;i<stages.length;i++){
+      await tick();
+      batches.push(venue(i));
+    }
+    return batches;
+  }
+  const [images,batches,relief]=await Promise.all([loadImages,island(),depth]);
+  const [sky,day,ceramic,statues,limestone,visions,botanical,expressions,surfaces]=images;
   limestone.wrapS=limestone.wrapT=visions.wrapS=visions.wrapT=T.RepeatWrapping;
   for(const img of [limestone,ceramic,statues,visions])img.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   surfaces.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
@@ -190,10 +241,7 @@ export async function mount(canvas,options){
   const lodMaterial=distantMaterial(U),distant=[];
   const visibility=signClearance(U.playerLine);
   const cover={near:visibility.panel(materials[0]),far:visibility.panel(lodMaterial)};
-  const batches=[...landscape(),landmarks()];
-  await tick();
-  for(let i=0;i<stages.length;i++)batches.push(venue(i));
-  batches.push(reliefs(await depth),bowl());
+  batches.push(reliefs(relief),bowl());
   const park=new T.Group(),arena=new T.Group();
   const fountain=fountainWater(park,U);
   scene.add(park,arena,awning(U));
@@ -244,10 +292,15 @@ export async function mount(canvas,options){
     return group;
   });
 
-  const flagShow=procession();
-  lights.illuminate(flagShow);
-  const display=new T.Mesh(flagShow.geometry,materials[1]);arena.add(display);
-  const trees=terrace(U);arena.add(trees);
+  // These details never appear outside the MainStage audience.
+  let display,trees;
+  function dressArena(){
+    const flagShow=procession();
+    lights.illuminate(flagShow);
+    display=new T.Mesh(flagShow.geometry,materials[1]);
+    trees=terrace(U);
+    arena.add(display,trees);
+  }
   const deck=new T.Group();arena.add(deck);
   function dressBowl(){
     const b=backline();
@@ -261,6 +314,7 @@ export async function mount(canvas,options){
   // The direct character links show a still from their actual camera.
   // Give the detailed figure time to load before replacing that image.
   if(options.waitForGuest)await Promise.race([cast,new Promise(resolve=>setTimeout(resolve,7000))]);
+  await tick();
   const guests=audience(scene,lights,U,paths,batches.flatMap(b=>b.counters||[]));
   const social=guests.social;
   const journey=paths?new Journey(paths,options.event,options.progress):null;
@@ -328,6 +382,7 @@ export async function mount(canvas,options){
   const render=gpu?null:sceneryCache(renderer,scene,camera,U);
   const develop=gpu?null:lens(renderer,scene,camera,U,rig);
   const gl=gpu?null:renderer.getContext(),card=gl?.getExtension('WEBGL_debug_renderer_info');
+  const gpuTime=timer(gl);
   const software=gpu?options.device.software:card&&/swiftshader|llvmpipe|software|lavapipe/i.test(gl.getParameter(card.UNMASKED_RENDERER_WEBGL));
   let w=0,h=0,current,target,base,drag=false,steering=false,magnification=1;
   let stage=options.stage??-1,shot=options.shot||0,side=false;
@@ -342,7 +397,9 @@ export async function mount(canvas,options){
     U.deskCue.value.set(0,0,9,9);
   }
   let followMusic=options.sync??true;
-  let reduced=!!options.reduced,quality=1,setting=options.quality??'auto',dusk=Number(options.dusk??true),cue='music';
+  let setting=options.graphics?.choice??options.quality??'auto',custom=options.graphics?.custom;
+  let graphics=resolveGraphics(setting,custom);
+  let reduced=!!options.reduced,dusk=Number(options.dusk??true),cue='music';
   let solar=null;
   let dirty=true,pending=0,clock=0,prev=0,first=true,settled=false,fence=null;
   let lost=false,capture=null;
@@ -391,7 +448,7 @@ export async function mount(canvas,options){
       if(people)rows(samples,U).take(people[0],null,0,false,false);
       const sparks=particles({U,lights,parent:samples});
       sparks.burst({kind:'star',x:0,y:0,z:0});
-      sparks.frame(camera,quality);
+      sparks.frame(camera,graphics.detail);
       samples.traverse(add);
       for(const s of world.systems)s.warm?.()?.traverse(add);
       scene.traverse(add);
@@ -399,11 +456,11 @@ export async function mount(canvas,options){
     });
   }
   let observer;
-  function visibilityChanged(){prev=simTime=0;request()}
+  function visibilityChanged(){prev=simTime=0;pace.reset();auto?.reset();request()}
   function stopDrawing(){
     lost=true;capture?.(null);capture=null;cancelAnimationFrame(pending);
     observer?.disconnect();document.removeEventListener('visibilitychange',visibilityChanged);
-    gpuScene?.destroy();
+    gpuTime?.destroy();gpuScene?.destroy();
   }
   canvas.addEventListener('webglcontextlost',stopDrawing,{once:true});
   const project=vector(0,0,0);
@@ -413,27 +470,52 @@ export async function mount(canvas,options){
     if(!lost&&!pending)pending=requestAnimationFrame(draw);
   }
   refreshDetail=request;
-  let cap=0,resolution=1;
-  let ceiling=2,lateFrames=0,regularFrames=0,travelLod=false,dpr=1;
-  let slowTravel=!!software;
+  const pace=pacer();
+  let cap=0,resolution=1,auto=null,submission=0;
+  let travelLod=false,width=1,height=1,dpr=1;
+  let frameMs=0,cpuMs=0,draws=0,triangles=0;
+  renderer.info.autoReset=false;
+  const gpuMs=()=>gpuScene?.gpuMs??gpuTime?.ms??null;
+  function stats(){
+    return {fps:frameMs?1000/frameMs:0,frameMs,cpuMs,gpuMs:gpuMs(),
+      width,height,outputWidth:canvas.width,outputHeight:canvas.height,scale:width/Math.max(1,Math.floor(w*dpr)),
+      preset:graphics.preset,auto:graphics.auto,draws,triangles,renderer:gpu?'webgpu':'webgl'};
+  }
+  function sizeFrame(){
+    const travel=travelLod?Math.min(1,Math.sqrt(258000/(w*h))/dpr):1;
+    const scale=resolution*(auto?.scale??1)*travel;
+    // Lite draws straight to the canvas. All other paths have a resolve.
+    const rebuild=gpu||graphics.effects>0&&develop.hdr;
+    const ratio=rebuild?dpr:dpr*scale;
+    if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio)){
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(w,h,false);
+    }
+    width=Math.max(1,Math.floor(canvas.width*(rebuild?scale:1)));
+    height=Math.max(1,Math.floor(canvas.height*(rebuild?scale:1)));
+    settled=false;
+  }
   function detail(value){
     if(value===travelLod)return;
     travelLod=value;
     if(!value)travelDetail(distant,camera,0,null);
-    const budget=software?258000:563000;
-    renderer.setPixelRatio(value?Math.min(dpr,resolution*Math.sqrt(budget/(w*h))):dpr);
-    settled=false;
+    sizeFrame();
   }
   function applyQuality(){
-    quality=setting==='auto'?Math.min(ceiling,software||navigator.deviceMemory<4?0:w<812?1:2):Number(setting);
-    lateFrames=regularFrames=0;
-    const budget=[1050000,2090000,4250000][quality];
-    dpr=resolution*Math.min([1,1.5,2.25][quality],Math.max(quality===2?1.34:1,devicePixelRatio||1),Math.sqrt(budget/(w*h)));
-    detail(false);
-    renderer.setPixelRatio(dpr);
-    renderer.setSize(w,h,false);
-    U.fx.value=[.42,.75,1][quality];
+    const ceiling=software||navigator.deviceMemory<4?0:w<812?2:3;
+    graphics=resolveGraphics(setting,custom,ceiling);
+    const rung=ladder.indexOf(graphics.preset);
+    auto=graphics.dynamic?governor(rung,resolution,graphics.auto?0:rung):null;
+    applyStep();
     request();
+  }
+  function applyStep(){
+    if(auto)graphics=resolveGraphics(graphics.auto?'auto':ladder[auto.rung],custom,auto.rung);
+    const {tier}=graphics;
+    const budget=[1050000,2090000,4250000][tier];
+    dpr=Math.min([1,1.5,2.25][tier],Math.max(tier===2?1.34:1,devicePixelRatio||1),Math.sqrt(budget/(w*h)));
+    sizeFrame();
+    U.fx.value=[.42,.75,1][graphics.effects];
   }
   function fit(instant=false){
     magnification=1;
@@ -471,12 +553,12 @@ export async function mount(canvas,options){
     horizon.value=social.current?.tilt??tilt;
     park.visible=true;arena.visible=false;
     person(journey,{...pose,aspect:w/h,session:social.current,capture:!!capture});props(journey);
-    world.frame(camera,quality);
-    trail(journey,camera,quality,travelLod);
+    world.frame(camera,graphics.detail);
+    trail(journey,camera,graphics.detail,travelLod);
     const source=stages[journey.music];
     const angle=Math.atan2(journey.x-source.x,journey.z-source.z);
     player?.listen?.((social.current?.yaw??yaw)-angle,journey.musicDistance);
-    guests(camera,quality,false,journey,travelLod);
+    guests(camera,graphics.crowd,false,journey,travelLod);
   }
   // The same attendee steps from the island onto the dance floor. Centre
   // the torso just behind the eyes, so a downward glance shows their
@@ -486,7 +568,7 @@ export async function mount(canvas,options){
     const gaze=social.current?.yaw??current.angle;
     const eye=eyes(stage,spot);
     hands=reduced?Number(cheer):mix(hands,Number(cheer),1-Math.exp(-dt*10));
-    if(!reduced&&quality>0&&hands>.001){
+    if(!reduced&&graphics.effects>0&&hands>.001){
       // Gentle weight shift while dancing. Rebuild from the gaze every
       // frame so the small rotations never accumulate in the controls.
       camera.rotateX(.008*hands*sin(U.phase.value*PI*2));
@@ -520,6 +602,7 @@ export async function mount(canvas,options){
     const concert=scenic>.563;
     camera.near=pov?.012:concert?.134:
       Math.max(.045,Math.min(dist-cut-(stage>0?1.428:0),safePlane*(stage>0?.715:.973))*smooth((.284-map)*3.53));
+    if(concert&&!display)dressArena();
     arena.visible=concert;park.visible=!concert;
     deck.visible=pov&&concert;
     if(deck.visible&&!deck.children.length)dressBowl();
@@ -558,12 +641,14 @@ export async function mount(canvas,options){
     const margin=Math.max(Math.abs(shortest(angle-.155))/.091,Math.abs(tilt+.066)/.081,
       Math.abs(x+.071)/1.57,Math.abs(y-5.382)/.76,Math.abs(z+7.6)/.772);
     const leaves=current.fan*smooth((dist-17.71)/.352)*(1-smooth((margin-.08)/.84));
-    trees.visible=concert&&leaves>.001;
-    trees.material.uniforms.coverage.value=leaves;
+    if(trees){
+      trees.visible=concert&&leaves>.001;
+      trees.material.uniforms.coverage.value=leaves;
+    }
     U.haze.value=(1-panorama)*(stage===4?1.405:stage>0?1.046:.079);
     if(pov)U.haze.value*=.5;
     // Part the crowd around the walker, independent of head bob or lean.
-    guests(camera,quality,concert,attending()?spot:null,travelLod,mixing,attending()?eyes(stage,spot):undefined);
+    guests(camera,graphics.crowd,concert,attending()?spot:null,travelLod,mixing,attending()?eyes(stage,spot):undefined);
     if(stage<0)pins(markerPoints.map(m=>{
       project.copy(m).project(camera);
       return [(1+project.x)*w*.5,(1-project.y)*h*.5,project.z<1&&project.z>0];
@@ -617,6 +702,7 @@ export async function mount(canvas,options){
     pending=0;
     // The driver can invalidate shader handles before the loss event.
     if(lost||gl?.isContextLost()||document.hidden||gpu&&!gpuScene)return;
+    pace.tick(now);
     if(fence){
       if(gpu?!fence.done:gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
         pending=requestAnimationFrame(draw);return;
@@ -625,9 +711,6 @@ export async function mount(canvas,options){
       fence=null;
     }
     const dt=prev?Math.max(0,(now-prev)*.001):0;
-    if(cap&&prev&&dt<1/cap-.0005){
-      pending=requestAnimationFrame(draw);return;
-    }
     const session=social.current;
     const reframing=session&&(session.weight<1||session.pivot<1||session.leaving||session.duet||session.pair||
       session.touch||session.hands||['five','clap'].includes(session.speech?.mouth?.key)&&
@@ -645,36 +728,29 @@ export async function mount(canvas,options){
         journey.turn||journey.look||journey.up||journey.mode==='wheel'||drag)||
       (attending()||desk())&&(drag||steering);
     if(travelLod&&!navigating)dirty=true;
-    const frameLimit=software?10:quality===0?24:quality===1?36:60;
-    if(!dirty&&!moving&&(reduced&&!sunMoving||dt<.955/frameLimit)){
-      if(!reduced||sunMoving)pending=requestAnimationFrame(draw);
-      return;
+    const idle=!dirty&&!moving;
+    if(idle&&reduced&&!sunMoving)return;
+    const limit=software?10:graphics.tier===0?20:graphics.tier===1?30:60;
+    const rate=idle?Math.min(cap||limit,limit):cap;
+    if(!pace.due(now,rate)){
+      pending=requestAnimationFrame(draw);return;
     }
-    // Ignore shader warmup and isolated stalls. In Auto only, ease the
-    // pixel cost when a full window of animation misses its frame budget.
-    // A selected preset always takes precedence over the governor.
-    const adapt=quality>0?setting==='auto':!slowTravel&&navigating;
-    if(adapt&&(!dirty||exploring||navigating)&&(!reduced||navigating)&&dt>0&&dt<1.5){
-      regularFrames++;
-      if(dt>Math.max(.055,cap?1/cap+.018:0))lateFrames++;
-      if(regularFrames>=(navigating?21:54)){
-        if(lateFrames>.6*regularFrames){
-          if(quality>0){
-            ceiling=quality-1;
-            applyQuality();
-          }else slowTravel=true;
-        }
-        regularFrames=lateFrames=0;
-      }
+    const start=performance.now();
+    if(auto&&prev&&!frozen&&!capture&&(!reduced||navigating)&&
+      auto.sample(dt*1000,submission,gpuMs(),Math.min(cap||60,pace.refresh),rate)){
+      applyStep();
+      dirty=true;
     }
-    const quick=!!(slowTravel&&quality===0&&navigating&&!capture);
+    if(gpu)renderer.info.render.calls=renderer.info.render.triangles=0;
+    else renderer.info.reset();
+    const quick=!!(software&&graphics.tier===0&&navigating&&!capture);
     if(quick!==travelLod){detail(quick);dirty=true}
     if(!reduced)clock+=Math.min(.419,dt);
     social.enabled=attending();
     social.stage=attending()?stage:-1;
     social.advance(reduced);
     const k=reduced||first||software?1:1-Math.exp(-(drag?38:7.64)*Math.max(.012,dt));
-    const leaning=attending()&&!reduced&&quality>0&&(cheer||hands>.001);
+    const leaning=attending()&&!reduced&&graphics.effects>0&&(cheer||hands>.001);
     if(moving||dirty||!settled||exploring||leaning||sunMoving||guests.fading){
       for(const prop in current){
         const delta=target[prop]-current[prop];
@@ -728,22 +804,25 @@ export async function mount(canvas,options){
     for(const mesh of mainBeams)mesh.visible=!outage;
     skyShow(exploring&&!outage?journey:null,options.sounds);
     updateTracing();
-    display.visible=(!outage&&!attending()&&!desk()&&shot!==1&&U.night.value>.5&&U.cue.value<.5);
+    if(display)display.visible=(!outage&&!attending()&&!desk()&&shot!==1&&U.night.value>.5&&U.cue.value<.5);
     ride(clock,exploring?journey.wheel:undefined);
     if(U.rt.value&&!U.nearTree.value)buildPrecision(U,batches,boats);
     if(park.visible)updateBoatFrames(U,boats);
+    U.pixels.value=height*.5*camera.projectionMatrix.elements[5];
     if(travelLod)travelDetail(distant,camera,U.pixels.value,lodMaterial);
-    const sunlightChanged=projectSun(camera,quality,exploring||attending()||desk()||!!solar);
-    projectCast(camera,quality,attending()?stages[stage]:
+    gpuTime?.begin();
+    const sunlightChanged=projectSun(camera,graphics.shadows,exploring||attending()||desk()||!!solar);
+    projectCast(camera,graphics.shadows,attending()?stages[stage]:
       exploring&&journey.musicDistance<6?stages[journey.music]:null,travelLod);
-    const focus=social.current?.depth?
+    const focus=!graphics.focus?null:social.current?.depth?
       {distance:social.current.depth,weight:social.current.weight*(1-.62*social.current.dance)}:
-      exploring&&quality>0?world.conversation.portrait(camera):null;
+      exploring&&graphics.effects>0?world.conversation.portrait(camera):null;
     if(gpuScene){
-      gpuScene.draw({quality,tracing,reduced,dt,clock,focus,parkVisible:park.visible});
+      gpuScene.draw({graphics,width,height,tracing,reduced,dt,clock,focus,parkVisible:park.visible});
     }else{
-      const cache=quality===0&&!travelLod&&(!reduced||traveling||sunMoving)&&!capture;
-      develop(()=>render(cache,dirty||sunlightChanged||!exploring&&(moving||!settled)),quality>0,focus);
+      const cache=graphics.effects===0&&!travelLod&&(!reduced||traveling||sunMoving)&&!capture;
+      develop(()=>render(cache,dirty||sunlightChanged||!exploring&&(moving||!settled)),graphics.effects>0,focus,graphics.focus,width,height);
+      gpuTime?.end();
     }
     if(capture){
       const done=capture;
@@ -764,6 +843,11 @@ export async function mount(canvas,options){
       if(gpu)fence=renderer.fence();
       else{fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush()}
     }
+    draws=renderer.info.render.calls+(gpuScene?.draws||0);
+    triangles=Math.round(renderer.info.render.triangles)+(gpuScene?.draws||0);
+    submission=performance.now()-start;
+    cpuMs=cpuMs?mix(cpuMs,submission,.12):submission;
+    if(dt>0)frameMs=frameMs?mix(frameMs,dt*1000,.12):dt*1000;
     dirty=false;
     prev=now;
     settled=!moving||k===1;
@@ -852,7 +936,7 @@ export async function mount(canvas,options){
       cheer=v;request();
     },
     explore(start,first=false){return enter(start,first)},
-    pause(v){frozen=v;if(v){journey?.stop();world?.release()}prev=simTime=0;request()},
+    pause(v){frozen=v;if(v){journey?.stop();world?.release()}prev=simTime=0;pace.reset();auto?.reset();request()},
     input(...args){
       if(!exploring||frozen)return;
       simulate();
@@ -1023,12 +1107,17 @@ export async function mount(canvas,options){
     },
     dusk(v){dusk=Number(v);request()},
     motion(v){reduced=!v;request()},
-    frameLimit(fps){cap=Number.isFinite(fps)&&fps>0?Math.max(1,fps):0;request()},
+    frameLimit(fps){cap=Number.isFinite(fps)&&fps>0?Math.max(1,fps):0;pace.reset();auto?.reset();request()},
     renderScale(value){
       resolution=Number.isFinite(value)?clamp(value,.5,1):1;
       applyQuality();guests.cut=true;gpuScene?.resetCut();
     },
-    quality(v){setting=v;ceiling=2;applyQuality()},
+    stats,
+    graphics(choice,values){
+      setting=choice;custom=values;
+      applyQuality();guests.cut=true;gpuScene?.resetCut();
+    },
+    quality(v){api.graphics(v)},
     cue(v){const reframe=stage===0&&shot===0&&((cue==='blue')!==(v==='blue'));cue=v;if(reframe)fit();else request()}
   };
   if(gpu){

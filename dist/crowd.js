@@ -352,8 +352,12 @@ function anatomy(detail,mid=false,close=false){
         p.orb(part(0,2),...end,.0049,.005,.0049,6);
       }
       p.rod(part(0,2),[x-s*.013,1.081,0],[x-s*.039,1.112,-.008],.01,.006,6);
-      p.box(part(7,3),x,1.125,.028,.05,.101,.008);
-      p.box(part(5,3),x,1.125,.035,.043,.094,.004);
+      // Only the right hand films. The shader collapses any handset
+      // on the left to a point, even during a wave.
+      if(s>0){
+        p.box(part(7,3),x,1.125,.028,.05,.101,.008);
+        p.box(part(5,3),x,1.125,.035,.043,.094,.004);
+      }
     }else if(close){
       arm(1,1,.731,.826,.042,.038);
       arm(0,1,.821,.936,.037,.028);
@@ -364,18 +368,18 @@ function anatomy(detail,mid=false,close=false){
       for(let j=-1;j<=1;j++)p.rod(part(0,2),
         [x+j*.014,1.108,0],[x+j*.021,1.164-.013*Math.abs(j),-.008],.008,.006,4,true);
       p.rod(part(0,2),[x-s*.01,1.081,0],[x-s*.039,1.112,-.008],.009,.005,4,true);
-      p.box(part(5,3),x,1.125,.034,.051,.101,.009);
+      if(s>0)p.box(part(5,3),x,1.125,.034,.051,.101,.009);
     }else if(mid){
       arm(1,1,.728,.829,.047,.039);
       arm(0,1,.815,.939,.043,.029);
       arm(0,2,.921,1.074,.032,.022);
       arm(4,2,1.041,1.055,.025,.024);
       p.orb(part(0,2),x,1.104,.003,.029,.055,.017,5);
-      p.box(part(5,3),x,1.121,.034,.056,.106,.009);
+      if(s>0)p.box(part(5,3),x,1.121,.034,.056,.106,.009);
     }else{
       arm(0,1,.727,.94,.048,.03);
       arm(0,2,.921,1.147,.035,.021);
-      p.box(part(5,3),x,1.115,.034,.056,.106,.009);
+      if(s>0)p.box(part(5,3),x,1.115,.034,.056,.106,.009);
     }
   }
   return b.finish().geometry;
@@ -904,13 +908,12 @@ function shadows(zones,uniforms){
 }
 // Keep the current mesh within 6% of either side of a boundary. Batch 4
 // is the smallest silhouette, so it sits below batch 0 in detail order.
+const threshold=(size,last,level)=>size*(last===-1?1:last!==4&&last>=level?.94:1.06);
 export function crowdDetail(height,last,far,mid,near,tiny,mixing){
-  const prior=last===4?-1:last;
-  const threshold=(size,level)=>size*(last===-1?1:prior>=level?.94:1.06);
-  if(tiny&&height<threshold(14,0))return 4;
-  if(height<threshold(far,1))return 0;
-  if(height<threshold(mid,2))return 1;
-  return mixing||height<threshold(near,3)?2:3;
+  if(tiny&&height<threshold(14,last,0))return 4;
+  if(height<threshold(far,last,1))return 0;
+  if(height<threshold(mid,last,2))return 1;
+  return mixing||height<threshold(near,last,3)?2:3;
 }
 
 export function audience(scene,field,uniforms,terrain,counters=[],people=null,crossFade=false){
@@ -944,7 +947,16 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null,cr
     mesh.frustumCulled=false;
     mesh.layers.set(layer);
     scene.add(mesh);
-    const batch={mesh,rows:[],fades:[],capacity:0,buffer:null};
+    const batch={mesh,capacity:0,buffer:null};
+    // Reuse the visible list and the previous GPU order. Keep the guest ID
+    // independent of its transient instance slot, including during fades.
+    const rows=[],weights=[];
+    let size=0,previous;
+    batch.add=(zone,k,weight)=>{
+      rows[size]=(zone<<20)+k;
+      if(fade)weights[size]=weight;
+      size++;
+    };
     batch.allocate=n=>{
       if(batch.capacity){
         // Replace geometry so that Three.js can release the previous VBOs.
@@ -964,31 +976,44 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null,cr
       }
       batch.buffer=buffer;
       batch.capacity=capacity;
+      previous=new Int32Array(capacity).fill(-1);
     };
+    batch.invalidate=()=>previous?.fill(-1);
     batch.flush=()=>{
-      const a=batch.rows,n=a.length/2;
+      const n=size;size=0;
       mesh.visible=!!n;
       if(n>batch.capacity)batch.allocate(n);
       mesh.geometry.instanceCount=n;
       if(!n)return;
-      const buffer=batch.buffer;
-      let idx=0;
-      for(let j=0;j<a.length;j+=2){
-        const src=a[j],start=a[j+1];
-        for(let k=start;k<start+stride;k++)buffer.array[idx++]=src[k];
-        if(fade)buffer.array[idx++]=batch.fades[j/2];
+      const buffer=batch.buffer,dst=buffer.array;
+      let first=n,last=-1;
+      for(let j=0;j<n;j++){
+        const id=rows[j],src=regions[id>>20],k=id&0xfffff,at=j*width;
+        // Only position, heading and gait can change after dressing.
+        if(!fade&&previous[j]===id&&dst[at]===src[k]&&dst[at+1]===src[k+1]&&dst[at+2]===src[k+2]&&
+          dst[at+4]===src[k+4]&&dst[at+5]===src[k+5]&&dst[at+34]===src[k+34]&&dst[at+35]===src[k+35])continue;
+        previous[j]=id;
+        if(j<first)first=j;
+        last=j;
+        for(let c=0;c<stride;c++)dst[at+c]=src[k+c];
+        if(fade)dst[at+stride]=weights[j];
       }
-      batch.fades.length=0;
-      buffer.clearUpdateRanges();buffer.addUpdateRange(0,idx);
+      if(last<0)return;
+      // Extend a pending range when the Lite scenery pass was cached.
+      const pending=buffer.updateRanges[0];
+      if(pending){
+        const end=Math.max(pending.start+pending.count,(last+1)*width);
+        pending.start=Math.min(pending.start,first*width);pending.count=end-pending.start;
+      }else buffer.addUpdateRange(first*width,(last-first+1)*width);
       buffer.needsUpdate=true;
-      a.length=0;
     };
     return batch;
   }
   const batches=shapes.flatMap(g=>[group(g,0),group(g,1)]);
   const blends=crossFade?shapes.map(g=>group(g,0,true)):[];
   blends[0]?.allocate(1); // A real layout for idle compilation.
-  const frustum=new T.Frustum(),clip=new T.Matrix4();
+  const frustum=new T.Frustum(),clip=new T.Matrix4(),priorClip=new T.Matrix4();
+  const visible=regions.map(data=>new Uint8Array(data.length/stride));
   const rest=shadows(zones.slice(1,5),uniforms),slope=shadows([zones[6]],uniforms);
   const promenade=shadows([zones[5]],uniforms);
   const floor=shadows([zones[0]],uniforms);
@@ -1067,6 +1092,8 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null,cr
     sound?.reset();
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,view));
     const planes=frustum.planes;
+    const fixed=clip.equals(priorClip);
+    priorClip.copy(clip);
     const mode=quality*16+(concert?8:0)+(travel?4:0)+(mixing?2:0)+(pov?1:0);
     camera.getWorldDirection(look);
     const cut=draw.cut||mode!==previousMode||lastEye.distanceToSquared(eye)>4||lastLook.dot(look)<.5;
@@ -1079,8 +1106,15 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null,cr
       previousMode=mode;
     }
     const far=[27,23,18][quality],mid=[64,46,39][quality],near=[143,101,82][quality];
-    for(const [i,data] of regions.entries()){
+    for(let i=0;i<regions.length;i++){
+      const data=regions[i];
       if(i!==0&&((i===6)!==concert))continue;
+      // Footprints move with their owners. A changed floor invalidates
+      // only that zone's frustum tests, never sound or interaction checks.
+      const mask=visible[i],version=floors[i].geometry.attributes.position.version;
+      const reuse=fixed&&!cut&&i!==5&&mask.version===version;
+      if(!reuse)mask.fill(0);
+      mask.version=version;
       actor:for(let k=0;k<data.length;k+=stride){
         const x=data[k],y=data[k+1],z=data[k+2],h=data[k+3];
         if(i===5&&k===hidden||away.size&&away.has((i<<20)+k))continue;
@@ -1091,16 +1125,22 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null,cr
         const depth=-(e[2]*x+e[6]*center+e[10]*z+e[14]);
         if(depth<camera.near-h*.724)continue;
         if(!pov&&eye.y<y+.39&&(x-eye.x)**2+(z-eye.z)**2<.401**2)continue;
-        for(let j=0;j<6;j++){
-          const {normal:n,constant:c}=planes[j];
-          // Conservative capsule including elbows and the held phone.
-          if(x*n.x+center*n.y+z*n.z+c < -h*(.725+.136*Math.abs(n.y)))continue actor;
+        const index=k/stride;
+        if(reuse&&mask[index]){
+          if(mask[index]===1)continue;
+        }else{
+          mask[index]=1;
+          for(let j=0;j<6;j++){
+            const {normal:n,constant:c}=planes[j];
+            // Conservative capsule including elbows and the held phone.
+            if(x*n.x+center*n.y+z*n.z+c < -h*(.725+.136*Math.abs(n.y)))continue actor;
+          }
+          mask[index]=2;
         }
         // From the lighting platform we see the backs of the audience
         // above the row in front. Size detail to that visible silhouette
         // and reserve individual facial geometry for the eye-level lens.
         const height=uniforms.pixels.value*h*(mixing?.661:1)/Math.max(.17,depth);
-        const index=k/stride;
         const last=detail[i][index],continuous=hold&&last!==-1&&seen[i][index]===frame-1;
         let age=continuous?now-changed[i][index]:Infinity;
         const lod=age<1?last:crowdDetail(height,last,far,mid,near,travel||mixing,mixing);
@@ -1122,13 +1162,13 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null,cr
           }
           if(crossFade&&age<.25){
             const old=blends[from[i][index]],next=blends[lod],weight=Math.max(.001,4*age);
-            old.rows.push(data,k);old.fades.push(-weight);
-            next.rows.push(data,k);next.fades.push(weight);
+            old.add(i,k,-weight);
+            next.add(i,k,weight);
             draw.fading=true;
             continue;
           }
         }
-        batch.rows.push(data,k);
+        batch.add(i,k);
       }
     }
     guests?.update(quality,player);
@@ -1173,7 +1213,11 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null,cr
     shade5.setZ(index,away.get(id));shade5.needsUpdate=true;
     away.delete(id);
   };
-  draw.join=cast=>{guests??=castGroup(cast)};
+  draw.join=cast=>{
+    if(guests)return;
+    guests=castGroup(cast);
+    for(const batch of batches)batch.invalidate();
+  };
   draw.animate=(camera,sounds)=>guests?.animate(camera,sounds,terrain);
   draw.population=concert=>regions.reduce((total,a,i)=>total+((i===0||(i===6)===concert)?a.length/stride:0),0);
   draw.cheer=(point,time)=>{
