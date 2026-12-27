@@ -57,7 +57,9 @@ function frame(quality){
   for(const p of [j,...w.puppets.list,...vehicles.list()]){
     assert([p.x,p.y,p.z,p.speed,p.heading].every(Number.isFinite),'Bad position at '+w.time);
   }
-  assert([w.cash,w.pace??1,w.player.health,...Object.values(w.lens)].every(Number.isFinite));
+  const {focus,...lens}=w.lens;
+  assert([w.cash,w.pace??1,w.player.health,...Object.values(lens)].every(Number.isFinite));
+  assert(focus===null||[focus.x,focus.y,focus.z].every(Number.isFinite));
   assert.equal(j.riding,!!j.ride);
   assert(!j.ride||vehicles.current===j.ride);
   assert(w.cash>=0&&w.player.health>=0&&w.player.health<=w.player.max);

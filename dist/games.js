@@ -74,7 +74,8 @@ export const games=world=>{
       return stalls.command(name,down);
     },
     offer(journey){
-      if(races.active||stalls.active)return null;
+      if(races.active)return null;
+      if(stalls.active)return stalls.offer(journey);
       const play=obstacle(world)?null:bestOffer(races.offer(journey),stalls.offer(journey));
       return bestOffer(play,items.offer(journey));
     },

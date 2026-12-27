@@ -6,7 +6,7 @@ import {Run} from './job-run.js';
 import {checkpoint,resumePoint,restorePosition} from './job-checkpoint.js';
 import {Actor,named,isFriend,post,present} from './job-cast.js';
 import {Markers,Gates,hues} from './job-marker.js';
-import {obstacle,whole} from './job-rules.js';
+import {obstacle,talkReach,whole} from './job-rules.js';
 
 const catalogue=[...story,...contracts];
 const intros=['sound1','style1','street1'];
@@ -14,7 +14,6 @@ const routes=new Map();
 for(const job of catalogue)for(const d of job.steps)if(d.do==='choose'){
   for(const o of d.options)routes.set(d.flag+'='+o.value,{job:job.id,key:d.flag,value:o.value});
 }
-const reach=.48;
 const medalRank={bronze:1,silver:2,gold:3};
 const parTimes={
   sound1:345,sound2:390,sound3:380,sound4:365,
@@ -76,16 +75,9 @@ export const jobs=world=>{
   }
   let seed=1,entered=false,run=null,markers=null,gates=null,previousAct=null;
 
-  // Raise both arms while carrying a job prop on foot.
   function carryPose(matrices,pivot,body,phase){
     previousAct?.(matrices,pivot,body,phase);
-    if(!run?.carrying)return;
-    for(const k of [0,1]){
-      const s=k?1:-1;
-      pivot(3+6*k,1,.129*s,.749,0,.78,-.04*s,.08*s);
-      pivot(4+6*k,3+6*k,.131*s,.59,0,.84,0,0);
-      pivot(5+6*k,4+6*k,.131*s,.419,-.017,.14,0,0);
-    }
+    if(run?.carrying)run.item?.pose(matrices,body);
   }
 
   const isUnlocked=def=>!(def.needs?.length)||def.needs.every(id=>done.has(id));
@@ -363,7 +355,7 @@ export const jobs=world=>{
     previousAct=null;
   }
 
-  function start(id){
+  function start(id,inPerson=false){
     if(!entered)return false;
     const def=byId.get(id);
     if(!def)return false;
@@ -371,6 +363,12 @@ export const jobs=world=>{
     const blocked=obstacle(world,{job:true,game:true});
     if(blocked){world.toast(blocked);return false}
     launch(def);
+    // Choosing a job beside its giver is already a request to talk.
+    // Resuming a checkpoint still waits for a fresh interaction.
+    if(inPerson&&run?.data.do==='talk'&&run.data.to===def.giver&&run.offer(world.journey)){
+      run.step.begin();
+      run.refresh();
+    }
     return true;
   }
 
@@ -431,8 +429,8 @@ export const jobs=world=>{
       const spot=giverSpot(who);
       if(!spot)continue;
       const distance=Math.hypot(journey.x-spot.x,journey.z-spot.z);
-      if(distance<reach&&(!bestOffer||distance<bestOffer.distance)){
-        bestOffer={label:'Start '+def.title+' ('+giverName(def)+')',distance,priority:1.2,use:()=>start(def.id)};
+      if(distance<talkReach&&(!bestOffer||distance<bestOffer.distance)){
+        bestOffer={label:'Start '+def.title+' ('+giverName(def)+')',distance,priority:1.2,speaker:spot,use:()=>start(def.id,true)};
       }
     }
     return bestOffer;

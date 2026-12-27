@@ -58,6 +58,23 @@ export async function serve(dir=root){
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   return {url:'http://127.0.0.1:'+server.address().port+'/',close:()=>server.close()};
 }
+
+// Use the game's real gamepad polling and focus handlers. Keep the buttons
+// down through a whole frame, including when the test owns the page clock.
+export async function connectPad(game,tick=()=>game.frames(2)){
+  await game.page.evaluate(()=>{
+    window.controller={connected:true,mapping:'standard',index:0,axes:[0,0,0,0],
+      buttons:Array.from({length:16},()=>({pressed:false,value:0}))};
+    navigator.getGamepads=()=>controller.connected?[controller]:[];
+    dispatchEvent(new Event('gamepadconnected'));
+  });
+  return async index=>{
+    for(const pressed of [true,false]){
+      await game.page.evaluate(([i,p])=>controller.buttons[i]={pressed:p,value:+p},[index,pressed]);
+      await tick();
+    }
+  };
+}
 // gpu   true opens the WebGPU renderer on a software adapter
 // native   run installed Chrome with normal device and renderer selection
 // page  another page to open in place of the game (for shader harnesses)

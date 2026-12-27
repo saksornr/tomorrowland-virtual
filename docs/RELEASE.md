@@ -16,7 +16,7 @@ Open [the map](http://127.0.0.1:8586/) in a current browser. Choose **Start stor
 
 1. Record the current production commit and deployment ID. Verify a previous working deployment is available. See the rollback warning below before testing any real saves.
 2. Read [the asset inventory and owner questions](ASSETS.md). Resolve outstanding permissions and attribution questions before public distribution.
-3. Pick a **new, unique release path** for every different set of published bytes. Change the matching prefix in [index.html](../dist/index.html) and [vercel.json](../vercel.json) together. Never reuse a path for different files, including a hotfix. Keep the old root asset URLs blocked. A byte-identical promotion can keep its tested path.
+3. Sprint 5 uses `/festival-r5/`. Pick a **new, unique release path** for every different set of published bytes. Change the matching prefix in [index.html](../dist/index.html) and [vercel.json](../vercel.json) together. Never reuse a path for different files, including a hotfix. Keep the old root asset URLs blocked with HTTP 410. Update the expected prefix in [the release test](../tools/tests/release.mjs). A byte-identical promotion can keep its tested path.
 4. Test the final committed candidate. A clean working tree has no output from the status command. Store the evidence outside the repository. These shell commands require tar, cmp and mktemp.
 
 ```sh
@@ -45,11 +45,28 @@ git rev-parse --verify b61fad0^{commit}
 node tools/dev/opening.mjs load "$out/dist"
 node tools/dev/opening.mjs ui "$out"
 node tools/dev/opening.mjs audio
+node tools/dev/encounters.mjs keys
+node tools/dev/encounters.mjs pad
+node tools/dev/encounters.mjs portrait
+node tools/dev/encounters.mjs landscape --gpu
+node tools/dev/fairground.mjs keys "$out/fairground"
+node tools/dev/fairground.mjs pad "$out/fairground"
+node tools/dev/fairground.mjs portrait "$out/fairground"
+node tools/dev/fairground.mjs landscape "$out/fairground" --gpu
+node tools/dev/fairground.mjs portrait "$out/small" --small --large-text
+node tools/dev/fairground.mjs landscape "$out/small" --small --large-text
+node tools/dev/fairground.mjs portrait "$out/eyes" --first --small --large-text --full
+node tools/dev/fairground.mjs landscape "$out/eyes" --first --small --large-text --full
+node tools/dev/settle.mjs
 node tools/dev/release.mjs platform "$out"
 node tools/dev/release.mjs update "$out"
 ```
 
-The browser launcher uses software graphics and shares two slots across runs. Allow several minutes per 3D check. Inspect the captures. Verify legible subtitles, choices, all endings and the five notice links in **Settings → Guide**. The platform run checks a delayed scene, failed downloads, retry, history navigation, save contention, storage failures, offline play after loading and suspended audio. Check the reported page-cache result. An ordinary history reload alone cannot prove a cached page resumed.
+The browser launcher uses software graphics and shares two slots across runs. Allow several minutes per 3D check. Inspect the captures. Verify legible subtitles, choices, all endings and the five notice links in **Settings → Guide**. The encounter runs meet Kit in third person, make a friend and return from the Friends list. The [WebGPU cut test](RENDERING.md#settling-after-a-cut) checks the first image and the next few frames of movement. The platform run checks a delayed scene, failed downloads, retry, history navigation, save contention, storage failures, offline play after loading and suspended audio. Check the reported page-cache result. An ordinary history reload alone cannot prove a cached page resumed.
+
+The layout audit tests 14 viewports at five text sizes. It checks caption clearance, choices, the recorder, all nine switchboards in both HUD modes, the phone, settings, credits and both story confirmations. Escape cancels both confirmations. At 320 × 568 and 568 × 320 with 200% text, it taps the visible controls with the full HUD and with **More** open. The fixture covers Friends, the last switch puzzle on backup power and Ring the Bell.
+
+The booth checks project the hoop and the crown of the bell through the actual camera. Inspect the release strip and score at 320 × 568 and 568 × 320. The entire gold zone should stay visible during a swing. The touch runs open and close **More** before a swing, finish the round and check that the replay button clears the medal. The `--full` runs enable the full HUD and toggle sprint.
 
 Run each job independently. The following loop writes a log and captures for each. Stop at the first failure and read the last step in its log.
 
@@ -63,7 +80,7 @@ do
 done
 ```
 
-For example, rerun `node tools/dev/release.mjs sound6 pad "$out"`. Add `--resume` to use that run’s most recent checkpoint, or `--realtime` for the wall clock. Each starts at a briefing with prerequisites saved. Inputs use the keyboard, touch or a simulated standard gamepad. The driver reads state and advances the browser clock between inputs. The swap run disconnects the controller, resumes by keyboard and finishes on touch. Verify 18 passes, zero skipped steps and no browser errors. The [campaign tests](CAMPAIGN.md) cover alternate routes and old saves. Also run the [rendering checks](RENDERING.md) on target hardware.
+For example, rerun `node tools/dev/release.mjs sound6 pad "$out"`. Add `--resume` to use that run’s most recent checkpoint, or `--realtime` for the wall clock. Each starts at a briefing with prerequisites saved. Inputs use the keyboard, touch or a simulated standard gamepad. The driver reads state and advances the browser clock between inputs. The swap run disconnects the controller, resumes by keyboard and finishes on touch. Verify 18 passes, zero skipped steps and no browser errors. Check that completed jobs release their controls immediately. The muted `street2` run captures the countdown at the fountain, waterfall and Sky Wheel. Check each label, progress bar and remaining time. Check the **On** and **Goal** labels in every switchboard capture for contrast, clipping and a legible instruction. The driver compares each row with the game state and follows the radar to solve the circuit. Add `--portrait` for a 390 × 844 viewport or `--gpu` to require WebGPU. The [campaign tests](CAMPAIGN.md) cover alternate routes and old saves. Also run the [rendering checks](RENDERING.md) on target hardware.
 
 ## How updates work
 

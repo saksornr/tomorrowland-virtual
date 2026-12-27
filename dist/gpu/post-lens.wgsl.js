@@ -6,7 +6,7 @@ const circleWGSL=/* wgsl */`
 fn circle(z:f32)->f32{
   let h=post.output.y;let close=post.lens.w;
   // Thin lens: the blur of a point grows with 1-focus/z.
-  let portrait=1.-post.lens.x/z;
+  let portrait=1.-clamp(z,post.valid.z,post.lens.x)/z;
   let sharp=sign(portrait)*min(max(abs(portrait)-.11,0.)*.0172,.0134)*h;
   // Outside of conversations only a hint, and none within reach of the player.
   let wide=1.-post.lens.z/z;

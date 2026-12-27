@@ -220,11 +220,11 @@ export async function createPost(device,{width,height,outputWidth=width,outputHe
       state.exposure??1,state.aberration??1-pov,.012,still?0:1,
       state.haze??.084,state.nightfall||0,state.atmosphere?1:0,clock,
       size.outputWidth>size.width?.85:.5,.0+(q.streaks?.16*night:0),1,still?0:index,
-      imageValid&&!state.cut?1:0,depthValid&&!state.cut?1:0,0,index
+      imageValid&&!state.cut?1:0,depthValid&&!state.cut?1:0,f.near??f.distance??0,index
     ]);
     device.queue.writeBuffer(settingsBuffer,0,settings);
   }
-  // state: night, cue, theater, pov, mapView, focus:{distance,weight}, exposure, cut
+  // state: night, cue, theater, pov, mapView, focus:{near?,distance,weight}, exposure, cut
   // and optionally viewDepth (distance to the subject), haze, nightfall, time,
   // reduced (no motion blur, still grain), aberration (colour fringes, 0 to 1),
   // atmosphere (true if the scene was drawn without the haze of lighting.js).

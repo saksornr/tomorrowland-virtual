@@ -1,6 +1,7 @@
 import {T,Batch,PI,TAU,sides,random,cos,sin,sqrt,rgb,clamp,pick,mix,lit,paint,stone,alloy,brass,gold,black,lamp} from './model.js';
 import {stages} from './data.js';
 import {head} from './lighting.js';
+import {cascadePoint,fallWidth,fallTime} from './swell.js';
 
 function buffer(values,fields){
   const g=new T.BufferGeometry();
@@ -22,17 +23,16 @@ function add(scene,obj,order){
   return obj;
 }
 
-// Two falls spill over the escarpment below the audience. The mesh follows
-// a falling sheet. Surface noise advects faster near the foot of the falls.
+// Parameterise the two large sheets by time of flight. A given ripple
+// covers more vertical distance near the foot, under constant gravity.
 function cascades(scene,U,includeStage){
   const vtx=[],idx=[],r=random(714);
   for(const side of sides){
     const k=vtx.length/5;
     for(let j=0;j<=22;j++)for(let i=0;i<=54;i++){
-      const u=i/54,v=j/22,x=2*u-1;
-      const z=-2.304-.183*x*side+v*1.09+.067*cos(x*5.1)*v;
-      const y=2.417-1.247*Math.pow(v,2.29)+.022*sin(31*x)*v;
-      vtx.push(5.033*side+.927*x*(1.-.092*v+.071*cos(8*x)),y,z,u,v);
+      const u=i/54,v=j*1.019/22,x=2*u-1;
+      const offset=.018*sin(8*x)*(1-x*x);
+      vtx.push(...cascadePoint(side,x*fallWidth+offset,v),u,v);
       if(j&&i){
         const a=k+j*55+i;
         idx.push(a-56,a-55,a-1,a,a-1,a-55);
@@ -54,26 +54,37 @@ function cascades(scene,U,includeStage){
   const g=buffer(vtx,{position:3,stream:2});g.setIndex(idx);
   const m=effect(U,`
     attribute vec2 stream;
-    varying vec2 coord;
+    varying vec3 coord;
     void main(){
-      coord=stream;
+      // The narrow cascade on MainStage has a shorter fall.
+      coord=vec3(stream,position.y>2.5?.24:1.);
       vec3 p=position;
-      p.z+=.017*sin(49.*p.x+t*2.1)*stream.y;
+      p.z+=.024*sin(49.*p.x+t*2.1)*sin(stream.y*3.14159);
       gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
     }`,`
-    varying vec2 coord;
+    varying vec3 coord;
     void main(){
       float v=coord.y;
-      float u=coord.x+.028*noise(coord*vec2(8.,3.)+t*.39);
-      float p=noise(vec2(u*22.,v*2.4-t*2.42));
-      float q=noise(vec2(u*61.,v*7.-t*8.6));
-      float a=noise(vec2(u*113.,v*10.-t*11.1));
-      float strand=p*.43+.37*q+.22*a;
-      float f=pow(abs(coord.x*2.-1.),4.);
-      float veil=smoothstep(.136,.51,strand-.31*f);
-      vec3 color=mix(vec3(.259,.477,.568),vec3(.062,.311,.44),night);
-      color+=vec3(.618,.57,.523)*sat(smoothstep(.28,.98,strand)+v*v*v*.49);
-      gl_FragColor=vec4(color,veil*.933);
+      float run=v-t*mix(.935,${1/fallTime},coord.z);
+      float u=(coord.x-.5)*coord.z;
+      // Slow, heavy ropes at the lip split into aerated filaments. All
+      // four octaves travel with the water, including the ragged edges.
+      float bulk=noise(vec2(u*17.,run*2.3));
+      float lane=u+.019*(bulk-.5)*v;
+      float sheet=noise(vec2(lane*49.,run*6.6));
+      float thread=noise(vec2(lane*128.+.57*sheet,run*17.3));
+      vec2 grain=texture2D(noiseMap,(vec2(lane*243.,run*89.)+.5)/256.).rg;
+      float broken=v*v*(.38+.62*sheet);
+      float strand=.40*bulk+.34*sheet+.26*thread+(grain.x-.5)*(.14+.34*broken);
+      float edge=pow(abs(coord.x*2.-1.),6.);
+      float veil=smoothstep(.145,.46,strand-.32*edge-.084*broken);
+      float froth=smoothstep(.67,1.,v+.17*(grain.y-.5));
+      float air=smoothstep(.23,.86,strand+.116*v+.097*froth);
+      vec3 deep=mix(vec3(.125,.328,.367),vec3(.04,.169,.212),night);
+      vec3 spray=mix(vec3(.816,.906,.952),vec3(.524,.776,.901),night);
+      vec3 color=mix(deep,spray,air)*(1.-.24*edge);
+      color+=.148*smoothstep(.63,.97,thread*grain.y)*vec3(.711,.95,1.);
+      gl_FragColor=vec4(color,veil*(.65+.31*air));
     }`,false);
   const stream=new T.BufferGeometry();
   stream.setAttribute('position',g.attributes.position);
@@ -84,22 +95,26 @@ function cascades(scene,U,includeStage){
   add(scene,new T.Mesh(g,m),2);
   const foam=[];
   for(const s of sides)for(let i=0;i<414;i++){
-    foam.push(s*5.033+r(-.799,.799),1.218,r(-1.476,-1.058),r(),r(.45,1.13),r(-1,1));
+    const p=cascadePoint(s,r(-fallWidth,fallWidth),1);
+    foam.push(p[0],p[1]+.004,p[2]+r(-.041,.062),r(),r(.41,1.05),r(-1,1));
   }
   add(scene,new T.Points(buffer(foam,{position:3,params:3}),effect(U,`
     attribute vec3 params;varying float f;
     void main(){
-      float a=fract(t*1.4+params.x);
-      f=(1.-a)*params.y;
-      vec3 p=position+vec3(params.z*a*.351,a*(1.-a)*params.y,a*.67);
+      float flight=params.y;
+      float a=fract(t/flight+params.x);
+      f=(1.-smoothstep(.43,1.,a))*(.72+.28*params.y);
+      vec3 p=position+vec3(params.z*a*.184,.605*a*(1.-a)*flight*flight,a*.32*flight);
       vec4 view=viewMatrix*vec4(p,1.);
       gl_Position=projectionMatrix*view;
-      gl_PointSize=clamp(pixels/max(1.,-view.z)*(.022+.221*params.x),1.,62.);
+      float mist=step(.77,params.x);
+      f*=1.-.847*mist;
+      gl_PointSize=clamp(pixels/max(.7,-view.z)*mix(.005+.012*params.x,.124+.166*a,mist),1.,62.);
     }`,`
     varying float f;
     void main(){
       vec2 p=gl_PointCoord-.5;
-      gl_FragColor=vec4(vec3(.432,.792,.938)*f*.287*exp(-dot(p,p)*19.),1.);
+      gl_FragColor=vec4(vec3(.714,.936,1.)*f*.722*exp(-dot(p,p)*17.),1.);
     }`)),5);
 }
 

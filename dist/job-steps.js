@@ -6,7 +6,7 @@
 import {clamp,sin,cos} from './model.js';
 import {Dance} from './game-dance.js';
 import {scenes} from './job-scenes.js';
-import {decoy,fighting,mine,offAxis,policing,side,stars,wheels} from './job-rules.js';
+import {decoy,fighting,mine,offAxis,policing,side,stars,talkReach,wheels} from './job-rules.js';
 
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const length=route=>route.reduce((s,p,i)=>i?s+Math.hypot(p[0]-route[i-1][0],p[1]-route[i-1][1]):0,0);
@@ -96,7 +96,7 @@ export const steps={
       offer(j){
         if(began)return over||!j.walking?null:{label:'Next',distance:0,priority:3,use:()=>run.talk.skip()};
         const at=run.where(d.to),far=gap(j,at);
-        return j.walking&&far<.42?{label:'Talk to '+run.nameOf(d.to),distance:far,priority:2,use:()=>s.begin()}:null;
+        return j.walking&&far<talkReach?{label:'Talk to '+run.nameOf(d.to),distance:far,priority:2,speaker:at,use:()=>s.begin()}:null;
       },
       update(){
         if(!began&&!s.marks.length)s.marks.push({...run.where(d.to),radius:.11});
@@ -111,7 +111,7 @@ export const steps={
     let over=false;
     return {objective:d.text??'Listen',target:null,
       enter(){run.talk.say(d.lines,{radio:d.radio!==false,done(){over=true}})},
-      offer:j=>j.walking?{label:'Next',distance:.3,use:()=>run.talk.skip()}:null,
+      offer:j=>!over&&j.walking?{label:'Next',distance:.3,use:()=>run.talk.skip()}:null,
       update:()=>over};
   },
 
@@ -219,6 +219,7 @@ export const steps={
   hold(run,d){
     const at=run.where(d.at),need=d.seconds,radius=d.radius??.2;
     let time=0,said=0,still=0;
+    const recording=d.record?{name:d.record,rolling:false,left:need}:null;
     const s={objective:d.text,target:at,total:1,progress:0,marks:[{...at,radius}],
       update(dt){
         const inside=gap(run.me,at)<radius&&!run.me.riding,calm=!d.quiet||run.me.speed<.03&&!run.me.air;
@@ -230,6 +231,11 @@ export const steps={
           if(still>.25){time=Math.max(0,time-dt*2);if(!s.told&&d.noise){s.told=true;run.world.toast(d.noise)}}
         }else time=Math.max(0,time-dt*.5);
         s.progress=clamp(time/need);
+        if(recording){
+          recording.rolling=calm;
+          recording.left=Math.ceil(Math.max(0,need-time));
+          s.recording=inside?recording:null;
+        }
         return time>=need&&!run.talk.active;
       }};
     return s;

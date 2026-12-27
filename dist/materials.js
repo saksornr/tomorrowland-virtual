@@ -72,13 +72,23 @@ export const materialShader=brdf+`
     vec3 ground=mix(vec3(.265,.21,.163),vec3(.119,.087,.153),night);
     return mix(ground,sky,smoothstep(-.34,.117,r.y));
   }
-  vec3 reflectedLight(vec3 p,vec3 normal,vec3 r,float roughness,float limit){
+  vec3 reflectedLight(vec3 p,vec3 normal,vec3 r,float roughness,float limit,bool roundLamp){
     vec3 sky=environment(r,roughness);
     if(rt<.5)return sky;
     vec3 start=p+(normal*1.43+r*.42)/rtOrigin.w;
     vec3 hit=sceneRay(start,r,limit,false);
     vec3 local=glossyLight(hit,start,r,sky);
     float blur=roughness*roughness*smoothstep(.17,5.,hit.y);
-    return mix(local,sky,.67*blur);
+    float weight=1.-.67*blur;
+    if(roundLamp&&hit.x>.5){
+      // A lamp occupies only part of its voxel. Give the bright core a
+      // round footprint about the ray, fading into the wider sky lobe.
+      vec3 cell=fract((start-rtOrigin.xyz+r*hit.y)*rtOrigin.w)-.5;
+      vec3 offset=cell-r*dot(cell,r);
+      float hot=smoothstep(.62,1.27,max(local.r,max(local.g,local.b)));
+      float core=1.-smoothstep(.0,.41,dot(offset,offset));
+      weight*=mix(1.,core*(1.-roughness),hot);
+    }
+    return mix(sky,local,weight);
   }
 `;

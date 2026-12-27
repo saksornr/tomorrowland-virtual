@@ -36,6 +36,8 @@ export function gamepad({move,active,mode,press,sample,disconnect=()=>{},remap=(
     body.classList.toggle('gamepad',value);
     const kbd=document.querySelector('#interact kbd');
     if(kbd)kbd.textContent=labelFor('e',value);
+    const talk=document.querySelector('#talk kbd');
+    if(talk)talk.textContent=labelFor(value?'z':'t',value);
   }
   const clear=()=>mark(false);
   function poll(){

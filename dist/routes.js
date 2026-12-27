@@ -3,6 +3,42 @@
 import {PI,sin,cos} from './model.js';
 import {stages} from './data.js';
 
+// The two ground sheets also mark where the lawn stops. Yaw faces
+// out from the entrance along local -Z, towards the recovery spot.
+export const aidFloor={w:.24,d:.2};
+export const firstAid=[
+  {id:'gate',name:'First aid by the gate',x:-2.45,z:10.25,yaw:-PI/2},
+  {id:'stage',name:'First aid at MainStage',x:-6.2,z:-4.4,yaw:PI}
+];
+
+// Locations are the stand origins. The last three dimensions describe
+// the supporting slab in metres (width, depth, offset along its front).
+export const fairground={
+  hoops:{x:-3.8,z:5.2,angle:PI/2,base:[.9,.8,-.6],line:.52,width:.105},
+  cans:{x:5.6,z:2,angle:0,base:[3.2,2.2,0],line:.52,width:.275},
+  bell:{x:6.67,z:1.825,angle:0,base:[1.5,1.3,-.1],line:.13,width:.105},
+  ducks:{x:3.8,z:5.2,angle:-PI/2,base:[3.2,2.2,0],line:.52,width:.275},
+  danceoff:{x:3.6,z:1.612,angle:-PI/2,base:[5.2,4.2,0],line:.13,width:.275}
+};
+// Axis-aligned footprints in scene units, shared by grass and contact
+// shading. The authored tents and stalls all face a cardinal direction.
+function footprint(x,z,a,w,d,offset=0){
+  const s=sin(a),c=cos(a);
+  return {x:x+s*offset,z:z+c*offset,w:Math.abs(c)*w+Math.abs(s)*d,d:Math.abs(s)*w+Math.abs(c)*d};
+}
+export const groundSheets=[
+  ...firstAid.map(t=>footprint(t.x,t.z,t.yaw,aidFloor.w,aidFloor.d)),
+  ...Object.values(fairground).map(({x,z,angle,base:[w,d,offset]})=>footprint(x,z,angle,w/16,d/16,offset/8))
+];
+// Keep passing guests out of the stands and the flight of a ball.
+// Players can still approach the counter from any direction.
+const reserved=[...groundSheets,...Object.values(fairground).map(({x,z,angle,line,width})=>
+  footprint(x,z,angle,width,line/2,line/2))];
+export function guestSpace(x,z,extra=0){
+  for(const b of reserved)if(Math.abs(x-b.x)<b.w+.064+extra&&Math.abs(z-b.z)<b.d+.064+extra)return false;
+  return true;
+}
+
 export const stairs=[
   {x:0,z:-1.339,y:2.414,w:3.116,h:1.362,len:1.705,n:62,angle:0},
   {x:-11.52,z:.098,y:1.393,w:1.96,h:.345,len:.503,n:16,angle:0}

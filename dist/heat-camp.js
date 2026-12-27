@@ -1,6 +1,6 @@
 // The security tent beside the gate, and the barriers that guards put
 // across a path. Both are built once and lit where they stand.
-import {T,Batch,PI,sides,sin,cos,mix,random,paint,lit,timber,alloy,brass,black,linen,crystal} from './model.js';
+import {T,Batch,PI,sides,sin,cos,mix,random,canvasPanel,paint,lit,timber,alloy,brass,black,linen,crystal} from './model.js';
 import {glints,lightField} from './lighting.js';
 import {lettering} from './heat-kit.js';
 
@@ -33,14 +33,14 @@ function tent(q){
   };
   const stripes=10;
   for(const s of sides)for(let i=0;i<stripes;i++){
-    const c=paint(i%2?navy:cream);
+    const c=canvasPanel(i%2?navy:cream);
     q.patch(c,3,10,(u,v)=>roof(s,true,(i+u)/stripes,v),s<0);
-    if(i<8)q.patch(paint(i%2?navy:cream),3,10,(u,v)=>roof(s,false,(i+u)/8,v),s>0);
+    if(i<8)q.patch(canvasPanel(i%2?navy:cream),3,10,(u,v)=>roof(s,false,(i+u)/8,v),s>0);
   }
   for(const s of sides){
     // Scalloped valance along the eaves.
-    q.patch(paint(navy),80,2,(u,v)=>{const f=u*14%1;return [mix(-w,w,u),eave+.002-v*(.024+.014*sin(PI*f)),s*(d+.0015*sin(u*70))]});
-    q.patch(paint(navy),60,2,(u,v)=>{const f=u*11%1;return [s*(w+.0015*sin(u*60)),eave+.002-v*(.024+.014*sin(PI*f)),mix(-d,d,u)]});
+    q.patch(canvasPanel(navy),80,2,(u,v)=>{const f=u*14%1;return [mix(-w,w,u),eave+.002-v*(.024+.014*sin(PI*f)),s*(d+.0015*sin(u*70))]});
+    q.patch(canvasPanel(navy),60,2,(u,v)=>{const f=u*11%1;return [s*(w+.0015*sin(u*60)),eave+.002-v*(.024+.014*sin(PI*f)),mix(-d,d,u)]});
     q.rod(paint(cream),[s*w,eave,-d],[s*w,eave,d],.0035,.0035,8);
     q.rod(paint(cream),[-w,eave,s*d],[w,eave,s*d],.0035,.0035,8);
   }
@@ -53,14 +53,14 @@ function tent(q){
     q.rod(linen,[x,eave-.004,z],[x+s*.12,.004,z+e*.085],.0011,.0011,4);
     q.at(x+s*.12,.008,z+e*.085,0,s*.4).cyl(timber(0x8d5b34),0,0,0,.0036,.0022,.026,6);
     // Curtains tied to each pole.
-    q.patch(paint(cream),10,12,(u,v)=>{
+    q.patch(canvasPanel(cream),10,12,(u,v)=>{
       const y=mix(.012,eave-.006,v),pinch=1-.72*Math.exp(-((y-.13)**2)*260);
       return [x-s*(.006+.082*u*pinch),y,z+e*-.004+.0062*sin(u*19)*pinch];
     });
     q.ring(paint(red),x-s*.014,.13,z,.013,.0028,false,14);
   }
   // Back wall with a planning board.
-  q.patch(paint(cream),26,8,(u,v)=>[mix(-w+.01,w-.01,u),mix(.008,eave-.004,v),d-.004+.0034*sin(u*44)*sin(PI*v)],true);
+  q.patch(canvasPanel(cream),26,8,(u,v)=>[mix(-w+.01,w-.01,u),mix(.008,eave-.004,v),d-.004+.0034*sin(u*44)*sin(PI*v)],true);
   const board=q.at(-.03,.176,d-.02);
   board.box(timber(0x7a4a2a),0,0,0,.254,.13,.006);board.box(paint(0xf7f8f4),0,0,-.0036,.24,.116,.002);
   const face=board.at(0,0,-.0052,PI);
@@ -151,6 +151,7 @@ export function securityTent(world){
   const own=b.geometry.attributes.spill.array;
   for(let i=0;i<own.length;i++)own[i]=Math.min(255,Math.hypot(own[i],outside[i]));
   const group=new T.Group();
+  b.geometry.userData.cameraObstacle=true;
   group.add(new T.Mesh(b.geometry,material),glints(b.flashes,U));
   parent.add(group);
   return group;

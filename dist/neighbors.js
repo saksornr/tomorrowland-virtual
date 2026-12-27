@@ -6,6 +6,7 @@ import {faces} from './faces.js';
 import {byTag,byVoice} from './leads.js';
 import {foldingFan} from './details.js';
 import {mali} from './mali.js';
+import {veil} from './camera-visibility.js';
 import {participant} from './ensemble.js';
 import {perform,danceClock,guestBeat,clapGesture} from './choreography.js';
 import {footfall} from './gait.js';
@@ -13,7 +14,7 @@ import {solve,meetPalm} from './skeleton.js';
 import {walkingStep,walkingPace} from './passages.js';
 import {plant,turnFoot,yieldStep,slopeFeet} from './footwork.js';
 import {rows} from './rows.js';
-import {engage,react,recognize,waitingPose,listenPose} from './acting.js';
+import {engage,react,recognize,waitingPose,listenPose,deliver,jobDelivery} from './acting.js';
 import {aside,speakAside} from './overhear.js';
 
 const frac=x=>x-Math.floor(x);
@@ -266,7 +267,7 @@ function earshot(U,regions,stride,response,turns){
 export function neighbors(scene,U,people,regions,stride,response,turns,social){
   const sound=earshot(U,regions,stride,response,turns);
   const invite=invitation();
-  let host;
+  let host,conversation,walker;
   const choices=regions.map((rows,i)=>dressAudience(rows,stride,i===5));
   if(social)social.roles=choices;
   const active=[],waiting=[],close=[],middle=rows(scene,U);
@@ -275,7 +276,7 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
   const group=new T.Group();
   group.name='Nearby festival guests';
   scene.add(group);
-  function offer(data,k,i,depth,height,batch,q,d2){
+  function offer(data,k,i,depth,height,batch,q,d2,fade){
     // Vendors and walking groups are much more sparsely spaced than the
     // floor crowd. Cover the entire width of a path and across the counter.
     const position=(i<<20)+k;
@@ -288,11 +289,13 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
     if(!partner&&(d2>area*area||!staff&&height<[60,50,42][q]*(i===5?.83:1)))return false;
     const featured=visitor?byVoice.get(visitor.voice):byTag.get(data[k+20]);
     const detailed=partner||featured||d2<=threshold*threshold&&(staff||height>=[94,78,65][q]*(i===5?.63:1));
-    waiting.push({data,k,i,depth,height,batch,d2,detailed,partner,visitor,featured});
+    waiting.push({data,k,i,depth,height,batch,d2,detailed,partner,visitor,featured,fade});
     return true;
   }
   function update(quality,player){
+    walker=player;
     host=invite(player,U.t.value,U.motion.value);
+    conversation=player?.world?.conversation;
     [current,previous]=[previous,current];
     current.clear();
     waiting.sort((a,b)=>Number(b.partner)-Number(a.partner)||Number(b.detailed)-Number(a.detailed)||a.d2-b.d2);
@@ -305,6 +308,7 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
     for(const other of waiting){
       const {data,k,i,height,d2,batch,detailed}=other;
       const near=other.featured||detailed&&n<budget;
+      if(!near&&other.fade>.5)continue;
       if(!near&&active.length-n>=extra){batch.rows.push(data,k);continue}
       const outfit=other.visitor??other;
       const original=regions[outfit.i],key=outfit.k;
@@ -337,7 +341,8 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
       current.set(id,actor.history);
       actor.person=person;
       const model=actor.mesh;
-      model.visible=true;
+      if(near)veil(actor,other.fade);
+      else model.visible=true;
       const h=original[key+3];
       model.position.fromArray(data,k);
       model.rotation.y=Math.atan2(data[k+5],data[k+4]);
@@ -381,6 +386,7 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
     const company=sounds?.company;
     if(company&&!U.motion.value)company.stop();
     const exchange=company&&U.motion.value&&company.update(camera,active,social,U.t.value);
+    const cue=jobDelivery(walker?.world);
     if(social)social.call=exchange?.called?exchange.lines[0]:null;
     for(let i=0;i<count;i++){
       const actor=active[i];
@@ -390,10 +396,24 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
       if(session)engage(actor,args,camera,session);
       let wave=0;
       const {source}=actor;
+      // Gate friends face the visitor, even if approached from behind.
+      const partner=source.featured&&conversation?.people?.some(p=>p.id===source.featured.id);
+      const speaking=source.featured&&cue?.speaker===source.featured.id&&!session;
+      if(partner&&!session){
+        const {mesh}=actor,{position}=mesh,visitor=conversation.people[0];
+        const a=source.featured.yaw,d=Math.atan2(position.x-visitor.x,position.z-visitor.z)-a;
+        const w=ease(conversation.weight);
+        mesh.rotation.y=a+w*Math.atan2(sin(d),cos(d));
+        args.look*=1-w;args.tilt*=1-w;args.notice=mix(args.notice,1,w);
+        args.chat*=1-w;
+      }
+      if(speaking)args.chat=cue.hand;
       if(source.visitor)args.seed=regions[source.visitor.i][source.visitor.k+19];
-      if(!args.still&&social?.enabled&&!social.current&&source.d2<.504&&
+      const welcome=source.featured&&source.featured.id===social?.welcome?.id;
+      if(!args.still&&social?.enabled&&!social.current&&(source.d2<.504||welcome&&source.d2<3.9)&&
         Math.abs(args.bearing)<1.37&&!actor.device.visible){
-        wave=social.wave(source.visitor?.id??(source.i<<20)+source.k,args.time);
+        const age=welcome?walker.world.time-social.welcome.start:Infinity;
+        wave=age<2.54?age:social.wave(source.visitor?.id??(source.i<<20)+source.k,args.time);
         if(wave>0&&wave<2.54){
           const w=ease(wave/.432)*ease((2.54-wave)/.82);
           args.notice=mix(args.notice,1,w);
@@ -402,7 +422,7 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
           args.chat*=1-w;
         }
       }
-      const line=exchange&&aside(exchange,source,args);
+      const line=exchange&&!partner&&!speaking&&aside(exchange,source,args);
       perform(actor,actor.person,people.curves,args,true);
       const {mesh,posture:p,source:{data,k,i:zone}}=actor;
       if(source.featured===mali&&zone===5)waitingPose(actor,args,session);
@@ -410,14 +430,18 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
       if(session)react(actor,args,session);
       else if(wave>0&&wave<2.54)recognize(actor,args,wave);
       if(line)speakAside(actor,line);
+      if(speaking){
+        deliver(actor,cue);
+        p.head.x+=.055*cue.accent;
+      }else if(partner&&cue)p.head.x+=.074*cue.nod;
       if(source.featured?.id==='nara'&&!session?.touch&&!session?.duet?.claps){
         actor.device.geometry=foldingFan(actor.person);
         actor.device.visible=true;
         p.sides[1].grip=.68;
         p.sides[1].point=0;
       }
-      const c=actor.c=session?cos(mesh.rotation.y):data[k+4];
-      const s=actor.s=session?sin(mesh.rotation.y):data[k+5];
+      const c=actor.c=session||partner?cos(mesh.rotation.y):data[k+4];
+      const s=actor.s=session||partner?sin(mesh.rotation.y):data[k+5];
       if(zone!==5||data[k+18]<.347&&!args.staff)yieldStep(actor,args,c,s);
       if(zone===6)slopeFeet(actor,args.stage,c,s);
       if(zone===5&&!args.staff)plant(actor,terrain,args,turns[k/stride]);
@@ -450,7 +474,7 @@ export function neighbors(scene,U,people,regions,stride,response,turns,social){
       actor.measure?.(actor.person.bind);
     }
     middle.upload();
-    social?.scan(camera,active);
+    social?.scan(camera,active,walker);
   }
   return {offer,update,animate,sound};
 }

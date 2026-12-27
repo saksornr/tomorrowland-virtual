@@ -1,8 +1,10 @@
 import {tidalGuests} from './tidal.js';
-import {residents,leads} from './leads.js';
+import {obstruction} from './camera-visibility.js';
+import {residents,leads,byTag} from './leads.js';
 import {T,PI,TAU,sides,cos,sin,sqrt,random,pick,rgb,clamp,tint,Batch,paint} from './model.js';
 import {stages} from './data.js';
 import {passages} from './passages.js';
+import {guestSpace} from './routes.js';
 import {neighbors} from './neighbors.js';
 import {Encounters} from './encounter.js';
 import {portrait,portraitShader} from './portraits.js';
@@ -116,6 +118,20 @@ function distribute(field,counters,terrain){
       row[1]=terrain.floor(x,z)+.0006;
       return true;
     });
+    // A guest's row number is also the saved friend and photo ID. Give
+    // the original guests on the throwing lines a spot beside the stand
+    // without reordering, dropping anyone or advancing the random stream.
+    for(const row of zones[5]){
+      const [x,y,z]=row;
+      if(guestSpace(x,z))continue;
+      nearby:for(let d=.084;d<1;d+=.063)for(let i=0;i<16;i++){
+        const a=i*PI/8,px=x+sin(a)*d,pz=z+cos(a)*d;
+        if(!guestSpace(px,pz)||!terrain.valid(px,pz,y))continue;
+        if(zones[5].some(other=>other!==row&&(other[0]-px)**2+(other[2]-pz)**2<.127**2))continue;
+        row[0]=px;row[1]=terrain.floor(px,pz)+.0006;row[2]=pz;
+        break nearby;
+      }
+    }
   }
   // Friends wait together off the main walking lines. Leave an opening
   // towards the path so they can see a visitor stop to dance. Each pair
@@ -131,7 +147,9 @@ function distribute(field,counters,terrain){
       zones[5].at(-1)[18]=rand(.018,.331);
     }
   }
-  friends(-.769,11.091,-2.54);friends(-.244,11.049,2.521);
+  // Stand beside the stall. From the entrance both the job giver and
+  // the approach to the grass must be visible between these two pairs.
+  friends(-.916,11.31,-2.54);friends(-.244,11.049,2.521);
   friends(.687,10.187,1.992);
   friends(-.414,5.719,-2.392);friends(.526,5.742,2.366);
   friends(-.339,8.263,-2.632);friends(.469,8.39,2.219);
@@ -1049,8 +1067,6 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null,cr
     sound?.reset();
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,view));
     const planes=frustum.planes;
-    const armX=(player?.x??eye.x)-eye.x,armZ=(player?.z??eye.z)-eye.z;
-    const armSq=armX*armX+armZ*armZ;
     const mode=quality*16+(concert?8:0)+(travel?4:0)+(mixing?2:0)+(pov?1:0);
     camera.getWorldDirection(look);
     const cut=draw.cut||mode!==previousMode||lastEye.distanceToSquared(eye)>4||lastLook.dot(look)<.5;
@@ -1075,12 +1091,6 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null,cr
         const depth=-(e[2]*x+e[6]*center+e[10]*z+e[14]);
         if(depth<camera.near-h*.724)continue;
         if(!pov&&eye.y<y+.39&&(x-eye.x)**2+(z-eye.z)**2<.401**2)continue;
-        if(player&&armSq>.001&&depth<1.261){
-          // Suppress only the occluders between the follow rig and the
-          // visitor. Turning the camera leaves the actual crowd in place.
-          const u=clamp(((x-eye.x)*armX+(z-eye.z)*armZ)/armSq);
-          if((x-eye.x-u*armX)**2+(z-eye.z-u*armZ)**2<.097**2)continue;
-        }
         for(let j=0;j<6;j++){
           const {normal:n,constant:c}=planes[j];
           // Conservative capsule including elbows and the held phone.
@@ -1099,7 +1109,10 @@ export function audience(scene,field,uniforms,terrain,counters=[],people=null,cr
         // of the Lite scenery cache even when the lens is stationary.
         const layer=quality!==0||mixing||i===5||k%(stride*5)===0||depth<1.92?0:1;
         const batch=batches[2*lod+layer];
-        if(guests&&pov&&depth<(i===5?4.37:2.52)&&guests.offer(data,k,i,depth,height,batch,quality,(x-eye.x)**2+(z-eye.z)**2))continue;
+        const fade=player&&depth<1.55?obstruction(eye,player,x,y,z,h,i===5?byTag.get(data[k+20])?.id:null):0;
+        if(fade>=1)continue;
+        if(guests&&pov&&depth<(i===5?4.37:2.52)&&guests.offer(data,k,i,depth,height,batch,quality,(x-eye.x)**2+(z-eye.z)**2,fade))continue;
+        if(fade>.5)continue;
         if(hold){
           seen[i][index]=frame;
           if(!continuous)changed[i][index]=-2;

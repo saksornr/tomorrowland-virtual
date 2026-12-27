@@ -1,7 +1,7 @@
 // node tools/dev/opening.mjs [keys|portrait|landscape|pad|audio|ui|load] [/tmp]
 // The only writes to the game page are simulated controller hardware.
 // Route planning reads the same walk mesh as the minimap.
-import {open} from '../browser.mjs';
+import {open,connectPad} from '../browser.mjs';
 import assert from 'node:assert/strict';
 const [device='keys',out='/tmp']=process.argv.slice(2);
 if(device==='load'){
@@ -60,6 +60,17 @@ if(device==='audio'){
       assert(tap.stereo>.001&&tap.tail>.001&&tap.tail<.15&&tap.last<=130);
     }
     assert(report.silence<1e-6,'Wet tail still audible under mute or dialogue');
+    const {left,right,turned,fountain,roller,mute,peak}=report.landmarks;
+    assert(left>right*1.3&&right>.0001&&turned>left*.8,'Water should follow the listener');
+    assert(fountain>.0003&&roller>.002,'Missing local water or roller sounds');
+    assert(mute<1e-6&&peak<1,'Landmark ambience must mute cleanly without clipping');
+    const {tin,brass,off}=report.carnival;
+    for(const sample of [tin,brass]){
+      assert(sample.right>.01&&sample.right<1&&sample.right>sample.left*1.5,'Impact must track the booth');
+      assert(sample.end<1e-6,'Impact effect did not end cleanly');
+    }
+    assert(tin.tail<1e-6&&brass.tail>.002,'The bell should ring longer than a tin can');
+    assert(off.right<1e-6&&off.left<1e-6,'Effects slider should mute the stall');
     assert.equal(report.gates.interruptions,1);
     assert(report.gates.live>.01&&report.gates.resumed>.01);
     assert(report.gates.off<1e-6&&report.gates.hidden<1e-6);
@@ -74,7 +85,7 @@ const {page}=g,cdp=await page.context().newCDPSession(page);
 const shot=name=>g.shot(out+'/opening-'+device+'-'+name+'.png');
 const wait=ms=>page.waitForTimeout(ms);
 const held=new Set();
-let stick=false,previousTouch;
+let stick=false,previousTouch,padButton;
 async function steer(x=0,y=0,slow=false){
   const norm=Math.hypot(x,y)||1;
   x/=norm;y/=norm;
@@ -105,21 +116,12 @@ async function steer(x=0,y=0,slow=false){
   }
 }
 async function press(key,index,selector){
-  if(pad){
-    for(const pressed of [true,false]){
-      await page.evaluate(([i,p])=>controller.buttons[i]={pressed:p,value:+p},[index,pressed]);
-      await g.frames(2);
-    }
-  }else if(touch)await page.locator(selector).tap({timeout:45000});
+  if(pad)await padButton(index);
+  else if(touch)await page.locator(selector).tap({timeout:45000});
   else await g.key(key);
 }
 try{
-  if(pad)await page.evaluate(()=>{
-    window.controller={connected:true,mapping:'standard',index:0,axes:[0,0,0,0],
-      buttons:Array.from({length:16},()=>({pressed:false,value:0}))};
-    navigator.getGamepads=()=>[controller];
-    dispatchEvent(new Event('gamepadconnected'));
-  });
+  if(pad)padButton=await connectPad(g);
   await page.evaluate(async()=>{window.planRoute=(await import('./directions.js')).directions(tmr.journey.field)});
   for(const id of ['sound1','style1','street1']){
     const start=page.locator('#storyStart');
@@ -206,6 +208,7 @@ try{
     }
     await g.frames(2);
     if(id==='street1')await shot(id+'-done');
+    if(touch)await page.locator('#moreTools').tap();
     await press('Escape',1,'#exitRoam');
   }
   assert.deepEqual(g.errors,[]);
@@ -363,19 +366,176 @@ async function measure(){
     ctx.resume=async()=>{gates.interruptions++};
     sounds.unlock();
   }finally{window.AudioContext=native;delete document.hidden}
-  return {names,levels,peaks,rise,taps,silence,gates};
+  // The wind uses a fixed noise source. Subtract the identical dry
+  // path to isolate the water, and a stopped wheel to hear one roller.
+  const renderSite=async (point,yaw=0,roll=false,mute=false)=>{
+    const ctx=new OfflineAudioContext(2,rate,rate),m=environmentMix(ctx);
+    m.level(1);
+    if(mute)m.channels({ambience:0});
+    const ear={...position(point),musicDistance:25,yaw,wheel:.25};
+    m.update(ear);
+    const movement=ctx.suspend(.5),pending=ctx.startRendering();
+    await movement;
+    if(roll)ear.wheel=.27;
+    m.update(ear);
+    await ctx.resume();
+    const audio=await pending;
+    return [audio.getChannelData(0),audio.getChannelData(1)];
+  };
+  const reference=await renderSite([0,8.4]),west=await renderSite([-3.2,1]);
+  const reverse=await renderSite([-3.2,1],Math.PI),fountain=await renderSite([0,2.75]);
+  const drive=await renderSite([9.74,-5.4]),moving=await renderSite([9.74,-5.4],0,true);
+  const silent=await renderSite([9.74,-5.4],0,true,true);
+  const rms=(a,b,channel,start=.5,end=.99)=>{
+    let sum=0;
+    for(let i=start*rate;i<end*rate;i++)sum+=(a[channel][i]-b[channel][i])**2;
+    return Math.sqrt(sum/((end-start)*rate));
+  };
+  const peak=(frames,from=0)=>frames.reduce((v,a)=>a.subarray(from*rate).reduce((m,x)=>Math.max(m,Math.abs(x)),v),0);
+  const landmarks={left:rms(west,reference,0),right:rms(west,reference,1),turned:rms(reverse,reference,1),
+    fountain:rms(fountain,reference,0),roller:rms(moving,drive,1,.5,.6),mute:peak(silent,.42),
+    peak:peak([...west,...reverse,...fountain,...moving])};
+  // Render each actual contact event through the world bus. No music,
+  // wind or award cue should be necessary for either impact.
+  const carnival={};
+  for(const kind of ['tin','brass','off']){
+    const ctx=new OfflineAudioContext(2,rate*2.5,rate),m=environmentMix(ctx),events={};
+    m.level(1);
+    if(kind==='off')m.channels({effects:0});
+    effectsAudio({journey:{x:0,z:0,yaw:0},on:(k,f)=>events[k]=f,sounds:{studio:{ctx,output:m.buses.effects}}});
+    events.carnival({kind:kind==='off'?'brass':kind,x:.44,z:-.2});
+    const buffer=await ctx.startRendering(),l=buffer.getChannelData(0),r=buffer.getChannelData(1);
+    carnival[kind]={left:peak([l]),right:peak([r]),tail:peak([r],.75),end:peak([r],2.32)};
+  }
+  return {names,levels,peaks,rise,taps,silence,gates,landmarks,carnival};
+}
+
+// The full header and the More tray share space with the touch controls.
+// Check the visible area as well as the hit target. A centre tap can pass
+// even when half the button covers another action or a score.
+async function touchTargets(page,width,size){
+  for(const scene of ['friends','circuit','bell','result'])for(const more of [false,true]){
+    const {issues,targets}=await page.evaluate(({scene,more})=>{
+      const el=id=>document.getElementById(id),hud=el('roamHud'),job=el('objective'),action=el('interact');
+      const idle=scene==='friends',bell=scene==='bell',score=scene==='result',time=job.querySelector('time');
+      document.body.dataset.hud=more?'simple':'full';
+      document.body.classList.add('toggleSprint');
+      hud.classList.toggle('more',more);
+      if(bell)hud.dataset.stall='bell';else delete hud.dataset.stall;
+      el('nearby').hidden=el('friends').hidden=!(idle||score);
+      el('radio').classList.toggle('festivalRadio',idle);
+      el('song').textContent=idle?'Two artists with a long billing':'Golden Hour';
+      el('station').textContent=idle?'DJ sets':'Island Radio';
+      el('route').textContent=idle?'Free Roam':'';
+      el('options').hidden=true;
+      action.hidden=idle;job.hidden=idle||score;
+      el('awareness').hidden=scene!=='circuit';
+      const {board,title,prompt}=circuits.find(c=>c.title==='The Last Set');
+      job.querySelector('strong').textContent=bell?'Ring The Bell':title;
+      job.querySelector('span').textContent=bell?'Tap to swing · 3 swings · Aim for gold':board.text;
+      action.querySelector('span').textContent=score?'Play Knock Em Down':bell?'Leave game':prompt;
+      time.hidden=job.querySelector('progress').hidden=!bell;
+      time.textContent=bell?'99 / 100':'';
+      showBoard(scene==='circuit'?board:null);
+      if(score){
+        const card=el('card'),[k,t,p]=card.children;
+        k.textContent='New personal best';t.textContent='Knock Em Down';
+        p.textContent='Score 6 · Bronze medal · Prize refills soon';
+        card.classList.add('on','score');
+      }
+      const visible=b=>b.checkVisibility({opacityProperty:true,visibilityProperty:true});
+      const buttons=[...document.querySelectorAll('.roam-head button,header .actions button,#thumbs button,'+
+        '#radio button,#roamTools button,#friends,#interact,#walkPad,#radar,#runSwitch')].filter(visible);
+      const labels=[el('location'),job,el('awareness'),time,el('card')].filter(visible);
+      const issues=[],targets=[];
+      if(visible(el('runSwitch'))===bell)issues.push(['sprint',scene]);
+      if(score){
+        const card=el('card'),r=card.getBoundingClientRect();
+        if(!visible(card)||r.left<0||r.right>innerWidth||r.bottom>innerHeight||card.scrollWidth>card.clientWidth+1)
+          issues.push(['result',r.width,r.bottom]);
+      }
+      for(const b of buttons){
+        const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+        const hit=document.elementFromPoint(x,y);
+        if(r.width<44||r.height<44||r.x<0||r.y<0||r.right>innerWidth||r.bottom>innerHeight||
+          !b.contains(hit))issues.push(['target',b.id,r.width,r.height,hit?.id]);
+        for(const other of labels){
+          const s=other.getBoundingClientRect();
+          if(Math.min(s.right,r.right)-Math.max(s.x,r.x)>1&&Math.min(s.bottom,r.bottom)-Math.max(s.y,r.y)>1)
+            issues.push(['overlap',b.id,other.id||other.tagName]);
+        }
+        targets.push({id:b.id,x,y});
+        labels.push(b);
+      }
+      window.touchLog=[];
+      return {issues,targets};
+    },{scene,more});
+    const note=[width,size,scene,more?'More':'Full'].join(' / ');
+    assert.deepEqual(issues,[],note+' '+JSON.stringify(issues));
+    if(size===2&&(width===320||width===568)){
+      for(const {x,y} of targets)await page.touchscreen.tap(x,y);
+      assert.deepEqual(await page.evaluate(()=>window.touchLog),targets.map(b=>b.id),note);
+      // Chromium briefly retains the pressed scale after touchend.
+      await page.waitForFunction(()=>!document.querySelector('button:active'));
+    }
+  }
+  await page.evaluate(()=>{
+    const el=id=>document.getElementById(id);
+    document.body.dataset.hud='simple';
+    document.body.classList.remove('toggleSprint');
+    delete el('roamHud').dataset.stall;
+    el('roamHud').classList.remove('more');
+    el('card').classList.remove('on','score');
+    el('nearby').hidden=el('friends').hidden=true;
+    el('interact').hidden=el('awareness').hidden=el('objective').hidden=true;
+    el('objective').querySelector('time').hidden=el('objective').querySelector('progress').hidden=true;
+    window.touchLog=null;
+  });
 }
 
 // Isolated, renderer-free panel fixtures for repeatable layout checks.
 // The credits fixture has its own event source, never the live game.
 async function audit({page,shot,key}){
   const html=await page.evaluate(async()=>await (await fetch('./index.html')).text());
-  await page.setContent(html.replace(/<link rel="(?:module)?preload"[^>]*>/g,'').replace(/<script[^>]*>[\s\S]*?<\/script>/g,''));
+  const fixture=html.replace(/<link rel="(?:module)?preload"[^>]*>/g,'').replace(/<script[^>]*>[\s\S]*?<\/script>/g,'');
+  // Only fine pointers get a vehicle name under the speedometer. Keep
+  // that name clear of the buttons when they wrap onto two rows.
+  const desktop=await page.context().browser().newPage();
+  try{
+    await desktop.goto(page.url());
+    await desktop.setContent(fixture);
+    await desktop.evaluate(async()=>{
+      Object.assign(document.body.dataset,{view:'roam',travel:'ride',hud:'full'});
+      document.body.className='ready reduced';
+      document.getElementById('speedo').hidden=false;
+      document.querySelector('#speedo span').textContent='Dune buggy';
+      await document.fonts.ready;
+    });
+    for(const [width,height] of [[960,540],[1280,720],[1920,1080]]){
+      await desktop.setViewportSize({width,height});
+      assert(await desktop.evaluate(()=>{
+        const name=document.querySelector('#speedo span').getBoundingClientRect();
+        return name.height>0&&name.bottom+6<=document.getElementById('roamTools').getBoundingClientRect().top;
+      }),'Vehicle name at '+width);
+    }
+  }finally{await desktop.close()}
+  await page.setContent(fixture);
   await page.evaluate(async()=>{
     const {intermission,notices}=await import('./credits.js');
     const {playerSettings,prefs}=await import('./settings.js');
     const {phoneUI}=await import('./phone.js');
     const {crewRoom}=await import('./crew-room.js');
+    const {renderSwitchboard}=await import('./hud.js');
+    const {story,contracts}=await import('./missions.js');
+    const {steps}=await import('./job-steps.js');
+    window.circuits=[];
+    for(const job of [...story,...contracts])for(const d of job.steps)if(d.do==='circuit'){
+      const step=steps.circuit({where:([x,z])=>({x,z})},d);
+      const prompts=step.posts.map(p=>step.offer({...p,walking:true}).label);
+      const title=(contracts.includes(job)?'Contract · ':'')+job.title;
+      window.circuits.push({title,board:step.circuit,prompt:prompts.sort((a,b)=>b.length-a.length)[0]});
+    }
+    window.showBoard=board=>renderSwitchboard(document.getElementById('switchboard'),board);
     const panel=document.getElementById('panel');
     const w={enabled:true,cash:350,byId:{jobs:{count:12,flags:{vance:'poster',end:'tape'}}},on(type,f){window.credits=(ending='crowd')=>f({id:'credits',ending})}};
     w.journey={walking:true,x:2.78,z:10.72};w.distance=()=>0;w.player={down:false};
@@ -383,15 +543,17 @@ async function audit({page,shot,key}){
     w.byId.crew=crewRoom(w);w.byId.crew.load();
     const overlay=intermission({view:()=>({world:w,pause(){}}),halt(){},resume(){},stats:()=>({evaded:10,stunts:3})});
     overlay.bind(w);
-    const settings=playerSettings({storage:{get:k=>k==='player'?{text:1.25,caption:1.5}:null},view:()=>null,
+    const settings=playerSettings({storage:{get:k=>k==='player'?{text:1.25,caption:1.5}:k==='storyBackup'?{cash:300}:null},view:()=>null,
       radio:{volume:1},surroundings:{channels(){}}});
     window.setText=(text,caption=1.5)=>{prefs.text=text;prefs.caption=caption;settings.apply()};
     window.scrollCredits=()=>overlay.pad(13);
     settings.apply();
     const {icon}=await import('./icons.js');
     for(const i of document.querySelectorAll('[data-i]'))i.innerHTML=icon(i.dataset.i);
+    document.querySelector('#objective i').innerHTML=icon('jobs',21);
     document.getElementById('loading').hidden=true;
     document.body.className='ready reduced';
+    document.addEventListener('pointerdown',e=>window.touchLog?.push(e.target.closest('button,#walkPad')?.id));
     document.addEventListener('keydown',e=>{
       if(!overlay.key(e)&&settings.listen(e.key.toLowerCase(),1,e.repeat))e.preventDefault();
     });
@@ -408,7 +570,36 @@ async function audit({page,shot,key}){
       }
     };
   });
-  for(const [width,height] of [[844,390],[390,844],[1280,720],[2560,1080],[3840,2160]])for(const size of [2,1.5,1.25,1.1,1]){
+  // Opacity preserves keyboard access. Also check that hidden controls
+  // stay out of hit testing until the player asks for them.
+  const controls=await page.evaluate(()=>{
+    const body=document.body,el=id=>document.getElementById(id);
+    body.dataset.view='roam';body.dataset.travel='walk';
+    const visible=id=>el(id).checkVisibility({opacityProperty:true,visibilityProperty:true});
+    const simple=['phoneButton','musicButton','radar','hit','leap'].every(visible)&&
+      ['radio','help','exitRoam','passport'].every(id=>!visible(id));
+    el('roamHud').classList.add('more');
+    const more=['radio','help','exitRoam','passport','photo'].every(visible);
+    el('roamHud').classList.remove('more');
+    el('roamHud').classList.add('single');
+    const single=!visible('swap')&&visible('hit');
+    el('roamHud').classList.remove('single');
+    body.dataset.hud='full';
+    const full=visible('radio')&&visible('exitRoam');
+    body.classList.add('talking');
+    const quiet=['radio','radar','hit','brace','swap','leap'].every(id=>!visible(id));
+    body.classList.remove('talking');
+    body.dataset.hud='simple';
+    const inert=getComputedStyle(el('exitRoam')).pointerEvents==='none';
+    el('exitRoam').focus();
+    const focus=visible('exitRoam')&&getComputedStyle(el('exitRoam')).outlineStyle!=='none';
+    el('exitRoam').blur();
+    return {simple,more,single,full,quiet,inert,focus};
+  });
+  assert.deepEqual(controls,{simple:true,more:true,single:true,full:true,quiet:true,inert:true,focus:true});
+  const layouts=[[568,320],[320,568],[360,640],[375,667],[667,375],[740,360],[844,390],[390,844],
+    [414,896],[768,1024],[817,585],[1280,720],[2560,1080],[3840,2160]];
+  for(const [width,height] of layouts)for(const size of [2,1.5,1.25,1.1,1]){
     await page.evaluate(size=>setText(size),size);
     await page.setViewportSize({width,height});
     const capture=name=>shot(out+'/opening-ui-'+width+'-'+size+'-'+name+'.png');
@@ -444,12 +635,13 @@ async function audit({page,shot,key}){
       const separate=place.bottom<=job.top||place.right<=job.left||place.top>=job.bottom;
       el('options').hidden=false;
       el('objective').querySelector('strong').textContent='Something Blue';
-      el('objective').querySelector('span').textContent='Pick a search on your phone or turn and choose';
+      el('objective').querySelector('span').textContent='Choose how to find all eight crystals before the sweepers do';
       el('spoken').innerHTML='<strong>Mali</strong><p>Follow the gold marks. I’ll pay you when I’ve counted all eight.</p>';
       el('spoken').classList.add('on');
       el('options').innerHTML='<button>Race the sweepers</button><button>Ask Mali to hold them back</button>';
       const objective=rect('objective'),route=rect('location'),spoken=rect('spoken'),options=rect('options');
-      const clear=objective.bottom<=spoken.top&&(route.bottom<=objective.top||route.right<=objective.left||route.top>=objective.bottom);
+      const music=rect('musicButton');
+      const clear=(objective.left>=music.right||objective.top>=music.bottom)&&objective.bottom<=spoken.top&&(route.bottom<=objective.top||route.right<=objective.left||route.top>=objective.bottom);
       const visible=[...el('options').children].every(b=>{
         const r=b.getBoundingClientRect();
         return r.bottom<=innerHeight&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
@@ -475,9 +667,37 @@ async function audit({page,shot,key}){
         if(line.top<leave.bottom||line.left<0||line.right>innerWidth||line.bottom>innerHeight)issues.push(['conversation',caption]);
         el('conversation').hidden=true;
       }
-      el('options').hidden=false;
+      const card=el('objective'),time=card.querySelector('time'),bar=card.querySelector('progress');
+      card.querySelector('strong').textContent='The Long Echo';
+      const take=card.querySelector('span');
+      take.textContent='Recording · west waterfall';
+      time.hidden=bar.hidden=false;time.textContent='5 s';bar.value=.35;
+      const box=card.getBoundingClientRect(),label=take.getBoundingClientRect(),clock=time.getBoundingClientRect();
+      if(card.scrollWidth>card.clientWidth||label.right>clock.left||box.bottom>el('spoken').getBoundingClientRect().top||
+        box.left<0||box.right>innerWidth)issues.push(['recording',box.width,label.width]);
+      time.hidden=bar.hidden=true;time.textContent='';
       el('spoken').classList.remove('on');
-      el('objective').querySelector('span').textContent='Choose how to clear the posters';
+      const panel=el('switchboard'),action=el('interact'),power=el('awareness');
+      power.dataset.watch='clear';power.textContent='Backup power';
+      el('route').textContent='';
+      action.hidden=false;
+      for(const hud of ['full','simple'])for(const {title,board,prompt} of circuits){
+        document.body.dataset.hud=hud;
+        power.hidden=title!=='The Last Set';
+        card.querySelector('strong').textContent=title;
+        take.textContent=board.text;
+        action.querySelector('span').textContent=prompt;
+        showBoard(board);
+        const b=card.getBoundingClientRect(),a=action.getBoundingClientRect();
+        if(panel.scrollWidth>panel.clientWidth+1||b.left<0||b.right>innerWidth||
+          b.bottom>a.top||power.getBoundingClientRect().bottom>a.top||a.bottom>innerHeight||a.left<0||a.right>innerWidth||
+          !action.contains(document.elementFromPoint(a.x+a.width/2,a.y+a.height/2)))
+          issues.push(['circuit',hud,title,panel.scrollWidth-panel.clientWidth,Math.ceil(b.bottom-a.top)]);
+      }
+      showBoard(null);action.hidden=power.hidden=true;
+      el('options').hidden=false;
+      card.querySelector('strong').textContent='Something Blue';
+      take.textContent='Choose how to clear the posters';
       el('options').innerHTML=['Wear the cleaner’s coat','Start a dance diversion','Take the service lane']
         .map((label,i)=>'<button><kbd>'+(i+1)+'</kbd>'+label+'</button>').join('');
       for(const b of el('options').children){
@@ -488,7 +708,8 @@ async function audit({page,shot,key}){
       return issues;
     },size);
     if(lines.length)await capture('overflow');
-    assert.deepEqual(lines,[],'Subtitles and three choices at '+width+' / '+size+' '+JSON.stringify(lines));
+    assert.deepEqual(lines,[],'Roam HUD at '+width+' / '+size+' '+JSON.stringify(lines));
+    await touchTargets(page,width,size);
     await page.evaluate(()=>{document.body.dataset.view='map';panelFor('guide')});
     const nav=page.locator('.preferences button');
     for(let i=0;i<await nav.count();i++){
@@ -512,12 +733,18 @@ async function audit({page,shot,key}){
     }
     if(size===2)await capture('notices');
     await nav.getByText('Story',{exact:true}).click();
-    await page.getByRole('button',{name:'New game'}).click();
-    await key('Tab');
-    assert.equal(await page.evaluate(()=>document.activeElement.textContent),'New game');
-    assert(await page.locator('#playerConfirm').evaluate(el=>el.scrollHeight<=el.clientHeight&&el.scrollWidth<=el.clientWidth));
-    await capture('confirm');
-    await key('Escape');
+    for(const [name,accept] of [['New game','New game'],['Restore backup','Restore']]){
+      await page.getByRole('button',{name,exact:true}).click();
+      assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Cancel');
+      await key('Tab');
+      assert.equal(await page.evaluate(()=>document.activeElement.textContent),accept);
+      if(name==='New game')await capture('confirm');
+      const clipped=await page.locator('#playerConfirm').evaluate(node=>[node,...node.children].filter(el=>
+        el.scrollHeight>el.clientHeight+1||el.scrollWidth>el.clientWidth+1)
+        .map(el=>[el.id||el.textContent,el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight]));
+      assert.deepEqual(clipped,[],name+' confirmation at '+width+' / '+size);
+      await key('Escape');
+    }
     await page.evaluate(()=>panelFor('phone'));
     await capture('phone');
     assert(await page.evaluate(()=>document.activeElement.closest('.phone')!==null&&document.activeElement.getBoundingClientRect().bottom<=innerHeight));
@@ -530,8 +757,8 @@ async function audit({page,shot,key}){
         return [box.scrollWidth-box.clientWidth,box.contains(document.activeElement),
           r.bottom<=innerHeight&&(!price||price.bottom<=box.getBoundingClientRect().bottom&&first.top>=box.getBoundingClientRect().top)];
       });
-      assert.deepEqual(check,[0,true,true],name+' at '+width+' / '+size);
       if(name==='Crew room')await capture('crew');
+      assert.deepEqual(check,[0,true,true],name+' at '+width+' / '+size);
       await page.locator('#phoneBack').click();
       assert.equal(await page.evaluate(()=>document.activeElement.dataset.app),name);
     }

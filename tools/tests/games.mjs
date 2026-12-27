@@ -1,10 +1,13 @@
 // Scripted player tests for games.js, game-races.js, game-stalls.js,
 // game-world.js, brawl-ring.js, and brawl-tents.js.
-import {assert,createWorld,field} from './harness.mjs';
+import {assert,createWorld,field,T} from './harness.mjs';
 import {games} from '../../dist/games.js';
 import {random} from '../../dist/model.js';
 import {courses,rampDefs} from '../../dist/game-races.js';
 import {stalls} from '../../dist/game-stalls.js';
+import {metre,model} from '../../dist/props.js';
+import {soakers} from '../../dist/soakers.js';
+import {render,rate,variants} from '../../dist/effects-audio.js';
 import {murals,tokens,records as vinylRecords,rivalPosters,properties,shopItems} from '../../dist/game-world.js';
 import {vehicles} from '../../dist/vehicles.js';
 import {brawl} from '../../dist/brawl.js';
@@ -54,8 +57,21 @@ function checkGeometry(geo,label){
   const b=w.world.byId.brawl;
   assert.ok(b.tents.meshes.length===tents.length,'All tent meshes built');
   checkGeometry(b.tents.geometry,'First aid tent');
-  const near=b.tents.nearest(tents[0].x,tents[0].z);
-  assert.ok(field.valid(near.x,near.z),'Tent wake spot is valid');
+  for(const [i,t] of tents.entries()){
+    const near=b.tents.nearest(t.x,t.z),mesh=b.tents.meshes[i];
+    assert.ok(field.valid(near.x,near.z),'Tent wake spot is valid');
+    const eye=new T.Vector3(near.x,mesh.position.y+.14,near.z);
+    const forward=new T.Vector3(t.x-near.x,0,t.z-near.z).normalize();
+    // Sample beside the narrow slit between the two rear curtains.
+    eye.x+=forward.z*.042;eye.z-=forward.x*.042;
+    mesh.updateMatrixWorld();
+    const ray=new T.Raycaster(eye,forward,0,.235);
+    assert.equal(ray.intersectObject(mesh,false).length,0,'The entry is open from the recovery spot');
+    eye.addScaledVector(forward,.68);
+    forward.negate();
+    ray.set(eye,forward);
+    assert(ray.intersectObject(mesh,false).length,'The curtain closes the back');
+  }
   assert.equal(b.tents.blips().length,tents.length);
   w.journey.reset({x:tents[0].x+.1,z:tents[0].z+.1,yaw:0});
   assert.equal(b.tents.offer(w.journey,b),null,'No heal offer at full health');
@@ -179,6 +195,154 @@ function checkGeometry(geo,label){
   w.run(31,10);
   assert.equal(g.current,null,'Duck Shoot ended cleanly');
   assert.equal(w.world.puppets.list.size,0,'Duck decoys cleaned up');
+}
+
+// Check the drawn pieces as well as the scores. A throw finishes in
+// the stand's own buffer. The shared geometry must be usable again.
+{
+  const {world:w,journey:j,run,events}=createWorld({only:[games]});
+  const g=w.byId.games,meshes=id=>w.parent.children.filter(m=>m.geometry===model(id).geometry);
+  const [basket]=meshes('hoop'),[booth]=meshes('booth'),[puck]=meshes('puck');
+  const tins=meshes('can'),base=puck.position.y;
+  const sounds=()=>events.filter(e=>e.type==='carnival').map(e=>e.kind);
+  const hit=()=>{g.stalls.active.meter=.98;w.command('attack');w.command('attack',false)};
+  const near=(a,b,eps=.00001)=>assert(Math.abs(a-b)<eps,a+' differs from '+b);
+  // A start from behind the counter takes the player to the throwing line.
+  const s=stalls.find(s=>s.id==='cans');
+  j.reset({x:s.x,z:s.z-.47,yaw:Math.PI});
+  const offer=g.stalls.offer(j);
+  assert.equal(offer.label,'Play '+s.title);assert(offer.use());
+  near(j.z,s.z+s.line,.011);near(j.yaw,0);
+  assert.equal(tins.length,6);
+  for(const [i,m] of tins.entries()){
+    const row=[2,1,1,0,0,0][i];
+    near((m.position.y-booth.position.y)/metre,1.009+.196*row);
+    near((m.position.z-booth.position.z)/metre,-.35);
+  }
+  const loaded=booth.geometry;
+  assert.equal(loaded.drawRange.count,model('booth').geometry.index.count+model('baseball').geometry.index.count);
+  hit();assert.equal(g.current.score,3);
+  run(.3);assert.deepEqual(sounds(),['throw']);
+  assert(tins.every(m=>m.rotation.z===0),'Cans stay upright before impact');
+  run(.22);assert.deepEqual(sounds(),['throw','tin']);
+  assert(tins.slice(0,3).every(m=>Math.abs(m.rotation.z)>.1));
+  assert(tins.slice(3).every(m=>m.rotation.z===0));
+  hit();assert(!g.current&&g.busy);
+  run(1.35);assert(!g.busy);
+  assert.deepEqual(sounds(),['throw','tin','throw','tin']);
+  for(const m of tins){
+    near(Math.abs(m.rotation.z),Math.PI/2);
+    near((m.position.y-booth.position.y)/metre,1.071);
+  }
+  assert.equal(booth.geometry,model('booth').geometry);
+  g.start('cans');assert.equal(booth.geometry,loaded);
+  assert(tins.every(m=>m.rotation.z===0));
+  g.stop();
+  g.start('bell');hit();
+  assert(!g.current&&g.busy);
+  run(.1);near(puck.position.y,base);
+  run(.585);
+  assert(puck.position.y-base>5.72*metre,'Puck reaches the clapper');
+  assert.deepEqual(sounds().slice(-2),['strike','brass']);
+  run(.7);near(puck.position.y,base);assert(!g.busy);
+  g.start('hoops');hit();
+  run(1.055,200);
+  assert.equal(g.current.score,3);assert.equal(sounds().at(-1),'net');
+  // The leading ball passes through the centre of the ring at 3.05 m.
+  const a=basket.geometry.attributes.position,start=model('hoop').geometry.attributes.position.count;
+  const point=new T.Vector3(),bounds=new T.Box3();
+  for(let i=start;i<start+model('ball').geometry.attributes.position.count;i++)
+    bounds.expandByPoint(point.fromBufferAttribute(a,i));
+  bounds.getCenter(point).divideScalar(metre);
+  near(point.x,0,.003);near(point.y,3.05,.003);near(point.z,.2,.003);
+  assert(g.stop());assert.equal(basket.geometry,model('hoop').geometry);
+  assert(!g.stalls.handsBusy);
+  w.leave();
+}
+
+// Walking up with the stick held gives you time to let go. Taking a
+// deliberate step away frees the hands and restores ordinary controls.
+{
+  const {world:w,journey:j,run,notes}=createWorld({only:[games]});
+  const g=w.byId.games;
+  for(const id of ['cans','hoops','bell','ducks']){
+    assert(g.start(id));
+    j.move(0,1,true);run(.25);
+    assert(g.stalls.handsBusy&&g.current);
+    j.stop();run(.32);
+    assert.equal(w.pace,undefined);
+    j.refresh();
+    const leave=g.offer(j);
+    assert.equal(leave.label,'Leave game');
+    assert(j.use());assert(!g.busy);
+    assert(g.start(id));
+    assert(!leave.use(),'Old leave prompt cannot stop a new round');
+    j.move(0,-1,true);run(.85);
+    assert(!g.current&&!g.stalls.handsBusy&&!g.stalls.lane);
+    assert.equal(w.pace,undefined);
+    assert(!g.stalls.triggerAttack());
+    assert.equal(notes.at(-1),'Left '+stalls.find(s=>s.id===id).title);
+  }
+  assert(g.start('danceoff'));
+  for(let i=0;i<60;i++){j.move(-1,0);run(1/60)}
+  assert(j.dancing&&j.dance>.95);
+  j.refresh();assert(j.use());
+  assert(!g.current&&!j.dancing);assert.equal(w.pace,undefined);
+  w.leave();
+}
+
+// The gallery loan is local to a round. Track moving targets at the
+// pins in the rendered scene, including while a target is tipped over.
+{
+  const {world:w,journey:j,run,events}=createWorld({only:[games,soakers]});
+  const g=w.byId.games,kit=w.byId.soakers,original=kit.save();
+  const meshes=w.parent.children.filter(m=>m.userData.cameraObstacle&&
+    [model('duck').geometry,model('star').geometry].includes(m.geometry));
+  assert(g.start('ducks'));assert(g.stalls.handsBusy);
+  const targets=[...w.puppets.list].filter(p=>p.decoy);
+  assert.equal(targets.length,6);assert.equal(meshes.length,6);
+  const z=targets[0].z;
+  run(.4);assert(Math.abs(targets[0].z-z)>.005);
+  const check=()=>targets.forEach((p,i)=>{
+    const v=meshes[i].position;
+    assert(Math.hypot(p.x-v.x,p.y+p.lift-v.y,p.z-v.z)<.000001);
+  });
+  check();
+  w.command('attack');w.command('attack',false);
+  const used=targets.findIndex(p=>!p.visible);
+  assert(used>=0);assert.equal(g.current.score,used%3===2?2:1);
+  run(.15);
+  const rays=[];g.stalls.spray({strand(...args){rays.push(args)}});
+  assert.equal(rays.length,1);
+  assert(rays[0][0]>j.x&&rays[0][3]<targets[used].x);
+  assert.equal(meshes[used].rotation.x,0);
+  run(.31);check();
+  assert(meshes[used].rotation.x>1.5);
+  assert.equal(events.filter(e=>e.type==='soak'&&e.weapon==='gallery').length,1);
+  const score=g.current.score;
+  w.emit('soak',{target:targets[used]});
+  w.emit('soak',{target:j,x:targets[2].x,z:targets[2].z});
+  assert.equal(g.current.score,score,'A downed target or bystander cannot score');
+  run(2);check();assert(targets.every(p=>p.visible));
+  w.emit('soak',{target:targets[5]});
+  assert.equal(g.current.score,score+2);
+  assert(g.stop());assert(!g.stalls.handsBusy);
+  assert.deepEqual(kit.save(),original);
+  assert(targets.every(p=>!w.puppets.list.has(p)));
+  assert(kit.equip('pistol'));run(.5);
+  assert(g.start('ducks'));assert(!g.stalls.handsBusy);
+  const amount=kit.current.level;
+  w.command('attack');run(.3);w.command('attack',false);
+  assert(kit.current.level<amount,'A filled toy can still spray normally');
+  g.stop();w.leave();
+}
+
+for(const id of ['tin','brass'])for(let i=0;i<variants(id);i++){
+  const pcm=render(id,i);
+  const peak=pcm.reduce((p,v)=>Math.max(p,Math.abs(v)),0);
+  assert(Math.abs(peak-.92)<1e-5&&pcm.every(Number.isFinite));
+  assert(pcm[0]===0&&pcm.at(-1)===0);
+  assert(id==='brass'?pcm.length>rate:pcm.length<rate);
 }
 
 // 7. Dance-Off mini-game (using game-dance.js).

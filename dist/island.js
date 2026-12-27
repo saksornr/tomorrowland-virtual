@@ -1,9 +1,10 @@
-import {T,Batch,PI,TAU,sin,cos,sqrt,sides,clamp,tint,mix,random,pick,alloy,black,brass,copper,gold,linen,paint,lit,lamp,stone,timber,paving,leaves} from './model.js';
-import {coast,ridge,groveHill,contour,islets} from './geography.js';
-import {shrubs,palm,tree,rockery,jade,jungle,pink} from './vegetation.js';
+import {T,Batch,PI,TAU,sin,cos,sqrt,sides,clamp,tint,mix,random,pick,alloy,black,brass,copper,gold,linen,paint,lit,lamp,stone,timber,paving,leaves,canvasPanel} from './model.js';
+import {coast,ridge,groveHill,contour,islets,markets as canopies} from './geography.js';
+import {shrubs,palm,tree,rockery,outcrop,jade,jungle,pink} from './vegetation.js';
 import {stringLights} from './production.js';
 import {stairs,ports,shoreIslands,plazaPath,paths} from './routes.js';
 import {stages} from './data.js';
+import {poolLevel} from './swell.js';
 
 const grass=paint(0x63864a,22),rock=stone(0x805845),clay=stone(0xb98054),sand=paint(0xe1b47a,23);
 const cedar=timber(0x824730),ivory=stone(0xf5dbb6),navy=alloy(0x124456),accent=lit(0xffbe65,1.13);
@@ -52,10 +53,24 @@ function lantern(q,tall){
     q.flare(0,.392,.026,0xffb251,.613,.79);
     q.light(0,.373,0,0xffaf61,1.463,1.041);
   }else{
-    q.cyl(iron,0,.032,0,.021,.017,.084,8);
-    q.cyl(brass,0,.074,0,.021,.021,.006,8);
-    q.cyl(lit(0xffc373,1.356),0,.085,0,.017,.017,.016,8,1,true);
-    q.cyl(iron,0,.097,0,.021,.016,.011,8);
+    if(q.batch.detail){
+      // Share rings from the foot to the collar. Four narrow guards
+      // break up the diffuser without putting more lights in the scene.
+      const enamel=paint(0x384044);
+      q.lathe(enamel,[[.021,-.01],[.021,.019],[.018,.023],[.015,.064],[.019,.071]],10);
+      q.lathe(brass,[[.019,.071],[.021,.074],[.018,.077]],10);
+      q.cyl(lit(0xffc373,1.356),0,.085,0,.018,.018,.016,10,1,true);
+      q.cyl(enamel,0,.09725,0,.021,.015,.0105,10);
+      for(let i=0;i<4;i++){
+        const k=q.at(0,0,0,TAU*i/4);
+        k.cyl(brass,0,.085,.018,.0014,.0014,.017,4,1,true);
+      }
+    }else{
+      q.cyl(iron,0,.032,0,.021,.017,.084,8);
+      q.cyl(brass,0,.074,0,.021,.021,.006,8);
+      q.cyl(lit(0xffc373,1.356),0,.085,0,.017,.017,.016,8,1,true);
+      q.cyl(iron,0,.097,0,.021,.016,.011,8);
+    }
     q.flare(0,.086,.008,0xffb84f,.279,.704);
     q.light(0,.134,0,0xff9b4a,.723,.433);
   }
@@ -131,7 +146,8 @@ function tent(p,x,y,z,s,c,angle,shop){
   q.cyl(lit(0xffca89,.92),0,.496,0,.75,.752,.013,12,1,true);
   for(let j=0;j<12;j++){
     const b=q.at(0,.532,0,j*PI/6);
-    const color=j%2?cloth:c;
+    const fabric=j%2?cloth:c;
+    const color=p.batch.detail?canvasPanel(fabric):fabric;
     b.patch(color,4,5,(u,v)=>{
       const r=(1.-v)**1.59*.922+.041+.012*sin(u*PI)*(1.-v);
       return [sin(u*PI/6)*r,v*.745,cos(u*PI/6)*r,.779+.219*sin(u*PI)];
@@ -171,16 +187,9 @@ function tent(p,x,y,z,s,c,angle,shop){
   if(shop)q.light(0,.402,-.66,0xffc37e,1.29*s,1.13);
 }
 function markets(p,rand){
-  const camps=[[-15.81,2.76,.754],[-14.57,3.17,.646],[-13.293,3.22,.642],[-12.213,2.74,.557],[-15.917,1.201,.653],[-15.183,6.238,.634],
-    [-5.96,9.626,.571],[-4.914,9.104,.639],[-3.874,8.493,.561],
-    [3.774,4.362,.552],[4.778,4.011,.566],[5.761,3.753,.616],[6.808,3.313,.551],[7.863,2.91,.564],
-    [10.571,6.023,.492],[11.456,6.23,.573],[12.61,6.237,.59],
-    [12.31,-3.694,.622],[13.46,-3.42,.619],[14.631,-3.094,.585],[15.611,-2.555,.504],
-    [9.84,-4.836,.63],[10.864,-4.489,.532],[9.562,-3.587,.643],
-    [-8.194,-.221,.613],[-9.13,.571,.605],[-10.33,1.134,.628],
-    [13.847,4.647,.497],[14.86,4.413,.612],[15.942,3.743,.677],
-    [-3.65,11.172,.568],[3.41,10.774,.512]];
-  for(const [i,[x,z,r]] of camps.entries())tent(p,x,1.02,z,r,[0x994335,0x147775,0xda963e,0xad395d,0x5c4283][i%5],rand(-.38,.37),i===7||i===10);
+  const start=p.batch.indexCount;
+  for(const [i,[x,z,r]] of canopies.entries())tent(p,x,1.02,z,r,[0x994335,0x147775,0xda963e,0xad395d,0x5c4283][i%5],rand(-.38,.37),i===7||i===10);
+  p.batch.awnings=[start,p.batch.indexCount];
   for(const [a,b] of [[[-15,4.7],[-11.737,2.12]],[[2.52,8.847],[4.19,5.391]],[[-2.52,8.867],[-5.121,4.918]],[[8.371,1.918],[9.315,-2.331]],[[-7.642,2.489],[-2.392,3.86]],[[2.305,3.577],[6.951,2.532]],[[11.291,5.819],[16.273,3.082]],[[-16.02,1.217],[-10.78,1.797]]]){
     for(const [x,z] of [a,b]){
       p.cyl(cedar,x,1.786,z,.041,.029,1.571,6);
@@ -191,15 +200,17 @@ function markets(p,rand){
 }
 function gateway(p){
   const q=p.at(0,1.02,11.378);
+  const foot=p.batch.detail?paint(ivory[0],7,0,3):ivory;
+  const collar=p.batch.detail?paint(brass[0],2,0,3):brass;
   for(const s of sides){
     const k=q.at(s*1.56,0,0);
-    k.cyl(ivory,0,.132,0,.467,.389,.264,12);
+    k.cyl(foot,0,.132,0,.467,.389,.264,12);
     k.cyl(navy,0,.925,0,.363,.264,1.564,12);
     for(let i=0;i<9;i++){
       const e=k.at(0,0,0,TAU*i/9);
       e.rod(accent,[0,.326,.359],[0,1.61,.287],.016);
     }
-    for(const h of [.31,1.603,1.934])k.cyl(brass,0,h,0,.426,.41,.107,12);
+    for(const h of [.31,1.603,1.934])k.cyl(collar,0,h,0,.426,.41,.107,12);
     k.cyl(lamp,0,1.761,0,.273,.271,.348,10);
     k.flare(0,1.797,.237,0xffb447,1.83,.91);
     k.light(0,1.737,.66,0xffbd64,2.67,1.347);
@@ -241,15 +252,29 @@ export function jetty(p,x,z,n,angle,width=1.46){
   }
 }
 function pool(p,x,z,r,rand){
-  const q=p.at(x,1.047,z);
-  for(const [radius,y,h,c] of [[1,.036,.101,stone(0xc6ad82)],[.94,.096,.102,stone(0x377581)],[.897,.149,.028,paint(0x23b9d8,9)]]){
-    q.cyl(c,0,y,0,r*radius,r*radius,h,42,1.087);
+  const base=1.047,q=p.at(x,base,z);
+  if(p.batch.detail){
+    // A single coping rises above the water and returns below it. The
+    // disk meets the inner bevel, so water has no exposed vertical face.
+    const basin=q.scale(r,1,r*1.087);
+    basin.lathe(paint(0xb9a183,7,0,4),[[.989,-.014],[1,.131],[.984,.165],
+      [.961,.176],[.9,.174],[.881,.151]],42);
+    basin.at(0,poolLevel-base,0,0,0,-PI/2).put(new T.CircleGeometry(.897,42,-PI/2),paint(0x23b9d8,9));
+  }else{
+    // Preserve the collision hulls used by paths, quests and older saves.
+    for(const [radius,y,h,c] of [[1,.036,.101,stone(0xc6ad82)],[.94,.096,.102,stone(0x377581)],[.897,.149,.028,paint(0x23b9d8,9)]]){
+      q.cyl(c,0,y,0,r*radius,r*radius,h,42,1.087);
+    }
   }
   for(let i=0;i<26;i++){
     const a=i*TAU/26;
     const X=r*cos(a),Z=r*sin(a)*1.087;
-    rockery(q,X,.158,Z,rand(.131,.372),rand);
-    if(i%3===1)shrubs(q,X,.21,Z,.326,rand);
+    // The near bank drops to a low, planted ledge. Keep each stone's
+    // footprint and the random stream shared with the collision hulls.
+    const radius=rand(.131,.372),sill=p.batch.detail?clamp((sin(a)-.44)/.397):0;
+    const bed=sill?q.at(0,mix(.158,.056,sill),0).scale(1,mix(1,.12/(radius+.02),sill),1):q;
+    rockery(bed,X,sill?0:.158,Z,radius,rand);
+    if(i%3===1)shrubs(q,X,mix(.21,.067,sill),Z,mix(.326,.098,sill),rand);
   }
   q.light(0,.41,0,reefLight,2.39,1.75);
 }
@@ -353,7 +378,8 @@ function rear(p,rand){
       const u=r1*cos(a),v=r1*sin(a);
       const height=h*rand(.82,1.19)*(1-.48*i/10);
       const radius=rand(.328,.61)*r;
-      q.at(u,0,v,a).scale(radius,.96*height,radius).rock(stone(pick([0x655752,0x786453,0x6f5a4f,0x524948],rand)),0,.092,0,1,1,1,1);
+      const color=pick([0x655752,0x786453,0x6f5a4f,0x524948],rand);
+      outcrop(q.at(u,0,v,a).scale(radius,.96*height,radius),color,0,.092,0,1,1,1,1,i,true);
       if(i%2===0){
         shrubs(q,u,height,v,radius*.79,rand);
         tree(q,u,height*.866,v,rand(.87,1.741),rand);
@@ -462,10 +488,13 @@ function shoreline(p,rand){
     if(r<1.61&&r>.719)palm(p,x,.479,z,r*1.721,rand);
   }
 }
-export function landscape(){
+export function landscape({collision=false}={}){
   return [ground,rear,shoreline,planting].map((fn,i)=>{
     const b=new Batch(65536);
     b.environment=fn.name;
+    // The walk grid keeps the original collision hulls and footprints.
+    b.detail=!collision&&(fn===ground||fn===planting);
+    b.weathered=!collision&&(fn===rear||fn===shoreline);
     fn(b.root,random(928+570*i));
     return b.finish();
   });

@@ -1,11 +1,13 @@
 import {T,PI,sin,cos,clamp,mix} from './model.js';
 import {media} from './media.js';
+import {signClearance} from './camera-visibility.js';
 import {landscape} from './island.js';
 import {awning} from './consciencia.js';
 import {venue} from './venues.js';
 import {reliefs} from './reliefs.js';
 import {landmarks,movement} from './rides.js';
 import {audience} from './crowd.js';
+import {canMeet} from './encounter.js';
 import {rows} from './rows.js';
 import {particles} from './particles.js';
 import {decodePeople} from './ensemble.js';
@@ -186,6 +188,8 @@ export async function mount(canvas,options){
   const materials=[sceneMaterial(U),sceneMaterial(U,{THEATER:1}),sceneMaterial(U,{THEATER:1,SCULPTED:1})];
   const solid=materials.map(m=>sceneMaterial(U,{...m.defines,SOLID:1}));
   const lodMaterial=distantMaterial(U),distant=[];
+  const visibility=signClearance(U.playerLine);
+  const cover={near:visibility.panel(materials[0]),far:visibility.panel(lodMaterial)};
   const batches=[...landscape(),landmarks()];
   await tick();
   for(let i=0;i<stages.length;i++)batches.push(venue(i));
@@ -200,7 +204,7 @@ export async function mount(canvas,options){
     lights.illuminate(b);
     const material=materials[b.relief?2:b.venue===0||b.concert?1:0];
     const parent=b.concert?arena:b.venue===0||b.relief?scene:park;
-    distant.push(...addArchitecture(parent,b,material,solid[materials.indexOf(material)]));
+    distant.push(...addArchitecture(parent,b,material,solid[materials.indexOf(material)],cover));
     zones.get(parent).push(b);
   }
   setVisibility(batches,await baked);
@@ -264,7 +268,7 @@ export async function mount(canvas,options){
   park.add(playground);scene.add(playerModel);
   const props=journey?activities(playground,U,materials[0],boats):null;
   const trail=journey?underfoot(playground,U,paths,lights):null;
-  const world=journey?new Sandbox({journey,field:paths,parent:playground,scene,U,lights,material:materials[0],
+  const world=journey?new Sandbox({journey,signs:visibility,field:paths,parent:playground,scene,U,lights,material:materials[0],
     guests,people:()=>people,sounds:options.sounds,storage:options.storage,toast:options.toast,request,renderer,boats,venueLights}):null;
   let exploring=false,person,frozen=false,simTime=0,people;
   // A missing or slow portrait atlas leaves the instanced audience and
@@ -329,6 +333,7 @@ export async function mount(canvas,options){
   let stage=options.stage??-1,shot=options.shot||0,side=false;
   let spot=startingSpot(stage);
   const attending=()=>stage>=0&&shot===POV;
+  const canTalk=()=>attending()||exploring&&canMeet(journey);
   const desk=()=>stage===0&&shot===DESK;
   let consoleBoard,signs,palette=-1,flash=-9,wave=-9,pyro=-9;
   const mixPosition={x:0,z:boothEye.z+7.6,stride:0,speed:0};
@@ -459,7 +464,8 @@ export async function mount(canvas,options){
     social.frame(camera,yaw,tilt,journey);
     U.theater.value=U.mapView.value=U.fan.value=0;
     U.pov.value=1;U.haze.value=.084;
-    U.clearance.value=journey.first?.075:Math.hypot(x-journey.x,z-journey.z)+.04;
+    U.clearance.value=(journey.first||social.current?.embodied) ? .075 :
+      Math.hypot(camera.position.x-journey.x,camera.position.z-journey.z)+.04;
     U.viewDepth.value=7.8;
     U.pixels.value=canvas.height*.5*camera.projectionMatrix.elements[5];
     horizon.value=social.current?.tilt??tilt;
@@ -471,7 +477,6 @@ export async function mount(canvas,options){
     const angle=Math.atan2(journey.x-source.x,journey.z-source.z);
     player?.listen?.((social.current?.yaw??yaw)-angle,journey.musicDistance);
     guests(camera,quality,false,journey,travelLod);
-    options.status?.(journey);
   }
   // The same attendee steps from the island onto the dance floor. Centre
   // the torso just behind the eyes, so a downward glance shows their
@@ -665,7 +670,7 @@ export async function mount(canvas,options){
     const quick=!!(slowTravel&&quality===0&&navigating&&!capture);
     if(quick!==travelLod){detail(quick);dirty=true}
     if(!reduced)clock+=Math.min(.419,dt);
-    social.enabled=attending()||exploring&&journey.walking&&journey.first&&!journey.trial&&!journey.air;
+    social.enabled=attending();
     social.stage=attending()?stage:-1;
     social.advance(reduced);
     const k=reduced||first||software?1:1-Math.exp(-(drag?38:7.64)*Math.max(.012,dt));
@@ -688,6 +693,7 @@ export async function mount(canvas,options){
       if(exploring){
         score();
         simulate();
+        social.enabled=canMeet(journey);
         const closing=world.byId.island?.closing;
         if(U.islandLight.value.x>0){
           U.deskCue.value.set(1,0,9,9);
@@ -710,6 +716,9 @@ export async function mount(canvas,options){
     if(!exploring)score();
     guests.animate(camera,options.sounds);
     options.nearby?.(social);
+    // Resolve the action against this frame's guest, even if reduced
+    // motion stops drawing until the next input.
+    if(exploring)options.status?.(journey);
     U.reclining.value=Number(exploring&&journey.mode==='beach');
     playerModel.visible=exploring||attending();
     if(!playerModel.visible)U.bodyOrigin.value.w=-1;
@@ -727,11 +736,14 @@ export async function mount(canvas,options){
     const sunlightChanged=projectSun(camera,quality,exploring||attending()||desk()||!!solar);
     projectCast(camera,quality,attending()?stages[stage]:
       exploring&&journey.musicDistance<6?stages[journey.music]:null,travelLod);
+    const focus=social.current?.depth?
+      {distance:social.current.depth,weight:social.current.weight*(1-.62*social.current.dance)}:
+      exploring&&quality>0?world.conversation.portrait(camera):null;
     if(gpuScene){
-      gpuScene.draw({quality,tracing,reduced,dt,clock,session:social.current,parkVisible:park.visible});
+      gpuScene.draw({quality,tracing,reduced,dt,clock,focus,parkVisible:park.visible});
     }else{
       const cache=quality===0&&!travelLod&&(!reduced||traveling||sunMoving)&&!capture;
-      develop(()=>render(cache,dirty||sunlightChanged||!exploring&&(moving||!settled)),quality>0,social.current);
+      develop(()=>render(cache,dirty||sunlightChanged||!exploring&&(moving||!settled)),quality>0,focus);
     }
     if(capture){
       const done=capture;
@@ -772,6 +784,7 @@ export async function mount(canvas,options){
   const api={
     journey,world,camera,uniforms:U,
     get gpu(){return gpuScene},
+    get canTalk(){return canTalk()},
     dispose(){stopDrawing();renderer.dispose?.()},
     command(name,down){
       if(!exploring||frozen&&down)return false;
@@ -789,17 +802,20 @@ export async function mount(canvas,options){
     },
     invite(id){return attending()?social.invite(id,camera):null},
     talk(face,speech,seat){
-      if(!face||!attending()&&!(exploring&&journey.walking&&journey.first))return null;
+      if(!face||!canTalk())return null;
       const address=seat??(exploring?
         {stage:-1,x:journey.x,z:journey.z,island:journey.island,yaw:journey.yaw}:
         {stage,x:spot.x,z:spot.z,yaw:current.angle});
       if(address.stage!==stage)return null;
+      // A saved place may be gone after a map update. Validate the guest
+      // and their position before moving the player or changing outfits.
+      const session=social.begin(face,address,speech);
+      if(!session)return null;
       if(seat){
         // A reunion is an explicit fast travel to the original spot.
         // Restore the floor position before aiming the conversation.
         if(exploring){
-          if(!journey.reset(seat,seat.island))return null;
-          journey.first=true;
+          if(!journey.reset(seat,seat.island)){social.end(true);return null}
         }else{
           spot={...startingSpot(stage),x:seat.x,z:seat.z,heading:seat.yaw};
           current.angle=target.angle=seat.yaw;
@@ -813,9 +829,8 @@ export async function mount(canvas,options){
       }else{
         spot.speed=0;hands=0;cheer=false;
       }
-      const session=social.begin(face,address,speech);
-      if(session)session.distance=face.distance;
-      if(session&&exploring&&session.i===5&&!reduced)
+      session.distance=face.distance;
+      if(exploring&&journey.first&&session.i===5&&!reduced)
         session.approach=Math.hypot(session.x-journey.x,session.z-journey.z)>.299;
       request();
       return session;

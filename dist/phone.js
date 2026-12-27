@@ -148,6 +148,8 @@ export function phoneUI({world,tab,dismiss,toast,pin,stats,relearn}){
       const crew=systems().crew;
       if(crew?.ledger)apps.splice(4,0,['crew','friends','Crew room','#74ffda'],['messages','chat','Messages','#ffb684'],
         ['ledger','medal','Ledger','#ffe08f']);
+      if(links.radio)apps.push([links.radio,'headphones','Radio','#ffd6a0']);
+      if(links.lighting)apps.push([links.lighting,'sun','Lighting','#ffe29a']);
       if(links.pause)apps.push([()=>links.pause(),'pause','Pause','#bcdeff']);
       for(const [action,symbol,name,color] of apps){
         if(action==='shop'&&!shops().length)continue;
@@ -245,8 +247,10 @@ export function phoneUI({world,tab,dismiss,toast,pin,stats,relearn}){
     },
     crew(body){
       const c=systems().crew,here=c.near();
-      row(body,{symbol:c.open?'friends':'lock',title:c.open?'Crew room open':'Crew room closed',color:'#74ffda',
-        detail:c.open?here?'Fit an upgrade at the counter.':'Visit the counter on foot to buy upgrades.':c.locked,
+      // At the counter the first thing to see is what you can afford.
+      // Directions would push the wallet and the price above the screen.
+      if(!here||!c.open)row(body,{symbol:c.open?'friends':'lock',title:c.open?'Crew room open':'Crew room closed',color:'#74ffda',
+        detail:c.open?'Visit the counter on foot to buy upgrades.':c.locked,
         note:'Green tent east of the gate · '+metres(journey(),c.place),
         buttons:here?[]:[['Pin',()=>guide(c.place.name,c.place),true]]});
       add(body,'<div class="wallet">'+icon('token',18)+'<b>'+number(world().cash)+'</b><span>coins</span></div>');
@@ -314,19 +318,11 @@ export function phoneUI({world,tab,dismiss,toast,pin,stats,relearn}){
     },
     friends(body){
       const w=world(),friends=document.getElementById('friends'),n=Number(friends.querySelector('b').textContent)||0;
-      if(!n){empty(body,'friends','No friends yet','Switch to first person, talk to someone and choose Be friends.');return}
-      row(body,{symbol:'friends',title:n+(n===1?' friend':' friends')+' on the islands',detail:'Meet again or see where they are',color:'#ffd6a0',buttons:w.journey.walking?[['Open',()=>{
-        dismiss();
-        // The list belongs to first person. Give the camera a moment to change.
-        if(!w.journey.first)document.getElementById('eyes').click();
-        let tries=20;
-        const open=()=>{
-          friends.click();
-          if(document.getElementById('crew').hidden&&tries--)requestAnimationFrame(open);
-        };
-        requestAnimationFrame(open);
-      },true]]:[]});
-      if(!w.journey.walking)add(body,'<p class="hint">Get out first to meet them.</p>');
+      if(!n){empty(body,'friends','No friends yet','Talk to a guest, share a story or a dance, then choose Be friends.');return}
+      const ready=w.journey.walking&&w.guests?.social?.enabled!==false;
+      row(body,{symbol:'friends',title:n+(n===1?' friend':' friends')+' on the islands',detail:'Meet again or see where they are',color:'#ffd6a0',
+        buttons:ready?[['Open',()=>{dismiss();friends.click()},true]]:[]});
+      if(!ready)add(body,'<p class="hint">Return to free exploration on foot to meet your friends.</p>');
     },
     settings(body){
       const toggles=[['ambient','Island sounds','Effects, footsteps, guests and the sea'],['rumble','Rumble','Feel hits and crashes on a controller or phone'],['motion','Motion','Camera shake, crowd and stage effects']];

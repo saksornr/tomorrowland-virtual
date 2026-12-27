@@ -58,7 +58,11 @@ Open [the island](http://127.0.0.1:8586/) or choose a starting point below. The 
 
 On the map, choose **Start story** with a tap, Tab then Enter, or **A** on a standard controller. Follow the gold diamond to the person named in the objective. **Continue story** resumes a saved checkpoint or suggests the next unlocked job, starting with one from each thread. You can pick a different job in **Phone → Jobs**. Leaving before a checkpoint can mean starting that job again.
 
-For an open visit, choose **Free Roam**, press **R**, or use the controller’s Menu button. Open the festival passport with **M**. Pin a stop to follow the gold route on the minimap, or select **Travel** to go there immediately. At the destination, use the gold action prompt to earn a stamp. Completing all 16 stops unlocks the Headliner outfit.
+For an open visit, choose **Free Roam**, press **R**, or use the controller’s Menu button. On your first visit, follow the gold route to meet Dre at the gate. Use the gold prompt once to hear his offer, or head off on your own.
+
+Move the pointer, press **Tab**, or tap **More actions** (three dots) to show the controls. Open the phone with **K**, the phone button or **View** on a controller. Use the music note for DJ sets and **Phone → Radio** for Island Radio. On touch screens, tap **More actions → Map** to leave.
+
+Open the festival passport with **M**. Pin a stop to follow the gold route on the minimap, or select **Travel** to go there immediately. At the destination, use the gold action prompt to earn a stamp. Completing all 16 stops unlocks the Headliner outfit.
 
 - Join the audience at MainStage, The Grove, Tidal, Bloom and Afterglow. Select **Return** to resume exploring. At a stage, keys **1–5** select Front, Crowd, Wide, Aerial and Attendee POV. The fifth camera lets you walk at eye height and look around the people beside you.
 - Ride the Sky Wheel, trigger the Sun Fountain or change clothes at Sunset Market and Lantern Row.
@@ -71,9 +75,11 @@ For an open visit, choose **Free Roam**, press **R**, or use the controller’s 
 
 The island reacts to what you do. Press **K** or tap the phone to see jobs, games with your best results, vehicles, the shop and your stats. It also has shortcuts to the map, the album and the sound settings.
 
-Try **Phone → Games → Grand Island Loop** to start in a buggy facing the next gate. At Hoops, Knock Em Down or Ring The Bell, press **F**, pull **RT** or tap the attack button when the meter reaches gold.
+Try **Phone → Games → Grand Island Loop** to start in a buggy facing the next gate. Walk up to a carnival booth or pick its name in **Games** to start on the mark. At Hoops, Knock Em Down or Ring The Bell, press **F**, pull **RT** or tap the action button when the meter reaches gold. Duck Shoot lends you a blaster if you have no water. Look towards the stars for double points. At Dance-Off, follow the arrows with **W A S D** or the left stick. Choose **Leave game** at any booth to stop early.
 
 - **Jobs and games.** Gold diamonds mark the 12 story jobs. Blue flags mark six optional contracts, two per thread. Choose **Phone → Jobs** to check requirements and replay pay. Violet stars mark games. Play island races, the water slalom, stunt ramps, carnival stalls and the dance-off, hunt collectibles and buy properties for passive income. The objective, its timer and your progress appear at the top, and a marker shows the way. After a failed job, the phone lets you try again.
+- **Switch puzzles.** Match the lit lamps in **On** to **Goal**. Face a lettered post and stop to see the handle and the lamps it changes. The follow camera lifts over your shoulder when needed. Look around to take control again. Flip the same handle twice to undo a move. The route suggests a useful next switch.
+- **The Long Echo.** Stand still inside each recording circle. The light on Kit’s recorder turns red during a take. The meters show where the water or the Sky Wheel is loudest, even with sound off. You can turn to listen without interrupting a take.
 - **Fist fights.** Punch with **F** or the left mouse button. Hold **Q** to block, or press it while moving to dodge. Step into the West Gardens boxing ring for ranked rounds, or heal up at the First Aid tents. The left arc around the radar is your health and the right one your stamina.
 - **Water.** Pick a water toy with **Z**, the mouse wheel or **1–7**. Hold **F** or the left button to spray or throw, and **X** or the right button to aim. Buy toys and upgrades at the Soaker Shack, grab special pours at the Fizz Bar and join a match at the Splash Zone. The panel on the right shows the tank and the pressure. Pump with **R**, and hold it at a blue drop on the map to refill.
 - **Vehicles.** Cyan squares are vehicles. Get in or out with **E**. **Space** is the handbrake and **H** the horn. Jet skis wait at the water.
@@ -97,18 +103,18 @@ A cross on the radar marks an incident. Follow the objective to help or walk awa
 
 ### Settings and story progress
 
-Hints for moving, looking, interacting and opening the phone follow your bindings. Using each control retires its hint. **New game** brings them back. If storage is blocked, full or cleared during play, a warning appears once. Keep the tab open and make space before the next save. Clearing site data between visits removes the saved game.
+Movement, camera and phone hints and the gold action prompt follow your bindings. Using each control retires its hint. **New game** brings them back. If storage is blocked, full or cleared during play, a warning appears once. Keep the tab open and make space before the next save. Clearing site data between visits removes the saved game.
 
 Use the gear or open **Phone → Settings → All settings and controls**. Changes stay in this browser.
 
 - **Display** offers full screen where supported, resolution from 50% to 100% and a frame cap of 30, 60 or off. Off leaves pacing to the renderer and browser.
 - **Audio** adjusts master volume and the music, effects, ambience and voices separately. Turn on Island sounds for the world mix. External streaming players have their own controls.
-- **Access** adjusts HUD and panel text from 100% to 200%, subtitles, motion, and hold or toggle for aim, block and sprint. Motion follows the browser’s reduced motion preference until you change it.
+- **Access** includes Simple and Full HUD modes and high contrast for Free Roam. It adjusts HUD and panel text from 100% to 200%, subtitles, motion, and hold or toggle for aim, block and sprint. Motion follows the browser’s reduced motion preference until you change it.
 - **Controls** lets you select a key or pad button and press its replacement. Choose **Swap** to exchange occupied bindings. Escape or B cancels. The phone always has a shortcut, and menus keep their standard navigation. **Reset controls** restores the bindings below.
 - **Story → New game** starts Free Roam over after confirmation. Jobs, choices, tokens, equipment, vehicles and game records are replaced. The passport, album, friends, plans and settings stay. **Restore backup** replaces the current story with the one saved before the last new game.
 - **Guide** lists your current controls. When you leave the tab or disconnect an active controller, choose **Resume** to continue. Press Enter, Escape, A or B or tap the button to leave the ending credits.
 
-The dashed circle on the radar and map marks the search area. Arrows mark potential exits. Watch suspicion and disguise time on the HUD. Check the phone or passport for venue control. **N** marks Nimbus, **?** means contested and **✓** means free.
+The dashed circle on the radar and map marks the search area. Arrows mark potential exits. The bar under the warning shows how closely security is watching. Stay out of sight beyond the circle until the stars go out. A disguise shows its remaining time. Check the phone or passport for venue control. **N** marks Nimbus, **?** means contested and **✓** means free.
 
 Use **Tab** and **Shift+Tab** or the D-pad to move between controls. Press **Enter** or **A** to choose and **Escape** or **B** to go back. D-pad left and right adjust sliders and lists. **LB** and **RB** scroll panels. Up and down scroll messages, the ledger and the credits. Choose **Phone → Pause** for a break. With a keyboard you can also press **Pause** in Free Roam.
 
@@ -142,7 +148,7 @@ Use **Tab** and **Shift+Tab** or the D-pad to move between controls. Press **Ent
 | Phone | K | View |
 | Switch between follow and first person | C | Y |
 | Dance or raise hands in a crowd | G | RB |
-| Talk in first person | T or click a guest | D-pad right near a guest |
+| Talk to a guest on foot | E at a Talk prompt, T or click the guest | X at a Talk prompt or D-pad right |
 | Festival friends | J | Friends in the phone |
 | Choose a job answer | 1–4 | D-pad left, right, down or up |
 | Choose a reply | Number keys or click | D-pad, then A |
@@ -155,7 +161,9 @@ Use **Tab** and **Shift+Tab** or the D-pad to move between controls. Press **Ent
 | Full screen outside Free Roam | F | |
 | Go back, or leave Free Roam | Escape | B |
 
-On touchscreens, use the left stick to move and drag elsewhere to look. Push the stick to the edge to run, or tap Sprint if you enabled toggle mode. Tap the radar to open the passport. The gold button changes with the activity. The buttons under your right thumb punch or spray, aim, block, change tool, pump and jump. Hold the largest one and slide to steer the jet. In a vehicle they become the handbrake and the horn. The three dots open the dance, camera, photo and sound buttons. In Attendee POV you can also slide two fingers to walk.
+On touchscreens, use the left stick to move and drag elsewhere to look. Push the stick to the edge to run. If you enabled toggle mode, tap **Sprint** instead. On smaller screens, look for the running figure above the stick. Tap the radar to open the passport.
+
+The gold button changes with the activity. The buttons under your right thumb punch or spray, aim, block, change tool, pump and jump. Hold the largest one and slide to steer the jet. In a vehicle they become the handbrake and the horn. Tap **More actions** (three dots) for dance, camera, photo and sound controls. Close it to get your action buttons back. In Attendee POV you can also slide two fingers to walk.
 
 ## CJ and the festival crew
 
@@ -219,7 +227,9 @@ At any stage, choose **Attendee POV** with **5**. Press **Q**, choose **Turn aro
 
 Walk between groups to see the guests up close. They step aside as you approach, take turns talking, watch the show, sing, clap and film their stage. With Motion enabled, press **G** to raise your hands and start a wave. Turn on **Island sounds** with **V** to hear the nearby claps. With Motion and dialogue voices on, pairs of visitors talk to each other and friends may call out when they spot you. Their voices move around you as you turn. These brief conversations pause while you talk. The small extra sound bank is skipped on connections that request reduced data usage.
 
-In **Free Roam**, switch to first person with **C**. Stop beside a group at the gate, fountain or market and press **G** to dance. With Motion enabled, nearby friends can join in after a few beats. Start walking or press **G** again to stop. Listen for the sound of other walkers' footsteps changing with the surface beneath their shoes.
+In **Free Roam**, walk up to a guest and face them. When **Talk to…** appears, press **E** or tap the prompt. You can talk in either camera view. The camera moves closer for the conversation and returns to your chosen view when you leave. Press **C** to switch views. Jobs and activities take priority while you’re busy.
+
+Stop beside a group at the gate, fountain or market and press **G** to dance. With Motion enabled, nearby friends can join in after a few beats. Start walking or press **G** again to stop. Listen for the sound of other walkers' footsteps changing with the surface beneath their shoes.
 
 Character detail loads independently. A slow or failed download leaves a lighter crowd in view and keeps the controls working. The full characters appear in place when the assets arrive. High and Ultra extend the distance at which the richer faces and gestures are visible. Farther guests use simpler geometry and motion to keep the full audience on screen.
 
@@ -228,7 +238,7 @@ Character detail loads independently. A slow or failed download leaves a lighter
 - Drag to orbit, scroll or pinch to zoom. Shift-drag or use two fingers to pan. Select a venue on the map or switch from the venue menu. The address keeps the selected stage, lighting preset and camera.
 - In an orbit view, use the arrow keys to rotate, W A S D to pan and + and − to zoom. F requests full screen outside Free Roam. Space toggles the current player outside Free Roam.
 - Open the lighting menu at a stage or in Free Roam. Select a preset or drag **Festival time** to a particular minute. Play advances four festival minutes per second for a six-minute day. Links containing `time-HHMM` hold a time and `cycle-HHMM` start a running clock.
-- Turn on **Island sounds** with the speaker button in Free Roam or Attendee POV. The V key also works at the light desk. Listen for changes in footfall, crowd noise, boat speed and nearby music. Try clapping near a tent, on a pier, in the plaza and by the stage. The island mixes short stereo reflections from nearby surfaces when the browser supports them. In Free Roam you also hear fights, water, vehicles, security and jobs. Island Radio takes over the music while playing. Its volume slider controls both.
+- Turn on **Island sounds** with the speaker button in Free Roam or Attendee POV. The V key also works at the light desk. Listen for changes in footfall, crowd noise, boat speed and nearby music. Turn beside the garden falls to hear the echo move from ear to ear. Each passing Sky Wheel cabin makes a double click at the loading platform. In **The Long Echo**, stand still until the recorder fills. Its countdown works even with audio off, and the job uses no microphone. Try clapping near a tent, on a pier, in the plaza and by the stage. The island mixes short stereo reflections from nearby surfaces when the browser supports them. In Free Roam you also hear fights, water, vehicles, security and jobs. Island Radio takes over the music while playing. Its volume slider controls both.
 - Start Island Radio to hear a different synthesized track for each venue. With Music sync and Motion enabled, the MainStage sunset show follows the arrangement and switches to blue during the drops. Midnight holds the blue show. The audio clock drives the cue sheet, including after seeking.
 - Filter Lineup by day or venue and use the heart to save a set. My Plan marks overlapping picks. The planner, passport, outfit, best time and preferences use browser storage when available. Clearing site data removes them.
 - Each photo saves a clean PNG. For a challenge shot, the album also keeps a smaller copy in browser storage when available. Retaking a shot replaces its album copy. Switching browsers or moving an offline file may start a new collection.
@@ -279,7 +289,7 @@ Run `node tools/test.mjs` for the Node suites. With Playwright Chromium availabl
 
 Use `node tools/dev/opening.mjs load` for cold Free Roam startup, or pass an exported `dist` directory after `load` for comparison. It counts requests and completed response body bytes at the first ready frame with an active world, then verifies that W moves the player.
 
-Use `node tools/dev/opening.mjs ui /tmp` for large-text panel fixtures and `node tools/dev/opening.mjs audio` for offline Web Audio measurements. The audio check measures four probes through the mixer, the finale cues and a combined sample with a local voice and stage feed. It also compares dry and reflected peaks at four locations and measures the stereo tails under mute and dialogue. It excludes system audio, external players and hardware output.
+Use `node tools/dev/opening.mjs ui /tmp` for large-text panel fixtures and `node tools/dev/opening.mjs audio` for offline Web Audio measurements. The audio check measures four probes through the mixer, the finale cues and a combined sample with a local voice and stage feed. It also compares dry and reflected peaks at four locations and measures the stereo tails under mute and dialogue. It isolates the two waterfall channels and the individual sounds of the wheel and fountain, and checks the ambience mute. It excludes system audio, external players and hardware output.
 
 ## Check or rebuild assets
 

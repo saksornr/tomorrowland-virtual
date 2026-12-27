@@ -39,7 +39,7 @@ import {shoreIslands} from './routes.js';
 const {abs,hypot,exp,min,max}=Math;
 // Where each vehicle belongs: kind, x, z, heading and livery.
 export const fleet=[
-  ['cart',1.55,12.2,1.2,0],['scooter',-1.36,10.02,1.2,0],['scooter',-1.27,10.24,1.2,1],['buggy',2.7,11.95,.9,0],
+  ['cart',1.55,12.2,1.2,0],['scooter',-1.36,10.02,1.2,0],['scooter',-1.27,10.24,1.2,1],['buggy',2.8,11.65,.9,0],
   ['quad',-5.6,11.2,-.6,0],['cart',5,-2.6,1.3,1],['scooter',1.9,5.2,2.4,2],['board',9.7,-6.2,.3,0],
   ['cart',16.6,1.9,1.5,2],['quad',-14.3,1.5,-1.4,1],['scooter',-5.3,8.2,.4,3],['board',-9.4,-1.7,.5,1],
   ['buggy',-13.99,9.06,-.9,1],['cart',9.2,11.3,1,3],
@@ -134,7 +134,7 @@ export const vehicles=world=>{
       if(!v.ridden&&!api.mount(v))return false;
       journey.stop();
       Object.assign(journey,{x:v.x,y:v.y,z:v.z,yaw:heading,heading,pitch:journey.first?0:v.def.camera[2],delay:0,speed:0});
-      Object.assign(v.cam,{x:v.x,y:v.y+v.hover,z:v.z,arm:0,fov:0});
+      Object.assign(v.cam,{x:v.x,y:v.y+v.hover,z:v.z,arm:0,time:null,fov:0});
       v.weight=1;v.leaving=false;
       return true;
     },
@@ -205,10 +205,11 @@ export const vehicles=world=>{
       journey.stop();
       journey.dancing=false;journey.dance=0;
       Object.assign(entry,{x:journey.x,y:journey.y+journey.air,z:journey.z,heading:journey.heading});
-      Object.assign(cam,{x:v.x,y:v.y+v.hover,z:v.z,arm:0,fov:0});
+      Object.assign(cam,{x:v.x,y:v.y+v.hover,z:v.z,arm:0,time:null,fov:0});
       v.rider='visitor';v.weight=0;v.leaving=false;v.pressed=false;v.owned=true;v.moved=true;
       v.controls.handbrake=v.controls.lift=v.controls.trick=false;
       v.wake();
+      world.conversation.release(true);
       journey.mode='ride';journey.ride=v;
       journey.air=journey.up=0;journey.speed=0;journey.lean=0;journey.push.x=journey.push.z=0;
       journey.delay=0;journey.zoom=1;

@@ -51,9 +51,9 @@ export class Markers{
       varying float h;
       varying vec3 n,v;
       void main(){
-        // Thin at the silhouette, like dust in a spotlight.
+        // Return the rim's light to the centre so distant beams stay legible.
         float facing=abs(dot(normalize(n),normalize(v)));
-        float a=pow(1.-h,2.2)*(.1+.24*facing*facing)*power;
+        float a=pow(1.-h,2.2)*.39*facing*facing*smoothstep(0.,.5,facing)*power;
         a*=.86+.14*sin(h*24.-t*motion*3.);
         gl_FragColor=vec4(tint*a,1.);
       }`));
@@ -103,10 +103,11 @@ export class Gates{
       uniform vec3 tint;
       varying vec2 at;
       void main(){
-        float post=smoothstep(.93,.97,abs(at.x));
-        float rise=fract(at.y*3.+abs(at.x)*.5-t*motion*.7);
+        float x=abs(at.x);
+        float post=smoothstep(.90,.95,x);
+        float rise=fract(at.y*3.+x*.5-t*motion*.7);
         float chevron=smoothstep(.72,.8,rise)*(1.-smoothstep(.93,1.,rise));
-        float fade=1.-smoothstep(.1,1.,at.y);
+        float fade=(1.-smoothstep(.1,1.,at.y))*(1.-smoothstep(.95,1.,x));
         float a=(post*.9+chevron*.16+.05)*fade*power;
         gl_FragColor=vec4(tint*a,1.);
       }`));

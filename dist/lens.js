@@ -34,7 +34,7 @@ void main(){
 const expose=`
 uniform highp sampler2D image,surfaceDepth,nearHalo,midHalo,farHalo,beams;
 uniform float night,cue,theater,pixels,viewDepth,mapView,pov;
-uniform vec2 closeFocus;
+uniform vec3 closeFocus;
 uniform vec3 sunUV;
 `+filmShader+`
 uniform vec2 clip;
@@ -79,7 +79,8 @@ vec3 focus(vec3 c,float z){
   radius*=mix(1.,.19+.81*smoothstep(1.09,2.3,z),pov);
   // Follow the speaker's posed eyes. Include the full depth of the
   // head and admit a wider cone as we refocus on a dancing pair.
-  float portrait=smoothstep(.145,.67,abs(1.-closeFocus.x/z))*closeFocus.y;
+  float plane=clamp(z,closeFocus.z,closeFocus.x);
+  float portrait=smoothstep(.145,.67,abs(1.-plane/z))*closeFocus.y;
   radius=mix(radius,4.73*portrait*scale,closeFocus.y);
   if(radius<.38)return sum;
   vec2 d=vec2(.971,.239);
@@ -151,7 +152,7 @@ export function lens(renderer,scene,camera,U,rig){
   const common={beams,surfaceDepth:depth,image:{value:null},stepUV:{value:new T.Vector2()},extract:{value:0}};
   const uniforms={beams,pov:U.pov,night:U.night,theater:U.theater,cue:U.cue,pixels:U.pixels,
     sunUV:{value:new T.Vector3()},viewDepth:U.viewDepth,mapView:U.mapView,
-    image:{value:null},surfaceDepth:depth,clip:{value:new T.Vector2()},closeFocus:{value:new T.Vector2()},
+    image:{value:null},surfaceDepth:depth,clip:{value:new T.Vector2()},closeFocus:{value:new T.Vector3()},
     nearHalo:{value:null},midHalo:{value:null},farHalo:{value:null},texel:{value:new T.Vector2()}};
   const material=(uniforms,fragmentShader)=>new T.ShaderMaterial({
     uniforms,fragmentShader,vertexShader:vert,depthTest:false,depthWrite:false,blending:T.NoBlending
@@ -169,10 +170,10 @@ export function lens(renderer,scene,camera,U,rig){
     for(const level of chain)level.dispose();
     chain=[];
   }
-  return function develop(draw,enabled,session=null){
+  return function develop(draw,enabled,focus=null){
     const w=canvas.width,h=canvas.height;
-    const weight=session?.depth?session.weight*(1.-.62*session.dance):0;
-    uniforms.closeFocus.value.set(session?.depth||0,weight);
+    const weight=focus?.weight||0,distance=focus?.distance||0;
+    uniforms.closeFocus.value.set(distance,weight,focus?.near??distance);
     if(standard&&(!weight||enabled&&samples)){
       standard.dispose();standard=null;
     }

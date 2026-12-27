@@ -59,7 +59,15 @@ fn historyAt(uv:vec2f)->Past{
   }}
   soft/=softTotal;
   let now=mix(soft,sum/max(total,1e-6),smoothstep(.0,.02,total));
-  let fresh=Resolved(vec4f(max(expand(fromYCoCg(soft)),vec3f(0.)),.35),vec4f(0.));
+  // After a cut a still camera may only draw once. Keep samples that
+  // already land on a pixel centre. Widen the filter to fill gaps when
+  // upscaling or reconstructing from an offset sample.
+  let mean=m1/9.;let sigma=sqrt(max(m2/9.-mean*mean,vec3f(0.)));
+  // Only a single sample represents a thin highlight until the history
+  // builds. Give it less weight than an edge supported by its neighbours.
+  let lone=smoothstep(1.45,2.65,abs(now.x-mean.x)/(sigma.x+.008));
+  let initial=mix(soft,now,mix(.84,.22,lone)*smoothstep(.12,.96,closest));
+  let fresh=Resolved(vec4f(max(expand(fromYCoCg(initial)),vec3f(0.)),.35),vec4f(0.));
   if(!imageKept()){return fresh;}
   // The edge of a moving figure travels with the figure, not the wall behind.
   let motion=motionAt(textureLoad(velocity,frontAt,0).xy,(vec2f(frontAt)+.5)/size-frame.jitter.xy,front);
@@ -87,7 +95,6 @@ fn historyAt(uv:vec2f)->Past{
     count*=1.-hidden;
     if(hidden>.95){return fresh;}
   }
-  let mean=m1/9.;let sigma=sqrt(max(m2/9.-mean*mean,vec3f(0.)));
   let moving=smoothstep(.02,.6,speed);
   let old=toYCoCg(compress(last.rgb));
   let flicker=textureSampleLevel(flickerBefore,bilinear,was,0.).r;

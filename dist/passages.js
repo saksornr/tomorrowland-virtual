@@ -3,6 +3,7 @@ import {turnYaw} from './footwork.js';
 import {scale} from './terrain.js';
 import {stages} from './data.js';
 import {rake} from './geography.js';
+import {guestSpace} from './routes.js';
 
 // Stride length in multiples of stature. The crowd stores a unit
 // phasor rather than an elapsed frame count, so the planted foot and
@@ -24,6 +25,10 @@ export function walkDistance(t,leg){
 // Visit every grid cell the line enters, even on those short crossings.
 // Snap turn points inwards to the path spacing, clear of float rounding.
 function span(terrain,x,y,z,dx,dz,end){
+  // The collision grid is discrete. A stand edge can fall anywhere
+  // inside a cell, up to half a cell from the sampled midpoint.
+  const margin=.5/scale;
+  if(!guestSpace(x,z,margin))return 0;
   const edge=(x,d)=>d?(Math.floor(x*scale)+Number(d>0)-x*scale)/(d*scale):Infinity;
   const tx=1/Math.abs(dx*scale),tz=1/Math.abs(dz*scale);
   let ax=edge(x,dx),az=edge(z,dz);
@@ -33,7 +38,8 @@ function span(terrain,x,y,z,dx,dz,end){
     if(ax===enter)ax+=tx;
     if(az===enter)az+=tz;
     const t=.5*(enter+Math.min(ax,az));
-    if(!terrain.valid(x+t*dx,z+t*dz,y))return spacing*Math.max(0,Math.floor((enter-.00001)/spacing));
+    const px=x+t*dx,pz=z+t*dz;
+    if(!terrain.valid(px,pz,y)||!guestSpace(px,pz,margin))return spacing*Math.max(0,Math.floor((enter-.00001)/spacing));
   }
   return finish;
 }
@@ -140,6 +146,38 @@ function openLane(item,x,z,vx,vz,travel,limit){
   item.x=ox+dx*step;item.z=oz+dz*step;
 }
 
+// A temporary switch can stand in a dense audience or beside an aisle.
+// Work on the same people as the player lane, including their foot shadows.
+function postAt(posts,x,y,z,radius){
+  for(const p of posts){
+    const dx=p.x-x,dz=p.z-z;
+    if(dx*dx+dz*dz<radius*radius&&Math.abs(y-p.y)<.16)return p;
+  }
+}
+// If the nearest spot is against a wall or the player, try each side
+// in order of distance. The column and its base need about 90 cm.
+const postRadius=.115;
+function clearPost(a,p,x,z,limit,terrain){
+  let dir=Math.atan2(a.x-p.x,a.z-p.z);
+  const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+  if(d<postRadius+limit){
+    // Move along the rim to the intersection of the two clearance
+    // circles. Snapping to the next open sector makes a visible jump.
+    if(d+postRadius<=limit)return;
+    const centre=Math.atan2(dx,dz);
+    const offset=Math.atan2(sin(dir-centre),cos(dir-centre));
+    const arc=Math.acos(clamp((d*d+postRadius**2-limit**2)/(2*d*postRadius),-1,1));
+    if(Math.abs(offset)<arc)dir=centre+(offset<0?-arc:arc);
+  }
+  for(let i=0;i<=24;i++){
+    const h=dir+(i%2?1:-1)*Math.ceil(i/2)*PI/12;
+    const px=p.x+postRadius*sin(h),pz=p.z+postRadius*cos(h);
+    if(i&&(px-x)**2+(pz-z)**2<limit*limit)continue;
+    if(terrain&&(!terrain.valid(px,pz,a.homeY)||!guestSpace(px,pz)))continue;
+    a.x=px;a.z=pz;return;
+  }
+}
+
 // Solve only a small group around the moving listener. Feet and their
 // contact shadows have the same world displacement. Nobody needs to vanish
 // when crossing the visitor's original line of travel.
@@ -178,10 +216,19 @@ export function passages(regions,stride,footprints,terrain){
   const turns=new Float32Array(regions[5].length/stride);
   const clocks=new Float64Array(turns.length);
   const animate=promenade(regions[5],stride,terrain,footprintsAt[5],place,turns,clocks);
-  let previousHold=null,previousHidden=-1;
+  let previousHold=null,previousHidden=-1,previousCart=false,previousPosts;
   function move(owner,pos,concert,clock,hold=null,hidden=-1){
     if(!owner&&!previous)return;
-    const x=pos.x,z=pos.z,reset=previous!==owner||concert!==previousConcert||hidden!==previousHidden;
+    // Leave space for the cart as well as the person pushing it. Centre
+    // the clearance circle between the axles and the person's feet.
+    const job=owner?.world?.byId?.jobs?.active;
+    const posts=job?.step?.posts;
+    const pushing=job?.loadId==='generator'&&job.carrying;
+    const h=pos.first?pos.yaw:pos.heading;
+    const x=pushing?pos.x-.075*sin(h):pos.x,z=pushing?pos.z-.075*cos(h):pos.z;
+    const reset=previous!==owner||concert!==previousConcert||hidden!==previousHidden||pushing!==previousCart||posts!==previousPosts;
+    previousPosts=posts;
+    previousCart=pushing;
     previousHidden=hidden;
     const travel=reset?1:Math.hypot(x-eyeX,z-eyeZ);
     const crossing=!reset&&travel<.177;
@@ -201,7 +248,7 @@ export function passages(regions,stride,footprints,terrain){
     if(time!==previousTime||hold!==previousHold)animate(time,hold);
     previousHold=hold;
     previousTime=time;
-    const limit=owner?.mode ? .128 : .166;
+    const limit=pushing?.221:owner?.mode?.128:.166;
     if(owner)for(const [i,data] of regions.entries()){
       if(i!==0&&((i===6)!==concert))continue;
       const {position,first}=footprintsAt[i];
@@ -210,7 +257,8 @@ export function passages(regions,stride,footprints,terrain){
       for(let k=0;k<data.length;k+=stride){
         if(data[k+20]===5||i===5&&k===hidden)continue;
         const a=data[k]-x,b=data[k+2]-z;
-        if(a*a+b*b>(street?5.76:lane?1:.164)||Math.abs(data[k+1]-pos.y)>.376)continue;
+        const post=posts&&postAt(posts,data[k],data[k+1],data[k+2],.23);
+        if(!post&&(a*a+b*b>(street?5.76:lane?1:.164)||Math.abs(data[k+1]-pos.y)>.376))continue;
         const d=Math.hypot(a,b),key=(i<<20)+k;
         const old=last.get(key);
         if(street&&hold?.id===key){
@@ -222,10 +270,10 @@ export function passages(regions,stride,footprints,terrain){
           continue;
         }
         if(lane){
-          if(d>.628&&(!old||Math.abs(old[0]-data[k])+Math.abs(old[1]-data[k+2])<.00001))continue;
+          if(!post&&d>.628&&(!old||Math.abs(old[0]-data[k])+Math.abs(old[1]-data[k+2])<.00001))continue;
           const range=old?Math.min(d,Math.hypot(old[0]-x,old[1]-z)):d;
           const item={data,k,key,position,start:(first+k/stride)*21,street,old,
-            homeX:data[k],homeZ:data[k+2],homeY:data[k+1],influence:ease(clamp((.628-range)/.154))};
+            homeX:data[k],homeZ:data[k+2],homeY:data[k+1],influence:post?1:ease(clamp((.628-range)/.154))};
           openLane(item,x,z,vx,vz,travel,limit);
           local.push(item);
           continue;
@@ -239,7 +287,7 @@ export function passages(regions,stride,footprints,terrain){
         }
         const radius=Math.sqrt(d*d+limit*limit*clamp(1-d*d/.161)**2);
         const pace=street?walkingPace(data[k+18])*Math.hypot(data[k+34],data[k+35]):0;
-        const influence=street?ease(clamp((2.4-d)/.532)):1;
+        const influence=street&&!post?ease(clamp((2.4-d)/.532)):1;
         local.push({data,k,key,position,start:(first+k/stride)*21,street,influence,old,
           pace,vx:-pace*data[k+5],vz:-pace*data[k+4],homeY:data[k+1],
           homeX:data[k],homeZ:data[k+2],x:x+sin(dir)*radius,z:z+cos(dir)*radius});
@@ -272,6 +320,10 @@ export function passages(regions,stride,footprints,terrain){
         const f=(spacing/Math.sqrt(d2)-1)*.5*Math.min(a.influence,b.influence);
         if(!a.stopped){const push=b.stopped?2*f:f;a.x+=dx*push;a.z+=dz*push}
         if(!b.stopped){const push=a.stopped?2*f:f;b.x-=dx*push;b.z-=dz*push}
+      }
+      if(posts&&!a.stopped){
+        const p=postAt(posts,a.x,a.homeY,a.z,postRadius);
+        if(p)clearPost(a,p,x,z,limit,terrain);
       }
       const d=Math.hypot(a.x-x,a.z-z);
       if(d<limit&&d>.0001){
@@ -307,6 +359,20 @@ export function passages(regions,stride,footprints,terrain){
           item.x=x;item.z=z;
           terrain.advance(item,dx*bound/d,dz*bound/d);
         }
+      }
+      // Another walker can push a guest sideways across the edge of
+      // a booth. Let them slide along that edge with their shadow.
+      if(item.street&&terrain&&!guestSpace(item.x,item.z)){
+        const x=item.old?.[0]??item.homeX,z=item.old?.[1]??item.homeZ;
+        if(guestSpace(item.x,z)&&terrain.valid(item.x,z,item.homeY))item.z=z;
+        else if(guestSpace(x,item.z)&&terrain.valid(x,item.z,item.homeY))item.x=x;
+        else{item.x=x;item.z=z}
+      }
+      // Corrections at a wall or a quick turn can return a foot to
+      // the post. Apply the same clearance before submitting the pose.
+      if(posts){
+        const p=postAt(posts,item.x,item.homeY,item.z,postRadius);
+        if(p)clearPost(item,p,x,z,limit,terrain);
       }
       let y=item.homeY;
       if(item.street&&terrain&&terrain.valid(item.x,item.z))y=terrain.floor(item.x,item.z)+.0006;

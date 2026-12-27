@@ -3,6 +3,8 @@
 import {T,clamp,mix,sin} from './model.js';
 import {residents} from './leads.js';
 import {prop,known} from './props.js';
+import {carryGrip} from './job-carry.js';
+import {Delivery} from './acting.js';
 
 // New faces. The seven friends at the gate keep their own looks.
 const lilac=0x9a82d6,night=0x23253c;
@@ -51,7 +53,7 @@ export function phrase(world,text){
 export const readTime=text=>clamp(1.05+text.length*.052,1.7,6.2);
 
 export class Dialogue{
-  constructor(world){this.world=world;this.queue=[];this.line=null;this.left=0;this.done=null}
+  constructor(world,frame){this.world=world;this.frame=frame;this.queue=[];this.line=null;this.left=0;this.done=null}
   get active(){return !!this.line||this.queue.length>0}
   say(lines,{radio=false,done=null}={}){
     for(const [who,text] of lines)this.queue.push({who,text,radio});
@@ -60,7 +62,9 @@ export class Dialogue{
   }
   next(){
     const line=this.line=this.queue.shift()??null;
+    this.delivery=null;
     if(!line){
+      this.frame?.(null);
       const done=this.done;
       this.done=null;done?.();
       return;
@@ -71,6 +75,11 @@ export class Dialogue{
     const text=phrase(world,line.text);
     line.speaker=id;
     this.left=readTime(text);
+    if(!line.radio){
+      this.delivery=new Delivery(text,id??'me',this.left);
+      this.delivery.sample(this.left,world.reduced);
+    }
+    this.frame?.(line);
     world.emit('say',{who:id??'me',name,text,seconds:this.left,radio:line.radio&&!me});
     if(!world.listeners.get('say')?.size)world.toast(name+': '+text);
   }
@@ -80,8 +89,9 @@ export class Dialogue{
     if(!this.line)return;
     this.left-=dt;
     if(this.left<=0)this.next();
+    else this.delivery?.sample(this.left,this.world.reduced);
   }
-  clear(){this.queue.length=0;this.line=null;this.done=null}
+  clear(){this.queue.length=0;this.line=this.delivery=this.done=null;this.frame?.(null)}
 }
 
 // One person with a purpose. Set `route` to walk a polyline, `after` to
@@ -109,13 +119,13 @@ export class Actor{
     this.route=route;this.leg=0;this.pace=pace;this.then=then;
     return this;
   }
-  // Carry something in both hands.
+  // Attach the prop to this actor for as long as the scene needs it.
   carry(id,side=0){
     this.drop();
     if(!id||!known(id))return;
     // Bind space is one body height, props are in world units.
     const mesh=prop(this.world,id),scale=1/this.puppet.look.height;
-    this.carried={mesh,bone:1,matrix:new T.Matrix4().makeTranslation(side*.13,.52,-.2).scale(new T.Vector3(scale,scale,scale))};
+    this.carried={mesh,bone:1,grip:carryGrip(id,mesh,this.puppet.look.height),matrix:new T.Matrix4().makeTranslation(side*.13,.52,-.2).scale(new T.Vector3(scale,scale,scale))};
     this.puppet.props.push(this.carried);
   }
   drop(){
@@ -191,6 +201,10 @@ export class Actor{
     if(g==='push'){arm(0,-1,.72,.06,.62);arm(1,1,.72,.06,.62);pivot(1,0,0,.503,0,-.14,0,0);return}
     if(g==='cower'){
       arm(0,-1,2.3,-.2,1.5);arm(1,1,2.3,-.2,1.5);pivot(2,1,0,.819,0,-.35,0,0);return;
+    }
+    if(this.carried?.grip){
+      this.carried.grip.pose(m,body,this.carried.matrix);
+      return;
     }
     if(g==='wave'){arm(1,1,2.75,.2+.34*sin(t*7.2),.35);return}
     if(g==='cheer'){const b=.18*Math.abs(sin(t*6.3));arm(0,-1,2.8+b,.24,.2);arm(1,1,2.8+b,.24,.2);return}

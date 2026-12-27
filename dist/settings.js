@@ -24,7 +24,7 @@ export function remap(map,device,key,value,swap=false){
   return null;
 }
 const choices={scale:[1,.85,.75,.5],fps:[0,30,60],text:[1,1.1,1.25,1.5,2],caption:[1,1.25,1.5],
-  subtitles:[true,false],aim:[false,true],block:[false,true],sprint:[false,true]};
+  hud:['simple','full'],contrast:[false,true],subtitles:[true,false],aim:[false,true],block:[false,true],sprint:[false,true]};
 const channels=['music','effects','ambience','voices'];
 export function validate(saved){
   const out={};
@@ -84,6 +84,8 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
   function apply(){
     const root=document.body;
     root.dataset.text=Math.round(prefs.text*100);
+    root.dataset.hud=prefs.hud;
+    root.classList.toggle('contrast',prefs.contrast);
     root.style.setProperty('--text-scale',prefs.text);
     root.style.setProperty('--caption-scale',prefs.caption);
     root.classList.toggle('noCaptions',!prefs.subtitles);
@@ -94,11 +96,14 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
     if(renderer!==applied||scale!==prefs.scale)renderer?.renderScale?.(prefs.scale);
     if(renderer!==applied||fps!==prefs.fps)renderer?.frameLimit?.(prefs.fps);
     applied=renderer;scale=prefs.scale;fps=prefs.fps;
-    for(const [id,k] of Object.entries({dance:'g',eyes:'c',photo:'p',islandSounds:'v',cinema:'h',leap:' ',radar:'m',passport:'m',phoneButton:'k'})){
+    for(const [id,k] of Object.entries({dance:'g',eyes:'c',photo:'p',islandSounds:'v',cinema:'h',leap:' ',radar:'m',passport:'m',phoneButton:'k',musicButton:'y'})){
       const b=document.getElementById(id);
       if(b)b.title=(b.getAttribute('aria-label')||b.title.split(' (')[0])+' ('+labelFor(k)+')';
     }
-    document.querySelector('#interact kbd').textContent=labelFor('e',root.classList.contains('gamepad'));
+    const pad=root.classList.contains('gamepad');
+    document.querySelector('#interact kbd').textContent=labelFor('e',pad);
+    const talk=document.querySelector('#talk kbd');
+    if(talk)talk.textContent=labelFor(pad?'z':'t',pad);
   }
   function save(){
     if(storage.set('player',prefs)===false)document.getElementById('saveNote').textContent='Settings only apply until reload. Storage unavailable.';
@@ -173,7 +178,8 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
       if(k==='master')setVolume(v);
       else{prefs[k]=v;save()}
     };
-    add('Access',option('text','Text size',['100%','110%','125%','150%','200%'])+option('subtitles','Subtitles',['On','Off'])+
+    add('Access',option('hud','Free Roam HUD',['Simple','Full'])+option('contrast','High contrast',['Off','On'])+
+      option('text','Text size',['100%','110%','125%','150%','200%'])+option('subtitles','Subtitles',['On','Off'])+
       option('caption','Subtitle size',['100%','125%','150%'])+
       ['aim','block','sprint'].map(k=>option(k,k[0].toUpperCase()+k.slice(1),['Hold','Toggle'])).join(''));
     const keys=add('Controls','<p>Choose a key or pad button, then press its replacement. Esc or B cancels. On pad, sprint doubles as the horn and Next tool talks to guests.</p><button id="defaultKeys">Reset controls</button>');
@@ -204,7 +210,10 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset}
     const story=add('Story','<p>New game keeps one backup on this device. Your passport, album, friends, plans and settings stay with you.</p><button>New game</button><button>Restore backup</button><p role="alert"></p>');
     story.children[2].disabled=!validSave(storage.get('storyBackup'));
     story.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
-      ask((i?'Restore the backup and replace':'Start a new game and back up')+' your current Free Roam story? You will lose current jobs, choices, cash, tools, vehicles and game records.'+(i?'':' This replaces any earlier backup.'),i?'Restore':'New game',()=>{
+      const changes='jobs, choices, cash, tools, vehicles and records';
+      const prompt=i?'Restore your Free Roam backup? This replaces your current '+changes+'.':
+        'Start over in Free Roam? This resets '+changes+'. Your current game replaces the previous backup.';
+      ask(prompt,i?'Restore':'New game',()=>{
         if(changeStory(storage,view()?.world,!!i))location.reload();
         else story.lastElementChild.textContent='Could not save safely. Check browser storage.';
       });
@@ -319,16 +328,23 @@ export function browserStorage(access,notify){
 
 export function firstSteps(storage){
   const saved=storage.get('firstSteps');
-  const seen=new Set(Array.isArray(saved)?saved:[]);
+  // Older visitors may have a story but no tutorial history.
+  const returning=!!storage.get('sandbox');
+  const seen=new Set(Array.isArray(saved)?saved:returning?['move','look','phone']:[]);
+  const fresh=!returning&&!seen.size;
   let lookingSince;
   return {
+    arrival(){
+      if(!fresh||seen.has('gate'))return false;
+      this.used('gate');
+      return true;
+    },
     used(action){
       if(seen.has(action))return;
       seen.add(action);storage.set('firstSteps',[...seen]);
     },
     message(pad,touch,near,choice,now=performance.now()){
-      if(near&&!choice&&!seen.has('use'))return touch?'Tap the gold action':hint('{e} · Interact',pad);
-      if(choice)return seen.has('phone')?'':touch?'Tap the phone for job details':hint('{k} · Open phone',pad);
+      if(near||choice)return '';
       if(!seen.has('move'))return pad?'Left stick · Move':touch?'Drag the left stick to move':hint('{w} {a} {s} {d} · Move');
       lookingSince??=now;
       if(!seen.has('look')&&now-lookingSince<9000)return pad?'Right stick · Look around':touch?'Drag the scene to look around':hint('Drag or use {arrowleft} {arrowright} to look');

@@ -298,3 +298,136 @@ No duplicate transition rows were submitted in the 2,160 measured frames with th
 | Lite | 320 × 180 | 79.0 / 73.4 | 82.5 / 80.4 |
 | High | 320 × 180 | 76.0 / 72.0 | 83.0 / 81.6 |
 | Ultra | 428 × 241 | 76.1 / 72.0 | 84.2 / 82.2 |
+
+## Sprint 5 · Paving and path scenery
+
+### Why the stones glittered
+
+The polishing mask on material 6 is active even with weather wetness at zero. The stone's pore, tile and joint heights go through derivative-based embossing. A tiny change of viewpoint can send the reflected ray of a whole derivative quad from a dark voxel to a lamp. Widening the roughness lobe still leaves WebGL 2 with a single ray direction. WebGPU already filters many of these outliers through stochastic sampling and temporal reconstruction.
+
+At the sunset gate on High, a 154 × 52 paving patch starting at (474, 240) in a 640 × 360 WebGL 2 capture had 204 isolated bright pixels. Each row changes one term from that baseline.
+
+| Diagnostic change | Isolated pixels |
+| --- | ---: |
+| Remove the reflected contribution | 0 |
+| Turn off tracing | 0 |
+| Zero the paving height | 6 |
+| Steer only the ray with the geometry normal | 8 |
+| Use the geometry normal for Fresnel only | 194 |
+| Set reflection coverage to 0.37 | 197 |
+| Remove direct sky specular | 204 |
+| Replace the per-tile hash with 0.5 | 215 |
+
+The paving now has a separate film normal. One filtered world-space noise sample bends the reflection gently while direct light still picks out the original grit and joints. WebGPU stores that normal for its rays and blends back to the animated surface in puddles. On WebGL 2, the projected distance from the ray to the bright voxel's centre softens the edges of a lamp hit against the sky lobe. This adds arithmetic to the existing hit and keeps the same ray count. With these shader changes alone the patch had 8 isolated pixels. Its mean luma was 118.96, against 123.52 originally and 103.87 with reflection removed.
+
+The comparison uses Rec. 709 weights on 8-bit photo RGB. An isolated pixel has luma above 150 and exceeds the mean of the other 24 pixels in its 5 × 5 neighbourhood by more than 35. At most three neighbours may be brighter than the centre minus 28. This catches small bright clusters while excluding most broad highlights.
+
+### Ground contact and shape
+
+The 52 garden pool stones share normals over 42 welded vertices per stone, with a weathered surface and a darker damp foot. A continuous tapered sweep replaces the five stacked rods on each of 23 path palms. The bark scars fade with pixel footprint and distance. At 107 broadleaf trees the branches now start inside the shaft, with open ends hidden by trunk and foliage. The 119 short path lights have a flared enamel foot, brass collar and four guards around the diffuser.
+
+The rear cliffs and shore use seven variations of a limestone mesh. Adjacent faces share normals along each shelf, with creases at the shoulder and foot. The tall inland columns vary in width above head height. The planted tops retain their original heights and the coastal vertices retain their original positions. Nearby rocks blend three projections of the existing limestone swatch to keep pores from stretching around a bend. The grain contributes mostly colour, with just enough relief for the surface to catch light.
+
+| Full-detail landscape | Triangles before → after | Vertices before → after | Draw groups before → after |
+| --- | ---: | ---: | ---: |
+| Ground | 219,656 → 234,592 | 256,318 → 259,210 | 104 → 104 |
+| Planting | 108,952 → 106,054 | 109,145 → 97,185 | 27 → 27 |
+| Rear and coast | 122,104 → 122,104 | 185,591 → 122,159 | 138 → 138 |
+
+Compared with `0dfada8`, the landscape gains 12,038 triangles, saves 72,500 vertices and adds no pass, light, draw group or texture asset. Actual submissions depend on culling and distance. Near stone uses two additional atlas samples for the three projections. The palm bands use arithmetic and derivatives.
+
+The first-aid tents use a separate shared mesh. The cloth, fitted blanket, shaded groundsheet and kit take the tent from 3,912 to 4,416 triangles and from 4,232 to 4,364 vertices. The doors face the two recovery positions. Lawn generation skips tufts under the mats. Tent and market canvas reuse the two surface bytes for UVs. The hammock still uses a zero in the last byte. The entrance stonework and collars use their existing cylinders. No extra texture downloads or draw calls are needed.
+
+The walk bake calls `landscape({collision:true})`. Both modes consume the same seeded draws. The game, lighting bakes and ray grids use the visible shapes. Bit 14 on blocked cells identifies thin trunks that the follow camera can see past. The physical grid is identical across all 4,423,680 cells once this flag is masked. `node tools/tests/island.mjs` pins both the flagged grid and the original physical grid and collision mesh digest. It checks canopy positions, lamps, placement records, draw groups, geometry budget, stone normals and palm seams. `node tools/check.mjs` checks the baked attributes and ray fields.
+
+Projections along 2,048 sphere directions and the six axes bound the **sampled** change in silhouette. Inward / outward maxima in world units were 0.0015 / 0.0017 for bollards, 0.0329 / 0.0306 for palms and 0.0024 / 0.0047 for combined tree shafts and branches. Palm extrema include the high crown. The broadleaf shafts match exactly. Measured separately, the branch pieces move up to 0.0456 inward and 0.0539 outward at joins now buried inside the trunk. Sampling the surfaces at half-cell spacing between 0.049 and 0.257 units above ground found no newly occupied walkable cells. These are finite samples of the surfaces and grid. They cannot exclude every possible pose clipping scenery.
+
+### Equipment at arm’s length
+
+The same positions in metres drive the model and the grip. The arm solver uses the character’s height and a wrist-to-palm offset. The cast wear props on a spine attachment, so the solver removes the spine motion already present in that attachment. The player’s model goes directly into world space. A gentle warm and cool fill uses the existing baked light attribute.
+
+| Mesh | Triangles before the hand poses | Triangles now |
+| --- | ---: | ---: |
+| Recorder | 444 | 872 |
+| Speaker | 1,244 | 1,688 |
+| Generator | 1,112 | 2,604 |
+| Cable | 2,792 | 4,140 |
+| Bowl | 1,464 | 2,532 |
+| Switch | 220 | 928 to 1,168 by letter |
+
+Each prop remains a single mesh. At rest a switch shares geometry with posts of the same letter, handle position and lamp state. The 16 combinations are built on demand. During the 160 ms swing, the post uses a temporary copy with 69,597 to 91,197 bytes of vertex and index data. After the first upload, each update marks only the positions and normals of 215 handle vertices as changed (5,160 bytes). Reversing a switch starts from its current angle. Settling or leaving the job releases the copy. Reduced motion goes straight to the stop.
+
+The held recorder gets a private copy on the first displayed frame. Only the indicator and two meter bars move. The meters sample at up to 12 Hz, with an immediate update on a change of recording state. Dropping the item disposes of the copy.
+
+A booth extends its mesh on first use. It updates the moving positions and normals and limits the draw range to the pieces on screen. The mallet adds 288 triangles, the gallery blaster 1,116, each basketball 2,064 and each throwing ball 804. At most two balls are in flight alongside the one in hand. Leaving restores the original stand. These pieces need no extra draw call. A borrowed water jet adds 18 triangles per strand in the existing translucent water batch. This can activate one draw on a dry frame. There is no additional render pass or idle draw.
+
+The camera checks the market eaves separately from the collision grid. The roof, nearby stand and lettering share a corridor that clears the view of the player. A single footprint table keeps grass and passers-by out of the stalls and off the throwing lines. Nearby people and their contact shadows move together around a generator cart or switch post. The [island test](../tools/tests/island.mjs) follows a minute of pedestrian traffic, samples every switch position and orbits a crowded post at 48 Hz.
+
+The [camera test](../tools/tests/camera.mjs) approaches each switch from 24 directions at eight distances, two pitches and two aspect ratios. It skips blocked cells. Across 21,632 valid cases it checks the projected positions of the player and handle and the line of sight above or beside the player's head. Use the finale checkpoint to inspect the moving crowd and the handle in both renderers.
+
+### The waterfall paths
+
+The original front banks hid most of each waterfall from a visitor on the path. Lowering the stones towards the centre of each bank preserves their footprints. Six clumps of ground cover follow the new heights. The island test samples a 9 × 9 grid on the falling water from visitor eye height, checking the foreground stone and leaf triangles. All 81 samples are clear from each central path and the angled eastern approach. At the recording spot, 74 are clear even when the entire leaf card counts as solid.
+
+Each pool is a single water surface inside a stone rim. The inner bevel covers every vertex along the edge of the water disk. The previous three stacked cylinders left a vertical slice of blue water above the wall. The new shape saves 42 triangles per pool. A separate check of 913,910 points on the pool stones and 545,832 on the rims found no overlap with walkable cells between 0.049 and 0.257 units above the ground.
+
+The two large sheets follow ballistic paths with a drop of 1.207 scene units. The flow texture moves in flight time and stretches as the water accelerates. The spray and ripples originate along the same curve. The change keeps the mesh, particle and pass counts fixed. Reduced motion freezes the flow. For a fixed camera test, move the visitor to the test site too. The follow camera uses the line to the visitor to remove obstructing leaves and retain peripheral vegetation.
+
+### Reproducing the terrain and lighting
+
+Run `node tools/walk.mjs`, `node tools/bake.mjs 208`, `node tools/bounce.mjs 512` and `node tools/volumes.mjs` in that order. The four packed lighting files total 7,012,428 bytes. Together with the camera flags in the walk mesh, the five files save 173,879 bytes compared with `0dfada8`.
+
+| Packed file | Before, bytes | After, bytes |
+| --- | ---: | ---: |
+| `visibility.bin` | 1,274,963 | 1,207,012 |
+| `bounce.bin` | 3,503,057 | 3,397,270 |
+| `island.rays` | 1,119,092 | 1,114,909 |
+| `hall.rays` | 1,293,183 | 1,293,237 |
+| `island.walk` | 182,459 | 186,447 |
+| Total | 7,372,754 | 7,198,875 |
+
+### Settling after a cut
+
+Run `node tools/dev/settle.mjs` in software Chromium. To measure another build with the same camera, run `TMR_DIST=/path/to/other/dist/ node tools/dev/settle.mjs --report`. The test holds exposure and the ray sequence fixed at the sunset gate. It uses High, reduced motion and the production photo path. A 154 × 52 crop starts at (474, 240) in each 640 × 360 image. Luma uses Rec. 709 weights on 8-bit RGB.
+
+The first WebGPU sample after a cut lands on the pixel centre. The resolve filter preserves detail where the neighbourhood supports it. On rough surfaces the ray filter uses neighbours and valid history to limit isolated bright returns during the first three samples. Both changes reuse texture reads and add no passes.
+
+The still test compares frames one and two, then one and ten. A pan advances yaw by 0.0015 radians per frame and includes genuine motion. A large change exceeds 35 luma units in either direction. Detail is the mean of the summed absolute luma differences to the left and upper neighbours. The still must retain at least 78% of the settled detail, with mean change below 4 between frames one and ten. The mean change for every adjacent pair must stay below 2.5 in the still and 5 in the pans. The test allows 16 large changes across all the pairs of each capture.
+
+The comparison starts from the initial Sprint 5 build and includes the later camera, shading and landscape changes. Each first pair contains 8,008 pixels. The rightmost column counts all adjacent pairs in the final build.
+
+| WebGPU view | Frames | Mean absolute change, first pair | Large changes, first pair | Large changes, whole run |
+| --- | ---: | ---: | ---: | ---: |
+| Wet, fixed | 10 | 3.836 → 1.434 | 12 → 5 | 5 |
+| Wet, turning | 6 | 4.533 → 3.608 | 13 → 4 | 4 |
+| Dry, turning | 5 | 4.535 → 3.966 | 3 → 0 | 1 |
+
+In the fixed view the first frame retained 95% of the final frame’s detail, up from 57%. Its mean difference from frame ten fell from 5.041 to 2.387. The wet and dry pans both move several pixels before the last frame, so their first-to-last differences include displaced edges. These short measurements describe this patch of ground on SwiftShader.
+
+### Initial Sprint 5 capture method and limits
+
+Chromium used SwiftShader via `tools/browser.mjs`. To isolate the work from concurrent changes, the baseline and comparison both ran the `0dfada8` game with only the World modules and bakes exchanged. Seed 8118, reduced motion, tracing ready, sunset at time zero, a fixed 59° gate camera at (−0.39531, 1.20400, 11.98501), tilt −0.036, yaw −0.034, no jitter. WebGPU exposure was held at one and sample indices at 8 plus the frame number. The pan starts with a camera cut, then advances yaw by 0.0015 radians per frame without resetting history. In the 480 × 270 photos the crop starts at (356, 180) and spans 115 × 39 pixels. Mean absolute change compares the same screen pixels in successive frames, so it includes real camera motion and history warm-up. Large changes exceed 35 in either direction.
+
+Counts below sum the isolated pixels over all frames and the large changes over all adjacent frame pairs. Each row compares equal-length continuous captures within a backend. The WebGL 2 run stopped after five frames to release the shared browser slot.
+
+| Gate on High | Frames | Isolated before → after | Mean absolute change | Large changes | Mean luma |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| WebGL 2, dry | 5 | 651 → 64 | 6.968 → 3.198 | 875 → 63 | 124.16 → 117.07 |
+| WebGPU, dry | 6 | 0 → 0 | 2.486 → 2.435 | 3 → 3 | 107.41 → 107.73 |
+| WebGPU, rain | 6 | 1 → 0 | 2.508 → 2.432 | 23 → 21 | 84.74 → 86.19 |
+
+All 21 large changes on the new wet pan occurred between the cut and the next frame, up from 11 in that pair originally. The following four pairs had none, down from 12. The weather control affects WebGPU only. Both renderers polish the paving in dry weather, so this change intentionally alters dry images. The 1/255 dry limit applies to wet-only changes. These short pans test local stability. They do not measure the Tidal reference error, device GPU time or the 5% warmed p95 limit.
+
+The fixed gate stills include the complete rebake. Lite and High used 480 × 270. Ultra used 643 × 361 with a 154 × 52 crop at (476, 241). Draw counts include all passes and are unchanged at each preset. The gate submitted 11,895 extra triangles in each comparison. The one-pixel increase on WebGPU Ultra is visible in the count. The WebGPU sample is too sparse to claim a reduction in isolated dry highlights.
+
+| Preset | Isolated WebGL 2 | Isolated WebGPU | Draws WebGL 2 / WebGPU |
+| --- | ---: | ---: | ---: |
+| Lite | 157 → 9 | 0 → 0 | 441 / 441 |
+| High | 145 → 12 | 0 → 0 | 464 / 458 |
+| Ultra | 203 → 8 | 1 → 2 | 530 / 524 |
+
+The High garden, lamp and tree views had the same draw counts on each backend before and after, with 11,409, 11,153 and 11,137 more submitted triangles respectively. The 480 × 270 map still used 399 WebGL 2 and 393 WebGPU draws, with 12,122 more triangles on both. Mean absolute map luma difference was 0.206 on WebGL 2 and 0.126 on WebGPU. Stage lighting, sky and map framing were unchanged in visual inspection.
+
+### Light bars at the gate
+
+The glint shader maps point coordinates to −1…1. At the horizontal sprite edge the streak contributes `0.3 × exp(−6) = 0.000744` and all lobes together contribute 0.002015 before tint. Disabling all glints left the bright paving bars in place. Disabling the paving reflection removed them. A separate straight amber edge across guests disappeared when the job marker columns alone were hidden. In the 480 × 270 WebGL 2 gate image, the 10 × 16 patch at (440, 155) changed by 42.95 mean absolute luma with columns hidden and 2.77 with glints hidden. The lamp sprite was left unchanged.

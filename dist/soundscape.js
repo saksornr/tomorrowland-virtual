@@ -3,10 +3,36 @@
 // only a source and a pan node, even at a sprint.
 import {clamp,TAU,random} from './model.js';
 import {ports,stops} from './routes.js';
+import {landmarkLevels} from './landmark-sound.js';
 import {stages} from './data.js';
 import {venueSound} from './stage-audio.js';
 import {footfall} from './gait.js';
 import {overhear} from './overhear.js';
+export {landmarkLevels};
+
+// Two short, non-tonal sounds made once from filtered noise. A splash
+// reflects off the cliff. The wheel's roller strikes twice as it seats.
+function landmarkSound(ctx,roller){
+  const rate=ctx.sampleRate,r=random(roller?8671:632);
+  const buffer=ctx.createBuffer(1,Math.ceil(rate*(roller?.24:.49)),rate);
+  const a=buffer.getChannelData(0),gap=Math.round(rate*.137);
+  const pole=1-Math.exp(-TAU*(roller?347:1170)/rate);
+  let low=0,echo=0;
+  for(let i=0;i<a.length;i++){
+    const t=i/rate,n=r(-1,1);
+    low+=pole*(n-low);
+    if(roller){
+      const second=Math.max(0,t-.046);
+      const strike=t*420*Math.exp(-214*t)+second*109*Math.exp(-119*second);
+      a[i]=strike*(2*low+.26*n)+.76*low*Math.exp(-32*t);
+    }else{
+      const hiss=t*58*Math.exp(-24*t)*(.29*n+.89*low);
+      if(i>=gap)echo+=.35*(a[i-gap]-echo);
+      a[i]=hiss+.59*echo;
+    }
+  }
+  return buffer;
+}
 
 function impacts(ctx,seed){
   const rate=ctx.sampleRate,r=random(seed);
@@ -208,8 +234,11 @@ export function environmentMix(ctx){
     source.connect(filter).connect(mod);
     return channel(mod,destination);
   }
-  const surf=wash(347,.538,5.78,.614);
-  const spray=wash(2640,.69,3.79,.58);
+  const waterPan=ctx.createStereoPanner(),drivePan=ctx.createStereoPanner();
+  waterPan.connect(buses.ambience);drivePan.connect(buses.ambience);
+  const surf=wash(347,.538,5.78,.614,waterPan);
+  const spray=wash(2640,.69,3.79,.58,waterPan);
+  const mechanism=channel(source.connect(band('bandpass',154,1.41)),drivePan);
   const voices=wash(683,2.23,7.38,.248,pan);
   const presence=wash(1278,3.79,5.38,.526,pan);
   const cheers=ctx.createBufferSource();
@@ -274,9 +303,19 @@ export function environmentMix(ctx){
     // Eight metres per world unit, with the sound arriving after the flash.
     src.start(ctx.currentTime+distance*8/343);
   }
-  let previous,foot=-1,air=0,last=-1,previousStride=0;
+  const splash=landmarkSound(ctx,false),roller=landmarkSound(ctx,true),eddy=random(8259);
+  let previous,foot=-1,air=0,last=-1,previousStride=0,lastCar=null,nextDrop=0;
+  function soundAt(buffer,volume,destination,rate){
+    const src=ctx.createBufferSource(),amp=ctx.createGain();
+    src.buffer=buffer;src.playbackRate.value=rate;
+    amp.gain.value=volume;
+    src.connect(amp).connect(destination);
+    pending.add(src);src.onended=()=>pending.delete(src);
+    src.start();
+  }
   function reset(){
     previous=null;foot=-1;air=0;last=-1;
+    lastCar=null;nextDrop=0;
     for(const source of pending)source.stop();
     pending.clear();
   }
@@ -300,7 +339,20 @@ export function environmentMix(ctx){
     const audience=stage?1:clamp(1-distance/10.64);
     const speed=stage?0:Math.abs(v.speed);
     const az=stage?yaw:v.yaw-Math.atan2(v.x-stages[v.music].x,v.z-stages[v.music].z);
-    const stream=v.near?.type==='fountain'?(v.show?.618:.24):0;
+    const site=stage?null:landmarkLevels(v);
+    const stream=site?.water??0;
+    set(waterPan.pan,site?.pan??0);
+    set(drivePan.pan,site?.side??0);
+    set(mechanism,.086*(site?.motor??0));
+    if(site?.splash>.025&&ctx.currentTime>=nextDrop){
+      soundAt(splash,.14*site.splash,waterPan,eddy(.93,1.06));
+      nextDrop=ctx.currentTime+eddy(1.79,2.41);
+    }
+    // One roller at the platform every 1/24 revolution. A pause or
+    // dropped frame never produces a queue of overdue sounds.
+    const car=site?.motor>.025&&Number.isFinite(v.wheel)?Math.floor(v.wheel*24/TAU):null;
+    if(car!=null&&lastCar!=null&&car>lastCar)soundAt(roller,.26*site.motor,drivePan,.95+.02*(car%6));
+    lastCar=car;
     set(pan.pan,Math.sin(az)*.68);
     set(surf,.078*shore+.046*stream);
     set(spray,.019*shore+.046*stream+(boat?.024*speed:0));
@@ -310,11 +362,16 @@ export function environmentMix(ctx){
     set(motor.frequency,37+speed*29,.068);
     set(rev,boat?.034+.024*speed:0,.074);
   }
+  // Apply saved mutes before the first sound can reach the bus. The
+  // short crossfade is only for live slider changes.
+  let initial=true;
   function channels(values){
     for(const [key,bus] of Object.entries(buses)){
       const k=key==='steps'||key==='claps'?'effects':key;
-      set(bus.gain,values[k]??1,.017);
+      if(initial)bus.gain.value=values[k]??1;
+      else set(bus.gain,values[k]??1,.017);
     }
+    initial=false;
   }
   function level(v,duck=1){
     set(mix.gain,v*duck,.036);

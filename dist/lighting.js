@@ -4,7 +4,7 @@ import {solarUniforms,solarShader} from './sunlight.js';
 import {groundingUniforms,groundingShader} from './grounding.js';
 import {castUniforms,castShader} from './castlight.js';
 import {hammockVertex,materialShader} from './materials.js';
-import {hullLevel} from './swell.js';
+import {hullLevel,impactLine} from './swell.js';
 import {triangleShader} from './precision.js';
 import {rayShader,rayUniforms} from './tracing.js';
 import {T,TAU,clamp,random} from './model.js';
@@ -104,7 +104,7 @@ export function worldUniforms(){
     moonDirection:{value:new T.Vector3(-.738,.302,-.866).normalize()},nightfall:{value:0},
     launch:{value:new T.Vector4(0,0,0,0)},roam:{value:0},reclining:{value:0},
     pov:{value:0},hdr:{value:0},fan:{value:0},theater:{value:0},t:{value:0},night:{value:1},beat:{value:0},thump:{value:.28},energy:{value:.46},
-    wetness:{value:0},rain:{value:0},clearance:{value:0},
+    wetness:{value:0},rain:{value:0},clearance:{value:0},playerLine:{value:new T.Vector4(0,0,0,0)},
     burstLight:{value:[new T.Vector4(),new T.Vector4()]},burstColor:{value:[new T.Vector3(),new T.Vector3()]},
     phase:{value:0},track:{value:-1},playing:{value:0},motion:{value:1},
     islandLight:{value:new T.Vector2()},
@@ -199,7 +199,7 @@ const worldVertex=head+hammockVertex+`
     vBase=pigment;vProps=surface;vLocal=spill*2.161;vAccess=access;indirect=transfer;
     if(surface.x==28.||surface.x==29.)vProps=vec3(28.,position.yz);
     vec4 world=modelMatrix*vec4(position,1.);
-    if(surface.x==26.)world.y-=hammockSag(world.xyz);
+    if(surface.x==26.&&surface.z==0.)world.y-=hammockSag(world.xyz);
     if(surface.x>=16.&&surface.x<=19.){
       // Root the blade at its stem. A broad gust carries the canopy with
       // a smaller flutter at the tips. Lite holds the cached pose still.
@@ -239,7 +239,41 @@ const dropShader=`
   }
   #endif
 `;
-const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundingShader+castShader+hullLevel+`
+// Use the same mask on the travel mesh. The camera can move through a
+// branch without dropping back to a different field of view mid-turn.
+const vegetationMask=`
+  uniform vec4 playerLine;
+  void clearPlants(vec3 p,float depth,bool foliage){
+    if(roam<.5||depth>clearance+.16)return;
+    float fade=foliage?smoothstep(clearance,clearance+.09,depth):1.;
+    if(playerLine.w>0.){
+      // Keep the corners of the frame planted. Only clear leaves where
+      // they cross the player's silhouette or brush the lens itself.
+      vec3 ray=cameraPosition-playerLine.xyz;
+      vec3 delta=p-playerLine.xyz;
+      float along=clamp(dot(ray.xz,delta.xz)/max(.001,dot(ray.xz,ray.xz)),0.,1.);
+      vec3 offset=delta-ray*along;
+      if(foliage){
+        // Only fade leaves over the body or very near the lens.
+        // A narrow border avoids stippling entire branches.
+        float radius=playerLine.w+.017+.022*along;
+        float edge=max(length(offset.xz),abs(offset.y)*.55);
+        float border=smoothstep(radius,radius+.022,edge);
+        fade=max(fade,border*smoothstep(.142,.17,depth)*smoothstep(.09,.19,clearance));
+      }else{
+        if(along<=0.)return;
+        float radius=playerLine.w+.045+.067*along;
+        float edge=max(length(offset.xz),abs(offset.y)*.39);
+        fade=max(1.-smoothstep(0.,.12,along),smoothstep(radius,radius+.055,edge));
+      }
+    }
+    if(fade<=0.||hash(gl_FragCoord.xy)>fade)discard;
+  }
+`;
+const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundingShader+castShader+hullLevel+impactLine+`
+  #ifndef SOLID
+  ${vegetationMask}
+  #endif
   uniform float reclining;
   uniform sampler2D limestone,visions,botanical,dayMap,duskMap,surfaces;
 `+materialShader+tidalShader+`
@@ -263,6 +297,17 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
     float reduce=min(1.,.064/max(.00001,footprint))*.415;
     vec3 sampleColor=textureGrad(surfaces,p,dx*reduce,dy*reduce).rgb;
     return mix(sampleColor,mean,smoothstep(.031,.127,footprint));
+  }
+  float limestoneGrain(vec3 p,vec3 normal){
+    // Blend the three planar projections at the rounded shoulder. A
+    // single projection stretches the pores into streaks on steep faces.
+    vec3 w=normal*normal;
+    w*=w;
+    vec3 mean=vec3(.784,.699,.61);
+    vec3 grit=vec3(swatch(vec2(0.,1.),p.yz,mean).g,
+                   swatch(vec2(0.,1.),p.zx,mean).g,
+                   swatch(vec2(0.,1.),p.xy,mean).g);
+    return dot(w,grit)/dot(w,vec3(1.))-.699;
   }
   float slab(vec2 p){
     vec2 tile=fract(p),d=min(tile,1.-tile),w=max(fwidth(p),vec2(.002));
@@ -380,12 +425,7 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
     const bool foliage=false;
     #else
     bool foliage=type>=16.&&type<=19.;
-    // The camera boom collides with walls, but can pass through leaves.
-    // Clear just the foliage between the lens and the player or their ride.
-    if(roam>.5&&foliage&&vDepth<clearance+.09){
-      float fade=smoothstep(clearance,clearance+.09,vDepth);
-      if(fade<=0.||hash(gl_FragCoord.xy)>fade)discard;
-    }
+    if(foliage||type==21.)clearPlants(vWorld,vDepth,foliage);
     if(pov<.5&&(foliage||type==21.)&&haze>.42&&vDepth<viewDepth*.846){
       // Fade overhanging scenery that would obscure the stage on close orbits.
       float fade=max(smoothstep(.787,.846,vDepth/viewDepth),smoothstep(.382,.504,viewMatrix[1][2]));
@@ -416,6 +456,18 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
       rough=.246+.292*patina+.157*brush;
       height=.00032*scratches+.00047*brush;
       metal=.94-.519*patina;
+      #ifndef THEATER
+        if(vProps.z>2.5&&vDepth<4.){
+          // Two turned grooves on the brass collars at the entrance.
+          float band=P.y-(P.y<2.?1.33:P.y<2.8?2.623:2.954);
+          float groove=(1.-smoothstep(.0004,.0027+fwidth(band),abs(abs(band)-.039)))*
+            (1.-smoothstep(.002,.01,fwidth(band)));
+          base*=1.-.43*groove-.065*patina;
+          height-=.00038*groove;
+          rough=.356+.074*patina+.045*brush+.059*groove;
+          metal*=.83;
+        }
+      #endif
     }else if(leaf){
       base*=.948+.346*wide+.251*fine;
       rough=.687+.119*scratches;
@@ -431,6 +483,14 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
         float weight=1.-smoothstep(2.13,5.49,vDepth);
         height+=weight*(.0031*fiber+.00043*scratches);
         base*=1.+weight*clamp((grain-vec3(.614,.431,.281))*1.41,-.538,.423);
+        if(type==21.&&vProps.z>.5){
+          // Shallow leaf scars follow the bark instead of the mesh rings.
+          float scar=P.y*18.+.34*wide+.13*weather;
+          float band=1.-smoothstep(.016,.083+fwidth(scar),abs(fract(scar)-.5));
+          band*=weight*(1.-smoothstep(.12,.54,fwidth(scar)));
+          base*=1.-.169*band;
+          height-=.00084*band;
+        }
         rough-=.124*weight*grain.r;
       }
     }else if(type==5.){
@@ -495,6 +555,28 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
       base*=.981+detail*(.031*cos(panel*6.283)-seam*.218);
       height=.00071*detail*sin(6.283*panel)+.00019*scratches;
       rough=.837;
+    }else if(type==26.&&vProps.z>.5){
+      // Cloth panels use local coordinates. Stitches follow the scalloped
+      // hems even where the fabric is gathered or narrows towards a pole.
+      vec2 uv=vec2(vProps.y/255.,(vProps.z-1.)/254.);
+      vec2 edge=min(uv,1.-uv);
+      vec2 width=max(fwidth(uv),vec2(.0001));
+      float rim=min(edge.x,edge.y);
+      float blur=max(width.x,width.y);
+      float hem=1.-smoothstep(.012,.029+blur,rim);
+      float seam=1.-smoothstep(.001,.006+blur,abs(rim-.018));
+      float dart=sin((edge.x<edge.y?uv.y:uv.x)*188.5);
+      seam*=.74+.26*dart*(1.-smoothstep(.006,.017,blur));
+      float crease=sin(uv.x*23.+.61*sin(uv.y*4.)+.18*weather);
+      float fold=crease*(.4+.6*abs(uv.y*2.-1.))*(1.-smoothstep(.04,.15,width.x));
+      vec2 thread=uv*vec2(69.,107.);
+      float weave=sin(thread.x*6.283)*sin(thread.y*6.283);
+      weave*=1.-smoothstep(.19,.54,107.*blur);
+      float nearCloth=1.-smoothstep(.012,.06,blur);
+      base*=.973+.097*fold+.093*wide+.102*fine+
+        nearCloth*(.089*weave-.223*hem+.306*seam);
+      height=.00079*fold+.00022*scratches+nearCloth*(.00037*hem+.0002*seam+.00006*weave);
+      rough=.844+.062*fine;
     }else if(type==26.){
       // Recover the coordinates of the woven sling between the palms.
       float x=(P.x+17.51)/.75;
@@ -533,13 +615,84 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
       height=.0039*scratches+.0021*fine+.0075*weather;
       rough=.85+.103*wide;
       #ifndef THEATER
+        if(vProps.z>3.5){
+          // A damp row of cut stone follows the elliptical waterline.
+          vec2 edge=vec2(abs(P.x)-5.033,(P.z+.67)/1.087);
+          float az=atan(edge.x,edge.y)*6.684508;
+          float footprint=fwidth(az);
+          float joint=(1.-smoothstep(.004,.023+.4*footprint,abs(fract(az)-.5)))*(1.-smoothstep(.03,.28,footprint));
+          float chip=0.;
+          if(vDepth<4.)chip=limestoneGrain(P*2.43,N)*(1.-smoothstep(1.63,4.,vDepth));
+          float soak=1.-smoothstep(1.318,1.427,length(edge)+.08*(wide-.5));
+          base*=.897+.95*chip-.33*joint-.32*soak;
+          height+=.00073*chip-.0032*joint;
+          rough=mix(.774,.33,soak);
+        }else if(vProps.z>2.5&&abs(N.y)<.7){
+          // Twelve carved limestone panels around each entrance lantern.
+          // A joint, chamfer and narrow brass inlay follow each facet.
+          vec2 radial=vec2(abs(P.x)-1.56,P.z-11.378);
+          vec2 bed=vec2(atan(radial.x,radial.y)*1.90986,(P.y-1.02)/.264);
+          vec2 local=abs(vec2(fract(bed.x)-.5,bed.y-.5));
+          vec2 grad=fwidth(bed);
+          float footprint=max(grad.x,grad.y);
+          float closeStone=1.-smoothstep(.025,.104,footprint);
+          float shape=max(max(local.x,local.y),.64*(local.x+local.y));
+          float rim=smoothstep(.345,.391,shape)*(1.-smoothstep(.405,.448,shape));
+          float joint=smoothstep(.479,.498,local.x);
+          float motif=local.x+local.y*.794;
+          float band=1.-smoothstep(.008,.019+footprint,abs(motif-.196));
+          float centre=1.-smoothstep(.03,.067,length(local));
+          float detail=closeStone*max(band,centre);
+          float chip=swatch(vec2(0.,1.),bed*.82+.015*wide,vec3(.784,.699,.61)).g-.699;
+          float weathering=smoothstep(1.007,1.122,P.y+.021*fine);
+          base*=(.693+.307*weathering)*(1.+.856*chip+closeStone*(.119*rim-.41*joint-.124*smoothstep(.22,.248,motif)));
+          base=mix(base,vec3(.925,.667,.304),detail*.93);
+          height+=.0024*chip+closeStone*(.0031*rim-.0027*joint-.0023*smoothstep(.18,.22,motif));
+          rough=mix(rough,.53,detail);
+          metal=.26*detail;
+        }else if(vProps.z>1.5&&vProps.z<2.5){
+          // The same tilted beds cross neighbouring stones. The finer
+          // deposits disappear once the pixel covers a whole seam.
+          vec2 bed=vec2(.81*P.x+.59*P.z,P.y+.063*P.z-.029*P.x);
+          float crack=noise(bed*vec2(5.17,2.22)+wide*.82);
+          float level=bed.y*8.73+1.24*wide+.48*crack+.198*weather;
+          float ledge=noise(vec2(bed.x*2.93+wide,level*2.61));
+          float footprint=fwidth(level);
+          float line=abs(fract(level)-.5);
+          float vein=(1.-smoothstep(.019,.094+footprint*.4,line))*(1.-smoothstep(.065,.32,footprint));
+          float shelf=smoothstep(.214,.68,ledge*.62+crack*.38);
+          float moss=smoothstep(.52,.89,N.y*.36+.55*weather+.26*crack+.13*fine);
+          float chip=0.;
+          if(vDepth<4.){
+            chip=limestoneGrain(P*1.78+.082*wide,N);
+            chip*=1.-smoothstep(1.63,4.,vDepth);
+          }
+          base*=.718+.436*shelf+.207*vein+1.08*chip;
+          base*=mix(vec3(1.),vec3(.54,.804,.386),moss);
+          height+=.014*crack+.0063*ledge+.00048*chip-.0026*vein;
+        }else if(vProps.z>.5&&vProps.z<1.5&&vDepth<4.){
+          // Continuous across the rounded shoulders of the pool stones.
+          vec2 bed=vec2(P.x+.57*P.z,P.y+.39*P.z);
+          float chip=limestoneGrain(P*1.91+.063*wide,N);
+          vec2 layer=bed*vec2(6.,23.)+wide+weather*.53;
+          float seam=abs(noise(layer)-.5);
+          float vein=(1.-smoothstep(.0,.083,seam))*(1.-smoothstep(.08,.44,length(fwidth(layer))));
+          float dry=smoothstep(1.026,1.196,P.y+wide*.051);
+          float nearStone=1.-smoothstep(1.69,4.,vDepth);
+          base*=1.+nearStone*(.172+chip*.875+.139*vein-.47*(1.-dry));
+          // Grain is mostly colour. Large height deltas over one texel
+          // saturate screen-space slopes and look like square pits.
+          height+=nearStone*(.00037*chip-.00084*vein-.0023*scratches-.0012*fine);
+        }
         if(P.y<.94){
-          float ledges=noise(surfaceUV*vec2(7.17,3.2)+wide);
-          float strata=noise(surfaceUV*vec2(3.4,25.26)+ledges*.72);
-          float crevices=smoothstep(.238,.621,strata*.48+ledges*.52);
-          base*=.629+.453*crevices;
+          if(vProps.z<1.5){
+            float ledges=noise(surfaceUV*vec2(7.17,3.2)+wide);
+            float strata=noise(surfaceUV*vec2(3.4,25.26)+ledges*.72);
+            float crevices=smoothstep(.238,.621,strata*.48+ledges*.52);
+            base*=.629+.453*crevices;
+            height+=ledges*.036+strata*.011;
+          }
           base*=1.-.311*(1.-smoothstep(.093,.291,P.y+fine*.11));
-          height+=ledges*.036+strata*.011;
           wet=1.-smoothstep(.11,.49,P.y+.089*wide);
           rough=mix(rough,.284,wet);
         }
@@ -767,8 +920,22 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
     vec3 direct=bounce+flood;
     vec3 irradiance=ambient*ambient+direct*direct+1.26*ambient*direct;
     vec3 energyRGB=base*base*irradiance*(1.-.78*metal);
-    vec3 r=reflect(-V,N);
-    vec3 F=fresnelSchlick(f0,facing);
+    // A film bridges the pores. Keep their relief in the stone lighting,
+    // but steer the reflected image with the slower slope of the water.
+    vec3 coat=N;
+    if(type==2.&&vProps.z>2.5){
+      // A turned brass collar follows the cylinder. Subpixel tool marks
+      // broaden its highlight without splitting the reflection into dots.
+      coat=normalize(mix(faceNormal,N,.045));
+    }else if(type==6.&&faceNormal.y>.8){
+      vec2 slope=(texture2D(noiseMap,P.xz*vec2(.043,.067)).rg-.5)*.024;
+      coat=normalize(faceNormal+vec3(slope.x,0.,slope.y));
+      #ifdef GPU
+        coat=normalize(mix(coat,N,pool_));
+      #endif
+    }
+    vec3 r=reflect(-V,coat);
+    vec3 F=fresnelSchlick(f0,dot(coat,V));
     vec3 col=sqrt(max(vec3(0.),energyRGB+keySpec+skySpec));
     if(leaf&&type!=17.)col*=mix(vec3(1.),vec3(.679,.768,.946),night)*(1.-.737*cue*theater);
     col+=bounce*(.061+metal*.087+rim*.037);
@@ -782,7 +949,7 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
         #ifdef GPU
         vec3 reflected=vec3(0.);
         #else
-        vec3 reflected=reflectedLight(P,faceNormal,r,rough,18.);
+        vec3 reflected=reflectedLight(P,faceNormal,r,rough,18.,type==2.&&vProps.z>2.5);
         #endif
         vec3 layer=reflected*sqrt(F)*mix(.691,1.13,ao);
         if(type==5.){
@@ -831,7 +998,7 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
       #ifdef GPU
       col*=1.-.22*coverage;
       #else
-      vec3 reflected=reflectedLight(P,faceNormal,r,rough,8.);
+      vec3 reflected=reflectedLight(P,faceNormal,r,rough,8.,type==6.);
       col=mix(col,col*.78+reflected*sqrt(F)*1.33,coverage);
       #endif
     }else{
@@ -875,10 +1042,12 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
       float strength=vProps.z==0.?1.:abs(vProps.z-1.)<.5?.84+thump*.33:.77+.275*cos(phase*1.48+P.x*2.1+P.y+P.z);
       col+=vBase*bulb*strength*mix(.16,.766,night);
     }
+    float aeration=0.;
     if(type==9.){
-      vec2 v=P.xz-vec2(sign(P.x)*5.033,-1.287);
+      bool jet=vProps.z>.5;
+      vec2 v=impactDelta(P.xz);
       float d=length(v),q=length(vec2(abs(P.x)-5.033,P.z+.67)*vec2(1.,.92));
-      if(vProps.z>.5){
+      if(jet){
         // Concentric ripples and foam around the eighteen points at
         // which the streams meet the lower pool.
         v=P.xz-vec2(0.,4.291);
@@ -888,23 +1057,46 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
         q=length(v);
       }
       float shimmer=noise(tex*vec2(5.,22.)+t*vec2(.36,-.69));
-      float rings=cos(d*mix(32.,115.,vProps.z)+shimmer*.86-t*6.31);
+      float radius=d*mix(32.,115.,vProps.z)+shimmer*.86;
+      if(!jet)radius+=3.76*wide+2.37*weather;
+      float rings=cos(radius-t*6.31)*(1.-smoothstep(1.25,3.38,fwidth(radius)));
       vec3 water=mix(vec3(.061,.384,.516),vec3(.016,.174,.241),night);
       float glisten=.163+.329*shimmer+.12*rings/(1.+d*d);
       glisten+=max(0.,shimmer-.618)*1.04+wide*.217;
       col=water*.69+vBase*glisten*(1.-.52*smoothstep(.49,1.23,q))+.244*bounce;
       col+=vec3(.329,.821,.941)*(1.-smoothstep(.16,1.31,d))*(.48+shimmer*.26);
       col+=pow(max(0.,shimmer),9.)*vec3(.816,.932,.998)*.551;
+      vec2 slope=vec2(shimmer-.5,rings*.46);
+      if(!jet){
+        // Waves leave the whole impact line. Fine bubbles break up the
+        // leading edge and drift farther out than the dense white water.
+        vec2 eddy=texture2D(noiseMap,(P.xz*vec2(41.,56.)+vec2(t*.59,-t*4.1))/256.).rg;
+        float churn=shimmer*.39+eddy.x*.33+weather*.28;
+        float distanceOut=d+.318*(churn-.5)+.049*(eddy.y-.5);
+        float fringe=smoothstep(.51,.81,churn+.14*rings);
+        aeration=(1.-smoothstep(.06,.31,distanceOut))*(.69+.31*eddy.y);
+        aeration+=fringe*.56*(1.-smoothstep(.22,.83,d))*(1.-aeration);
+        float lapping=smoothstep(1.18,1.33,q+.067*(shimmer-.5));
+        aeration+=lapping*(.13+.27*fringe);
+        slope.x+=.32*(eddy.y-.5);
+        slope.y=.54*slope.y*sign(v.y)+.33*(eddy.x-.5);
+        col*=vec3(.799,.81,.774)*(1.-.34*lapping);
+      }
       if(rt>.5){
-        vec3 ripple=normalize(N+vec3(shimmer-.5,.0,rings*.46)*.223);
+        vec3 ripple=normalize(N+vec3(slope.x,0.,slope.y)*.223);
+        coat=ripple;
         #ifndef GPU
         vec3 reflected=reflectScene(P,faceNormal,reflect(-V,ripple));
-        col=mix(col,reflected,.192+.583*pow(1.-facing,4.));
+        float weight=.192+.583*pow(1.-facing,4.);
+        col=mix(col,reflected,weight*(jet?1.:.688));
         #endif
       }
-      if(vProps.z>.5){
+      if(jet){
         float white=(1.-smoothstep(.023,.136,d))*(.233+.653*shimmer+.115*rings);
         col+=vec3(.687,.89,1.)*white;
+      }else{
+        vec3 foam=mix(vec3(.873,.949,.981),vec3(.514,.777,.882),night);
+        col=mix(col,foam*(.86+.32*shimmer),aeration);
       }
     }
     #ifdef THEATER
@@ -973,18 +1165,17 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
     }
     if(bulb<.1&&type!=13.){
       col*=bodyShade(P,sunVisibility);
+      if(type==6.||type==22.)col*=baseShade(P);
       if(castStep.z>.9)col*=1.-nearbyShadow(P,N)*mix(.273*sunVisibility,.176,night);
     }
     #ifdef GPU
       float unused_;
-      gNormal=N;gRoughness=rough;gSpecular=f0;gClass=leaf?3.:1.;
+      gNormal=coat;gRoughness=rough;gSpecular=f0;gClass=leaf?3.:1.;
       // An LED has its own emission even during the dark part of a
       // wave. Mark it unlit so stochastic contact shadows cannot speckle it.
       if(type==8.)gClass=0.;
       if(type==9.){
-        float sway=noise(tex*vec2(5.,22.)+t*vec2(.36,-.69))-.5;
-        gNormal=normalize(N+vec3(sway,.0,.3*sway)*.17);
-        gRoughness=.05;gSpecular=vec3(.024);gClass=2.;mirror=1.;
+        gRoughness=.05+.34*aeration;gSpecular=vec3(.024);gClass=2.;mirror=1.-aeration;
       }
       gReflect=mirror*(1.-airAmount(vDepth,P.y,unused_));
     #endif
@@ -1001,7 +1192,7 @@ export const sceneMaterial=(uniforms,defines={})=>new T.ShaderMaterial({
 // screens, foreground sculptures and water retain their own live shaders.
 export function distantMaterial(uniforms){
   return new T.ShaderMaterial({uniforms,side:T.DoubleSide,vertexShader:worldVertex,
-    fragmentShader:head+`
+    fragmentShader:head+vegetationMask+`
       uniform sampler2D botanical,limestone;
       uniform float gi;
       varying vec3 vWorld,vNormal,vBase,vProps,vLocal;
@@ -1013,6 +1204,7 @@ export function distantMaterial(uniforms){
         vec3 base=vBase;
         vec3 N=normalize(vNormal)*(gl_FrontFacing?1.:-1.);
         float kind=floor(vProps.x+.5);
+        if(kind>=16.&&kind<=19.||kind==21.)clearPlants(vWorld,vDepth,kind!=21.);
         float sky=.5+.5*N.y;
         float sun=max(0.,dot(N,sunKey))*vAccess.y;
         float ao=.213+.787*vAccess.x;

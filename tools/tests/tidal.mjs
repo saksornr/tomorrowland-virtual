@@ -3,7 +3,7 @@ import {gunzipSync} from 'node:zlib';
 import {assert,field,createWorld} from './harness.mjs';
 import {stages} from '../../dist/data.js';
 import {acousticPath} from '../../dist/stage-audio.js';
-import {environmentMix} from '../../dist/soundscape.js';
+import {environmentMix,landmarkLevels} from '../../dist/soundscape.js';
 import {venue} from '../../dist/venues.js';
 import {lightField,setVisibility} from '../../dist/lighting.js';
 import {stops} from '../../dist/routes.js';
@@ -54,14 +54,27 @@ assert(peak<.02,'A step abruptly muffled the PA');
 assert(prev.clarity>.9);
 assert.equal(acousticPath({x:-19,y:1,z:0,yaw:0,field},stages[2]).level,0);
 
+// Sound positions follow the visible emitters as the listener turns.
+{
+  const at=(x,z,yaw=0)=>landmarkLevels({x,z,yaw,y:field.floor(x,z),field});
+  const west=at(-3.2,1),east=at(3.2,1),turned=at(-3.2,1,Math.PI);
+  assert(west.splash>.3&&west.pan<-.3&&east.pan>.3);
+  assert(Math.abs(west.pan+turned.pan)<1e-6&&west.water===turned.water);
+  assert(at(0,2.75).water>0&&at(0,2.75).splash===0);
+  assert(at(9.74,-5.4).motor>.35&&at(9.74,-5.4).side>.3);
+  assert(at(-5.03,-3.1).water<west.water*.5,'The cliff muffles the waterfall');
+  assert.equal(at(0,11).water+at(0,11).motor,0);
+}
+
 // Listen for a scheduled shoe impact without requiring a browser.
 let starts=0;
 const param=()=>({setTargetAtTime(){}});
 const node=()=>({gain:param(),frequency:param(),pan:param(),Q:param(),playbackRate:param(),
-  connect:n=>n,start(){starts++}});
-const mix=environmentMix({currentTime:0,sampleRate:8000,createGain:node,createBiquadFilter:node,
+  connect:n=>n,start(){starts++},stop(){this.onended?.()}});
+const clock={currentTime:0,sampleRate:8000,createGain:node,createBiquadFilter:node,
   createStereoPanner:node,createBufferSource:node,createOscillator:node,
-  createBuffer:(channels,n)=>({getChannelData:()=>new Float32Array(n)})});
+  createBuffer:(channels,n)=>({getChannelData:()=>new Float32Array(n)})};
+const mix=environmentMix(clock);
 const body={field,x:12,y:1,z:3,walking:true,music:2,musicDistance:1,yaw:0,air:0,speed:.65,stride:Math.PI*1.08};
 starts=0;
 mix.update(body);
@@ -71,7 +84,27 @@ body.stride+=Math.PI;mix.update(body);
 assert.equal(starts,1);
 body.air=.002;mix.update(body);body.air=0;mix.update(body);mix.update(body);
 assert.equal(starts,2,'One strike on landing');
-console.log('Tidal lighting, camera, refill, mural, speaker paths and footsteps passed');
+
+// Entering earshot or resuming cannot replay missed cars.
+const ear={...body,x:9.74,z:-5.4,wheel:.25,speed:0};
+const hear=(time,angle)=>{clock.currentTime=time;ear.wheel=angle;mix.update(ear)};
+starts=0;
+hear(1,.25);hear(1.1,.25);
+assert.equal(starts,0);
+hear(1.2,.27);hear(1.3,.27);
+assert.equal(starts,1,'One roller as the cabin passes the platform');
+hear(5,2);
+assert.equal(starts,2,'A long frame plays only the current roller');
+mix.reset();
+hear(8,4);
+assert.equal(starts,2,'No catch-up on resume');
+ear.x=-3.2;ear.z=1;
+hear(9,5);hear(9.1,5);hear(9.7,5);
+assert.equal(starts,3,'One splash, with the echo in the same buffer');
+hear(11.5,5);
+assert.equal(starts,4,'Waterfall varies its splash interval');
+mix.reset();
+console.log('Tidal lighting, camera, refill, mural, speaker paths, landmarks and footsteps passed');
 
 // Opt in with node tools/tests/tidal.mjs --browser or --quality. One software browser
 // for both renderers, including the ordinary automatic selection path.

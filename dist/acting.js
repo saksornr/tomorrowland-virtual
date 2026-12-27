@@ -7,9 +7,70 @@ const bell=x=>Math.exp(-x*x);
 const vector=new T.Vector3();
 const speaking=r=>r?.active?ease(r.age/.224)*ease(((r.duration??10)-r.age)/.358):0;
 
+// Unvoiced story lines use the subtitle clock. Vowel groups open the jaw,
+// punctuation leaves a rest, and the listener nods just after a phrase.
+// Compile once per line and reuse the result on all three character rigs.
+export class Delivery{
+  constructor(text,speaker,duration){
+    this.speaker=speaker;
+    this.duration=duration;
+    this.question=text.endsWith('?');
+    this.beats=[];
+    let t=0;
+    for(const word of text.toLowerCase().match(/[a-z0-9’']+|[.,!?…:—]/g)??[]){
+      if(!/\w/.test(word)){
+        t+=/[,—:]/.test(word)?.77:1.24;
+        continue;
+      }
+      const sounds=word.match(/[aeiouy]+/g)??[''];
+      if(sounds.length>1&&/[^aeioul]e$/.test(word))sounds.pop();
+      for(const [i,sound] of sounds.entries()){
+        const stress=i===0&&word.length>3;
+        const span=stress?1.22:.92;
+        this.beats.push({at:t+.5*span,span,stress,round:/[ou]/.test(sound),
+          jaw:/[aou]/.test(sound)?.56:.36});
+        t+=span;
+      }
+      t+=.19;
+    }
+    this.rate=t/(duration-.27);
+  }
+  sample(left,still){
+    const age=this.duration-left;
+    const t=(age-.115)*this.rate;
+    let open=0,round=0,accent=0;
+    if(!still)for(const b of this.beats){
+      const d=t-b.at;
+      if(d< -2)break;
+      if(d>2)continue;
+      const amount=bell(2.21*d/b.span);
+      open=Math.max(open,amount*b.jaw);
+      if(b.round)round=Math.max(round,amount*.69);
+      if(b.stress)accent=Math.max(accent,bell(d*1.52));
+    }
+    const weight=still?0:ease(age/.22)*ease(left/.29);
+    this.open=weight*open;
+    this.round=weight*round;
+    this.accent=weight*accent;
+    this.brow=.11+.37*this.accent+(this.question?.46*weight*ease((.84-left)*2):0);
+    this.hand=weight*(.62+.31*accent);
+    this.nod=still?0:bell((left-.28)*7)-.34*bell((left-.46)*8);
+  }
+}
+
+export const jobDelivery=world=>world?.byId?.jobs?.active?.talk?.delivery;
+export function deliver(actor,cue){
+  actor.expression.x=.23+.06*cue.accent;
+  actor.expression.y=.035+cue.open;
+  actor.articulation?.set(cue.round,cue.brow,.057*cue.accent);
+  actor.gaze.x*=.22;
+  actor.gaze.y*=.22;
+}
+
 export function engage(actor,args,camera,s){
   const {data,k}=actor.source,eye=camera.position;
-  const dx=data[k]-eye.x,dz=data[k+2]-eye.z;
+  const listener=s.listener??eye;
+  const dx=data[k]-listener.x,dz=data[k+2]-listener.z;
   const start=Math.atan2(data[k+5],data[k+4]);
   const delta=Math.atan2(dx,dz)-start;
   // The eyes lead the head, and the feet turn last. Keep the sign of

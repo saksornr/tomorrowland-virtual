@@ -4,11 +4,11 @@ import {atGate,leads,playing} from './leads.js';
 import {cj,dre,toni} from './cj.js';
 import {media} from './media.js';
 import {icon} from './icons.js';
-import {directions} from './directions.js';
+import {afloat,directions,routeEdge} from './directions.js';
 import {gates,clock} from './coastal.js';
 import {journal} from './journal.js';
 import {hint as bindings} from './settings.js';
-import {sandboxHud} from './hud.js';
+import {sandboxHud,securityCue} from './hud.js';
 import {obstacle} from './job-rules.js';
 
 const $=id=>document.getElementById(id);
@@ -143,7 +143,7 @@ export function blipsOf(world,hidden=new Set()){
 function diagram(c,map,body,pin,radar,path,hidden,time=0){
   const W=c.canvas.width,H=c.canvas.height;
   const trial=body.trial;
-  const u=radar?(trial?14.4:body.mode==='boat'?9.4:20.1):
+  const u=radar?(trial?14.4:afloat(body)?9.4:20.1):
     Math.min(W/(trial?56:46.3),W/(2.19*Math.abs(body.x)),H/(2.19*Math.abs(body.z)));
   const x=radar?body.x:0,z=radar?body.z:0;
   c.fillStyle='#092039';c.fillRect(0,0,W,H);
@@ -235,11 +235,7 @@ function diagram(c,map,body,pin,radar,path,hidden,time=0){
   }
   if(pin){
     // Point to the next leg where the navigable line leaves the radar.
-    let target=pin;
-    if(path)for(const [x,z] of path.dots){
-      target={x,z};
-      if(distance(body,target)*u>W/2-21)break;
-    }
+    const target=path?routeEdge(body,path.dots,(W/2-21)/u):pin;
     const angle=Math.atan2(target.z-body.z,target.x-body.x)+body.yaw;
     const d=Math.min(distance(body,target)*u,W/2-21);
     circle(c,W/2+Math.cos(angle)*d,H/2+Math.sin(angle)*d,9,'#f59f24');
@@ -252,6 +248,32 @@ function diagram(c,map,body,pin,radar,path,hidden,time=0){
   c.font='bold 22px DM, sans-serif';c.fillText('N',X,Y);
 }
 
+// Journey refreshes offers before the job advances. Read the current step
+// again so a newly spoken line and its action land on the same frame.
+export function roamPrompt(j,guest){
+  const w=j.world,{jobs,heat,brawl}=w.byId,job=jobs?.current;
+  const none={label:''};
+  if(w.player.down)return none;
+  if(job?.options?.length)return {label:'',offer:jobs.offer?.(j)};
+  if(!j.walking||heat?.custody?.active||brawl?.ring?.active)return {label:j.prompt};
+  const action=job&&jobs.offer?.(j);
+  if(action)return {label:action.label,offer:action};
+  // Keep the fountain and the wheel from inviting the player away
+  // while the recorder is running. Stepping out restores their actions.
+  if(job?.recording||w.lens.focus||job?.state==='failed'||jobs?.active?.talk?.active)return none;
+  // The sandbox ranks vehicles ahead of ordinary pickups. Guests use
+  // a separate conversation button, so reserve the same space for it.
+  const offer=w.offer;
+  // A line's own action was returned above. Any other is left over from
+  // a job that has just moved on or ended.
+  if(offer?.label==='Next')return none;
+  // A passer-by should not take Interact away from a stop or a pickup
+  // when exploring in the follow view. Talking directly still works.
+  if(j.first===false&&j.prompt)return {label:j.prompt};
+  if(guest&&(!offer||offer.priority<0))return {label:'',guest:true};
+  return {label:j.prompt};
+}
+
 export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,onboarding}){
   const album=journal(storage,toast);
   const address=s=>s.name.toLowerCase().replace(/[^a-z0-9]+/g,'-');
@@ -262,11 +284,12 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
   const trial=$('trial'),arrow=trial.querySelector('i'),split=$('split'),gate=$('gate');
   let map,last=0,hideTips,mode,waypoint=null,objective=null;
   const hidden=new Set((storage?.get('mapLayers')||[]).filter?.(id=>layerOf.has(id)));
-  let previousX,previousZ,previousYaw,previousGate,previousCount;
+  let previousX,previousZ,previousYaw,previousGate,previousCount,arrival;
+  const nearby=$('nearby'),talk=$('talk'),lesson=$('firstStep');
   const tour=()=>renderer()?.journey;
   const guide=directions(tour().field);
   const hud=sandboxHud({world:()=>renderer()?.world,renderer,tab,toast,storage,dismiss,tip:showTips,
-    setWaypoint(p){if(p)prefer(p);waypoint=p&&placeOf(p);last=0},
+    setWaypoint(p){if(p){prefer(p);arrival=null}waypoint=p&&placeOf(p);last=0},
     setObjective(p){objective=p&&placeOf(p);last=0}});
   // Any place can be a goal. The route planner needs a name for the place
   // and which of the three islands it is on.
@@ -278,10 +301,11 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
     return {id:'at'+Math.round(p.x*4)+','+Math.round(p.z*4),name:p.name||'Marked place',
       type:'mark',sea:!!p.sea,x:p.x,z:p.z,range:1.3,port:out?.dock??0};
   }
-  function showTips(text){
+  function showTips(text,fight=false){
+    tips.classList.toggle('fight',fight);
     clearTimeout(hideTips);
     tips.textContent=bindings(text,document.body.classList.contains('gamepad'));
-    hideTips=setTimeout(()=>{tips.textContent=''},7600);
+    hideTips=setTimeout(()=>{tips.textContent=''},5600);
   }
   // The passport and a shared link follow the same rules as other games.
   function coastalRun(){
@@ -300,24 +324,50 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
     renderer().explore(destination,first);
     if(from==='coastal-run')coastalRun();
     if(destination||from==='coastal-run')waypoint=null;
+    $('low').prepend($('toast'));
     hud.start(links);
+    const w=tour().world;
+    arrival=null;
+    if(!destination&&!first&&from!=='coastal-run'&&!w.byId.jobs?.current&&onboarding.arrival()){
+      const job=w.byId.jobs?.list().find(j=>j.id==='sound1');
+      if(job?.at&&!job.done){
+        arrival={...job.at,name:job.title,person:job.giverName,until:w.time+60};
+        renderer().social.welcome={id:job.giver,start:w.time+.32};
+      }
+    }
   }
   function end(){
     hud.end();
+    $('loading').before($('toast'));
     document.exitPointerLock?.();
     clearTimeout(hideTips);tips.textContent='';
     prompt.hidden=true;
+    nearby.classList.remove('jobFirst','follow');
+  }
+  function updatePrompt(j){
+    const pad=document.body.classList.contains('gamepad'),job=j.world.byId.jobs?.current;
+    const choice=roamPrompt(j,!nearby.hidden&&!talk.hidden&&(j.first||j.speed<.18&&!j.dancing));
+    nearby.classList.toggle('follow',!j.first);
+    nearby.classList.toggle('jobFirst',!choice.guest);
+    if(!hud.state.fighting&&tips.classList.contains('fight')){tips.classList.remove('fight');tips.textContent=''}
+    const shown=choice.guest&&!j.first?talk.querySelector('span').textContent:choice.label;
+    if(shown)set(name,shown);
+    prompt.hidden=!shown;
+    set(lesson,j.walking&&!job&&!j.world.byId.games?.current&&!choice.guest&&!hud.state.fighting&&!hud.state.down?onboarding.message(pad,coarse(),!!shown):'');
+    return choice;
   }
   function status(j){
     if(!map)return;
     const s=j.near;
-    hud.status(j);
+    if(arrival&&(j.world.time>=arrival.until||!j.walking||waypoint||j.world.byId.jobs?.current||
+      j.world.byId.games?.current||j.world.byId.heat?.stars||j.world.byId.brawl?.fighting||distance(j,arrival)>5))arrival=null;
+    hud.status(j,arrival);
     if(j.mode!==mode){
       mode=j.mode;document.body.dataset.travel=mode;last=0;
-      tips.textContent='';
+      if(!hud.state.fighting)tips.textContent='';
       if(mode==='boat'&&!j.trial)showTips(document.body.classList.contains('gamepad')?
-        'Steer with the left stick · {f} for throttle · {e} to dock':coarse()?'Steer with the stick · Approach a pier to dock':
-        '{w} and {s} for throttle · {a} and {d} to steer · {e} to dock');
+        'Left stick to steer · {f} for throttle':coarse()?'Steer with the stick':
+        '{w} and {s} for throttle · {a} and {d} to steer');
       if(mode==='wheel')showTips(document.body.classList.contains('gamepad')?'{c} for the outside view':
         coarse()?'Drag to look around':'Drag to look around · {c} for the outside view');
     }
@@ -342,16 +392,12 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
     // A job leads the way until it is over. A pin waits for its turn.
     const goal=objective??waypoint;
     const path=guide(j,j.trial?null:goal);
-    const leg=path&&path.gate!==goal?path.gate.name+' · ':'';
+    const leg=path?.transfer?path.gate.name+' · ':'';
     const hint=goal&&!j.trial?(objective?'':goal.name+' · ')+leg+Math.round(8*(path?.length??distance(j,goal)))+' m':
       j.mode==='boat'?Math.round(28.8*Math.abs(j.speed))+' km/h':j.first?'First person':'Free Roam';
-    set(route,hint);
-    const current=renderer().world.byId.jobs?.current;
-    const near=j.prompt&&(!current||!current.target||distance(j,current.target)<.45);
-    const lesson=$('firstStep');
-    set(lesson,mode==='walk'?onboarding.message(document.body.classList.contains('gamepad'),coarse(),near,current?.options):'');
-    if(j.prompt)set(name,j.prompt);
-    prompt.hidden=!j.prompt;
+    set(route,objective&&!leg?'':hint);
+    $('location').classList.toggle('pinned',!!waypoint&&!objective&&!j.trial);
+    updatePrompt(j);
     for(const [id,on] of [['dance',j.dancing],['eyes',j.first]]){
       const b=$(id);
       if(b.getAttribute('aria-pressed')!==String(on))b.setAttribute('aria-pressed',String(on));
@@ -368,8 +414,18 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
   function activate(key){
     const view=renderer(),j=tour();
     if(!j)return;
-    if(key==='use'&&j.prompt)onboarding.used('use');
-    view.action(key);
+    if(key==='use'){
+      const choice=updatePrompt(j);
+      if(choice.guest){talk.click();return}
+      // A choice can still be made by turning and pressing Interact.
+      if(!choice.label&&!choice.offer)return;
+      onboarding.used('use');
+      if(choice.offer&&choice.offer.label!==j.prompt){
+        choice.offer.use();j.refresh();view.refresh();
+      }else view.action(key);
+      updatePrompt(j);
+      if(!prompt.hidden&&document.activeElement?.closest('header,#radio,#roamTools'))prompt.focus({preventScroll:true});
+    }else view.action(key);
     if(key==='camera'||key==='use')viewChange();
   }
   // Jump as the thumb lands. A click without a pointer comes from the
@@ -382,7 +438,7 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
   $('passport').onclick=$('radar').onclick=()=>tab('destinations');
   function travel(s){
     if(!tour().travel(s)){toast('This path is blocked');return false}
-    waypoint=null;last=0;dismiss();viewChange(address(s));
+    waypoint=arrival=null;last=0;dismiss();viewChange(address(s));
     return true;
   }
   function memories(panel){
@@ -406,10 +462,8 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
       const control=island.control?.(v.id)??v.control;
       return (control==='free'?'✓ ':control==='contested'?'? ':'N ')+v.name+' · '+control;
     }),island?.power==='backup'?'Backup power':island?.power==='dark'?'Blackout':'',
-      a&&a.state!=='clear'?a.state+' · '+Math.round(a.suspicion*100)+'% suspicion':'',
-      a?.disguised>0?'Disguise · '+Math.ceil(a.disguised)+' s':'',
-      a?.area?'Dashed search area · '+Math.round(a.area.r*8)+' m radius':'',
-      ...(a?.exits??[]).map(e=>'Exit · '+e.label)].filter(Boolean).join(' / ');
+      securityCue(a,body).description,
+      ...(a?.exits??[]).slice(1).map(e=>'Exit · '+e.label)].filter(Boolean).join(' / ');
     node.querySelector('.passportText').prepend(legend);
     const meet=guest=>{
       waypoint=null;last=0;tips.textContent='';

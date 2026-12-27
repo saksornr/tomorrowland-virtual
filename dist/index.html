@@ -13,7 +13,7 @@
 // workers and artwork all follow it. Plain HTTP still serves dist directly.
 if(location.protocol==='https:'||new URLSearchParams(location.search).has('hosted')){
   const base=document.createElement('base');
-  base.href='/festival-r4/';
+  base.href='/festival-r5/';
   document.head.append(base);
 }
 // A failed module graph never reaches app.js. Keep retry in the document.
@@ -64,9 +64,10 @@ addEventListener('error',event=>{
       <button data-tab="plan" aria-pressed="false"><i data-i="plan"></i>My Plan<span id="count" hidden></span></button>
     </nav>
     <div class="on-foot roam-head">
+      <button id="phoneButton" class="surface circle" aria-label="Phone" title="Phone: jobs, games and vehicles (K)"><i data-i="phone"></i></button>
+      <button id="musicButton" class="surface circle" aria-label="Music and DJ sets" title="Music and DJ sets (Y)"><i data-i="lineup"></i></button>
       <button id="exitRoam" class="surface capsule" title="Return to the island map"><i data-i="map"></i>Map</button>
       <button id="passport" class="surface capsule" aria-label="Festival passport and fast travel" title="Passport and fast travel (M)"><i data-i="passport"></i><span id="passportCount">0 / 16</span></button>
-      <button id="phoneButton" class="surface circle" aria-label="Phone" title="Phone: jobs, games and vehicles (K)"><i data-i="phone"></i></button>
     </div>
     <div class="actions">
       <button id="theme" class="circle surface" aria-label="Switch to daylight" title="Switch to daylight"><i data-i="sun"></i></button>
@@ -124,8 +125,11 @@ addEventListener('error',event=>{
     <div id="feed">
       <div id="objective" class="surface" hidden>
         <i></i><div><strong></strong><span></span></div><time></time><progress max="1" value="0" aria-hidden="true"></progress>
+        <section id="switchboard" role="img" hidden></section>
       </div>
-      <div id="awareness" hidden></div>
+      <div id="awareness" role="img" hidden></div>
+      <div id="opponent" role="img" hidden></div>
+      <div id="card" aria-hidden="true"><span></span><strong></strong><p></p></div>
       <div id="firstStep" role="status"></div>
       <div id="freeTips" role="status"></div>
       <div id="callout" aria-hidden="true"></div>
@@ -138,7 +142,7 @@ addEventListener('error',event=>{
         <div class="gauge" id="water"><b></b></div><div class="gauge" id="pressure"><b></b></div>
       </div>
     </div>
-    <div id="speedo" hidden aria-hidden="true">
+    <div id="speedo" hidden role="img" aria-label="Speed">
       <svg viewBox="0 0 120 120"><path class="track" pathLength="100" d="M28 96A48 48 0 1 1 92 96"/><path id="speedArc" pathLength="100" d="M28 96A48 48 0 1 1 92 96"/></svg>
       <b>0</b><small>km/h</small><span></span>
     </div>
@@ -146,9 +150,9 @@ addEventListener('error',event=>{
       <div id="toolStrip" role="group" aria-label="Tools"></div>
       <div id="options" role="group" aria-label="Your answer" hidden></div>
       <div id="spoken" aria-live="polite" aria-atomic="true"><strong></strong><p></p></div>
+      <button id="interact" class="primary capsule" hidden><kbd>E</kbd><span></span></button>
     </div>
-    <button id="interact" class="primary capsule" hidden><kbd>E</kbd><span></span></button>
-    <button id="runSwitch" class="surface capsule" aria-pressed="false">Sprint</button>
+    <button id="runSwitch" class="surface capsule" aria-label="Sprint" title="Sprint" aria-pressed="false"><i data-i="boot"></i><span>Sprint</span></button>
     <div id="thumbs" role="group" aria-label="Actions">
       <button id="hit" class="surface circle" aria-label="Punch"><i data-i="fist"></i></button>
       <button id="steady" class="surface circle" aria-label="Aim" aria-pressed="false"><i data-i="aim"></i></button>
@@ -168,7 +172,6 @@ addEventListener('error',event=>{
       <button id="cinema" class="surface circle" title="Hide controls (H)" aria-label="Hide controls"><i data-i="hide"></i></button>
     </div>
   </div>
-  <div id="card" class="on-foot" aria-hidden="true"><span></span><strong></strong><p></p></div>
   <div id="verdict" class="on-foot" aria-hidden="true"><strong></strong><p></p></div>
   <div id="bulletin" class="unseen" role="status"></div>
   <div id="alarm" class="unseen" role="alert"></div>

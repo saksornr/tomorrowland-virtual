@@ -5,6 +5,24 @@ import {islandOf} from './journey.js';
 
 const piers=stops.filter(s=>s.type==='boat');
 const gap=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
+export const afloat=p=>p.mode==='boat'||p.mode==='ride'&&!!p.ride?.spec?.sea;
+
+// A long straight section can start at a turn just inside the radar.
+// Intersect that segment with the rim so the dot always touches the line.
+export function routeEdge(body,dots,radius){
+  let x=0,z=0;
+  for(const [u,v] of dots){
+    const a=u-body.x,b=v-body.z;
+    if(a*a+b*b>radius*radius){
+      const dx=a-x,dz=b-z,d=dx*dx+dz*dz;
+      const along=x*dx+z*dz;
+      const t=(Math.sqrt(along*along+d*Math.max(0,radius*radius-x*x-z*z))-along)/d;
+      return {x:body.x+x+dx*t,z:body.z+z+dz*t};
+    }
+    x=a;z=b;
+  }
+  return {x:body.x+x,z:body.z+z};
+}
 
 // The compass uses a half-metre lattice over the walk field. Keep an edge
 // only if all intermediate samples pass the pedestrian collision test.
@@ -105,7 +123,8 @@ function gridFor(field,sea){
       }
       const q=world(i);
       dots.push([q.x,q.z]);
-      return {dots,length,gate:ends.get(i)};
+      const gate=ends.get(i);
+      return {dots,length,gate,transfer:gate!==goal};
     };
   }
   return plot;
@@ -115,16 +134,18 @@ export function directions(field){
   let land,sea,key,route,last,trail;
   return (p,goal)=>{
     if(!goal){key=last=trail=null;return null}
-    const afloat=p.mode==='boat';
-    const next=goal.id+'/'+(afloat?'sea':p.island);
+    const sailing=afloat(p);
+    // Nearby objectives may share the same map pin ID. Boarding, landing
+    // and the next leg of a job must all discard the old distance field.
+    const next=[goal.id,goal.type,goal.x,goal.z,goal.range,goal.sea,goal.port,sailing?'sea':p.island].join('/');
     if(next!==key){
       let gates=[goal];
-      if(afloat&&!goal.sea&&goal.type!=='boat')gates=piers.filter(s=>islandOf(s)===islandOf(goal));
-      else if(!afloat&&p.island!==islandOf(goal))gates=piers.filter(s=>islandOf(s)===p.island);
-      const plan=afloat?(sea??=gridFor(field,true)):(land??=gridFor(field,false));
+      if(sailing&&!goal.sea&&goal.type!=='boat')gates=piers.filter(s=>islandOf(s)===islandOf(goal));
+      else if(!sailing&&(goal.sea||p.island!==islandOf(goal)))gates=piers.filter(s=>islandOf(s)===p.island);
+      const plan=sailing?(sea??=gridFor(field,true)):(land??=gridFor(field,false));
       route=plan(gates,goal);key=next;last=null;
     }
-    if(!last||gap(last,p)>(afloat?.092:.028)){
+    if(!last||gap(last,p)>(sailing?.092:.028)){
       trail=route(p);last={x:p.x,z:p.z};
     }
     return trail;

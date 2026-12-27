@@ -8,7 +8,7 @@ import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
-import {open} from '../browser.mjs';
+import {open,connectPad} from '../browser.mjs';
 import {story,contracts} from '../../dist/missions.js';
 import {entrance} from '../../dist/routes.js';
 
@@ -65,7 +65,9 @@ const choices={cable:'spare',feed:'local',drum:'badge',debt:'tips',vance:'poster
   gems:'steady',pattern:'sea',garden:'roots',floor:'fight',class:'new',paint:'lane',colour:'show',
   soup:'walk',fare:'line',broadcast:'edit',generator:'crew',load:'cart',backup:'solo',end:'tape',
   transmitter:'weather',relay:'sunrise',costume:'mend',parade:'pool',evacuation:'porters',convoy:'market'};
-const game=await open({page:'mark.svg',size:touch?[844,390]:[760,428],quality:'0',motion:false,touch,
+const gpu=process.argv.includes('--gpu'),renderer=gpu?'webgpu':'webgl';
+const size=process.argv.includes('--portrait')?[390,844]:touch?[844,390]:[760,428];
+const game=await open({page:'mark.svg',size,quality:'0',motion:false,touch,gpu,
   storage:{tracing:false,sandbox:process.argv.includes('--resume')?JSON.parse(readFileSync(file('save.json'))):saved,player:{scale:.5}}});
 const {page}=game;
 const shot=name=>game.shot(file(name+'.png'));
@@ -79,21 +81,22 @@ try{
   const fast=!process.argv.includes('--realtime');
   const tick=ms=>fast?page.clock.fastForward(ms):page.waitForTimeout(ms);
   if(fast)await page.clock.install();
-  await page.goto(game.url+'?debug&renderer=webgl#roam/sunset');
+  await page.goto(game.url+'?debug&renderer='+renderer+'#roam/sunset');
   await page.waitForFunction(()=>globalThis.tmr?.world?.enabled&&document.body.classList.contains('ready'),null,{timeout:120000});
+  assert.equal(await page.locator('#island').getAttribute('data-renderer'),renderer);
   if(fast)await page.clock.pauseAt(await page.evaluate(()=>Date.now()+5000));
   const cdp=await page.context().newCDPSession(page);
   let input=device==='swap'?'pad':device;
-  if(input==='pad')await page.evaluate(()=>{
-    window.controller={connected:true,mapping:'standard',index:0,axes:[0,0,0,0],
-      buttons:Array.from({length:16},()=>({pressed:false,value:0}))};
-    navigator.getGamepads=()=>controller.connected?[controller]:[];
-    dispatchEvent(new Event('gamepadconnected'));
-  });
+  const pad=input==='pad'&&await connectPad(game,fast?()=>tick(60):undefined);
   await page.evaluate(async()=>{
     window.planRoute=(await import('./directions.js')).directions(tmr.journey.field);
+    // Read on the result event, even if slow graphics delay the next draw.
+    tmr.world.on('job',e=>{
+      if(e.state==='done')window.oldActions=[...document.querySelectorAll(
+        '#interact:not([hidden]),#beacon.on,#objective:not([hidden]),#options:not([hidden])')].map(el=>el.id);
+    });
   });
-  const held=new Set();
+  const held=new Set(),recorded=new Set(),boards=new Set();
   let stick;
   async function move(x=0,y=0,slow=false){
     const norm=Math.hypot(x,y)||1;
@@ -101,7 +104,7 @@ try{
     if(input==='pad'){
       await page.evaluate(([x,y,slow])=>{
         const k=slow?.72:1;
-        controller.axes=[k*x,k*y,0,x||y?0:-.18];
+        controller.axes=[k*x,k*y,0,0];
         controller.buttons[10].pressed=!!(x||y)&&!slow;
       },[x,y,slow]);
     }else if(input==='touch'){
@@ -125,10 +128,7 @@ try{
   }
   async function press(key,index,selector){
     if(input==='pad'){
-      for(const pressed of [true,false]){
-        await page.evaluate(([i,p])=>controller.buttons[i]={pressed:p,value:+p},[index,pressed]);
-        if(fast)await tick(60);else await game.frames(2);
-      }
+      await pad(index);
     }else if(input==='touch'){
       const point=await page.evaluate(sel=>{
         const el=document.querySelector(sel);
@@ -155,6 +155,41 @@ try{
     if(step!==s.step){
       leg=0;step=s.step;previous=null;started=Date.now();
       writeFileSync(file('save.json'),await page.evaluate(()=>localStorage.getItem('tmr.sandbox')));
+    }
+    if(s.circuit&&!boards.has(s.step)){
+      await move();
+      await paint('#switchboard:not([hidden])');
+      const board=await page.locator('#switchboard').evaluate(el=>({
+        lamps:[...el.children].map(row=>[...row.querySelectorAll('.lit')].map(l=>l.textContent).join('')),
+        label:el.getAttribute('aria-label'),
+        fits:el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().left>=0&&
+          el.getBoundingClientRect().right<=innerWidth&&el.getBoundingClientRect().bottom<innerHeight
+      }));
+      assert.deepEqual(board.lamps,[s.circuit.lit,s.circuit.goal]);
+      assert(board.label?.includes('lamp'));
+      assert(board.fits);
+      await shot(s.step+'-switches');boards.add(s.step);
+      continue;
+    }
+    if(s.recording?.rolling&&s.recording.left<=5&&s.recording.left>1&&!recorded.has(s.step)){
+      // Play muted. Look for the cue on an actual frame, including during
+      // the radio lines. The browser clock can run ahead of the renderer.
+      await paint('#objective[data-mood="mint"] span:text-is("Recording · '+s.recording.name+'")');
+      const visible=await page.locator('#objective').evaluate(el=>{
+        const title=el.querySelector('span'),time=el.querySelector('time'),bar=el.querySelector('progress');
+        if(!title.getClientRects().length||!title.textContent.startsWith('Recording · '))return;
+        return {text:title.textContent,time:time.textContent,progress:bar.value,
+          fits:el.scrollWidth<=el.clientWidth&&title.getBoundingClientRect().right<=time.getBoundingClientRect().left+1,
+          cue:!!el.querySelector('i svg')&&!time.hidden&&!bar.hidden&&!el.classList.contains('late'),
+          quiet:document.getElementById('interact').hidden&&!document.getElementById('beacon').classList.contains('on')};
+      });
+      if(visible){
+        assert.equal(visible.text,'Recording · '+s.recording.name);
+        assert.match(visible.time,/^[1-7] s$/);
+        assert(visible.fits&&visible.cue&&visible.quiet&&visible.progress>0&&visible.progress<1,JSON.stringify(visible));
+        await shot(s.step+'-recording');
+        recorded.add(s.step);
+      }
     }
     assert(Date.now()-started<200000,'No step change '+JSON.stringify(s));
     if(device==='swap'&&input==='pad'&&s.step!=='briefing'){
@@ -208,6 +243,8 @@ try{
   assert.deepEqual(result.done,[...done,job]);
   assert.equal(result.checkpoint,null);
   assert.equal(result.stats.skipped,0);
+  assert.deepEqual(await page.evaluate(()=>window.oldActions),[],'Old controls remained on the result frame');
+  if(job==='street2'&&!process.argv.includes('--resume'))assert.deepEqual([...recorded],['fountain','waterfall','wheel']);
   if(job==='finale'){
     await paint('#intermission[open]');
     assert.equal(result.ending,'solo');
@@ -216,6 +253,16 @@ try{
     assert.equal(await page.locator('#intermission').isVisible(),false);
   }
   await tick(110);
+  // A key press can advance the job while the GPU is still painting
+  // an earlier location. Capture the player at the actual finish.
+  for(let i=0;;i++){
+    if(await game.run(({world:w,journey:j})=>{
+      const rendered=w.U.playerLine.value;
+      return Math.hypot(rendered.x-j.x,rendered.z-j.z)<.016;
+    }))break;
+    assert(i<600,'The renderer never reached the end of the route');
+    await tick(20);await page.waitForTimeout(60);
+  }
   await shot('done');
   assert.deepEqual(game.errors,[]);
   console.log('PASS',job,device,result.flags,result.stats);
@@ -228,7 +275,7 @@ function read({world:w,journey:j},{choices,job,leg}){
   const d=a.data,kind=d.do,prompt=j.prompt??'',at=[j.x,j.z],time=w.time;
   const gap=t=>Math.hypot(t.x-j.x,t.z-j.z);
   const state={id:c.id,step:d.checkpoint,kind,objective:c.objective,reason:c.reason,fails:a.fails,
-    progress:c.total>1?c.progress:null,prompt,at,time};
+    progress:c.total>1?c.progress:null,recording:c.recording,prompt,at,time};
   if(c.state==='failed')return state;
   let t=c.target,use=prompt==='Next'&&a.talk.active&&a.talk.left>.35,wait=false,reach=.072;
   if(c.options){
@@ -263,16 +310,14 @@ function read({world:w,journey:j},{choices,job,leg}){
   if(kind==='tune'&&!t)t={x:d.of[0],z:d.of[1]};
   if(d.checkpoint==='bearing'&&j.x>-4.9&&j.x<-3.5&&j.z>8.2)t={x:-4.75,z:8.02};
   if(kind==='circuit'){
-    const lit=c.objective.split(' · lit ')[1].split(' ')[0];
-    let mask=d.goal;
-    for(const letter of lit)if('ABCD'.includes(letter))mask^=1<<'ABCD'.indexOf(letter);
-    for(let bits=1;bits<1<<d.links.length;bits++){
-      let flip=0;
-      for(const [i,link] of d.links.entries())if(bits&1<<i)flip^=link;
-      if(flip!==mask)continue;
-      const i=d.items.findIndex((_,i)=>bits&1<<i);
-      const [x,z]=d.items[i];t={x,z};use=prompt.startsWith('ABCD'[i]+' · flip');
-      break;
+    // Follow the visible route. Guessing from the first unlit output can
+    // immediately undo a valid throw when two levers share a light.
+    state.circuit=c.circuit;
+    if(!t)wait=true;
+    else{
+      const i=d.items.findIndex(([x,z])=>x===t.x&&z===t.z);
+      if(i<0)throw Error('Missing switch on route');
+      use=prompt.startsWith('ABCD'[i]+' · flip');
     }
   }
   if(kind==='escort'){
@@ -418,7 +463,10 @@ async function platform(){
         try{localStorage.setItem('fill-'+n+'-'+i,'x'.repeat(n))}catch{break}
       }
     });
-    await key('k');await check(/free up browser storage/i);
+    // A returning player has no first-use phone hint to save. Change
+    // a setting to force a write even before the next autosave.
+    await key('v');await check(/free up browser storage/i);
+    await key('k');await p.waitForSelector('.phone');
     await p.evaluate(()=>{for(const k of Object.keys(localStorage))if(k.startsWith('fill-'))localStorage.removeItem(k)});
     await key('Escape');await key('Escape');
     assert.deepEqual((await save()).jobs.done,changed.jobs.done);
@@ -429,7 +477,10 @@ async function platform(){
 
     await p.goto(roam);await ready();
     await key('v');
-    await p.locator('#toggle').click();
+    // Keep the player visible even if a slow frame outlasts pointer activity.
+    await p.locator('#toggle').focus();
+    assert(await p.locator('#toggle').evaluate(el=>el.checkVisibility({opacityProperty:true})));
+    await key('Enter');
     await p.waitForFunction(()=>document.body.classList.contains('playing')&&audio.length===2,null,{timeout:90000});
     await p.evaluate(()=>Promise.all(audio.map(ctx=>ctx.suspend())));
     assert.deepEqual(await p.evaluate(()=>audio.map(ctx=>ctx.state)),['suspended','suspended']);

@@ -176,6 +176,17 @@ export const clips={
 // The same reaction from the other side.
 const flip=c=>({...c,keys:c.keys.map(([t,p,e])=>[t,p&&mirror(p),e])});
 clips.headTurnRight=flip(clips.headTurn);
+// Render-only offsets. The original contact poses also seed falls and
+// must produce the same trajectories whether or not a frame was drawn.
+const recoil={
+  headBack:pose(null,{cw:.23,cr:-.12,lx:.14,ly:.15,lz:-.01,rx:-.06,ry:-.13,rz:.07,le:-.38,re:-.29}),
+  headTurn:pose(null,{rx:-.07,ry:-.07,rz:-.04,le:-.16,re:-.39}),
+  headUp:pose(null,{lx:.07,ly:-.06,lz:-.04,rx:-.13,ry:.17,rz:-.17,le:-.26,re:-.41}),
+  broken:pose(null,{cw:-.31,cr:.16,lx:.12,ly:-.22,lz:-.09,rx:-.18,ry:-.01,rz:-.1,le:-.36,re:-.41}),
+  reel:pose(null,{lx:.095,ly:.09,lz:-.07,rx:-.014,ry:-.02,rz:.03,le:-.16,re:-.25})
+};
+recoil.headTurnRight=mirror(recoil.headTurn);
+const reaction=new Float32Array(channels);
 export const lying={back:supine,front:prone};
 export const library={stand,guard,block,...Object.fromEntries(Object.entries(moves).flatMap(([n,m])=>m.keys.map((k,i)=>[n+i,k[1]]))),
   ...Object.fromEntries(Object.entries(clips).flatMap(([n,m])=>m.keys.map((k,i)=>[n+i,k[1]])))};
@@ -389,8 +400,8 @@ export class Stance{
       mixed.write(matrices);
       return;
     }
-    if(this.armed&&this.mix>=1&&!this.track?.ground){
-      // Both hands are busy with a toy. Only the head and the back react.
+    if((this.armed||this.weight<=.001)&&this.mix>=1&&!this.track?.ground){
+      // A shove can land outside a fight or with both hands on a toy.
       if(!this.shaken)return;
       const j=this.jolt;
       mixed.read(matrices);
@@ -400,7 +411,16 @@ export class Stance{
       return;
     }
     if(this.weight<=.001)return;
-    this.pose.solve(this.out,this.feet,first);
+    let shape=this.out;
+    const hit=recoil[this.playing];
+    if(hit){
+      const delta=this.southpaw?mirror(hit,this.flipped):hit;
+      const [[peak],[hold]]=this.track.keys;
+      const weight=eases.out(clamp(this.t/peak))*smooth(clamp((this.track.end-this.t)/Math.max(.01,this.track.end-hold)));
+      for(let i=0;i<channels;i++)reaction[i]=shape[i]+delta[i]*weight;
+      shape=reaction;
+    }
+    this.pose.solve(shape,this.feet,first);
     // Coming out of a fall, start from the shape in which it ended.
     if(this.mix<1)this.pose.copy(between.copy(this.snapshot).toward(this.pose,smooth(this.mix)));
     if(this.anchor){

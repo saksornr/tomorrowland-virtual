@@ -33,7 +33,17 @@ Systems never import each other. Look up another with `world.byId.heat` and trea
 `world` also has `journey`, `field`, `parent` (add meshes here), `U`, `lights`, `material`, `guests`, `puppets`, `player`, `lens`, `held`, `cash`, `time`, `clock`, `reduced`, `toast(text)`, `pay()`, `spend()`, `save()`, `shake()`, `on()`, `emit()`.
 
 - `world.player` is `{health,max,down}`. `down` is seconds left on the ground. The brawl system owns it. Others call `world.byId.brawl?.hurt(amount,{x,z,force,by})`.
-- `world.lens` is `{aim,shake,kick,fov}`. `aim` (0 to 1) moves the camera over the shoulder and slows the walk. The soakers system owns `aim` and `kick`. Vehicles own `fov`.
+- `world.lens` is `{aim,shake,kick,fov,focus}`. `aim` (0 to 1) moves the camera over the shoulder and slows the walk. The soakers system owns `aim` and `kick`. Vehicles own `fov`.
+- `world.conversation` publishes `lens.focus` as a world point `{x,y,z}` while framing nearby job speakers. The HUD can step back while it is set. Moving, looking, changing view or ending the conversation clears it immediately, even while the camera eases back. Radio calls and moving objectives keep the ordinary camera.
+- On approach the follow camera can lift to see past the player's shoulder. During a briefing it chooses a clear angle for the whole group, rechecks it when the aspect ratio changes and holds it while the player answers. The player's movement heading and input angles stay independent of this framing. The caption clock drives speech gestures. With reduced motion the shot is steady.
+- Ordinary guest conversations use `canMeet(journey)` in `encounter.js`. In follow view, reach is measured from the walker. Both the walker and camera need a clear line to the guest. A job, game, pursuit, fight or held weapon action takes priority. A reunion checks the saved guest location before resetting the walker. Leaving a normal conversation preserves the selected camera and position.
+- Blocked cells can mark a trunk with bit 14. The soft follow camera can look past those trunks while the normal height, movement, sight and navigation queries still use the physical obstacles. Only a trunk in the line between the follow camera and the player fades.
+- `directions.js` selects water routes for the launch and jet skis. A route across land and water returns `transfer` and the next pier in `gate`. Its field is rebuilt when the travel mode, island, destination coordinates, type or interaction range changes. The radar clips the last visible segment to the rim.
+- An in-person start within .48 units starts the briefing with the same press. Phone starts and restored checkpoints wait for an interaction at the giver. The same range applies to that interaction.
+- A briefing can start during the last step of a sprint. After movement input stops, the camera waits up to .45 seconds for speed to fall below .035. Dialogue and input keep running. Turning or walking away cancels the pending shot.
+- In an `identify` step, the closest eligible person gets the prompt. After the first clue, the route, ring and interaction all use the person named by `who`. The clue lasts until the step ends or restarts.
+- `world.byId.jobs.current.recording` is `{name,rolling,left}` inside one of Kit’s recording circles, otherwise null. The recorder reads the hold step’s timer and never requests microphone access. Time left rounds up to whole seconds. The HUD announces changes of state and keeps the countdown separate from deadline alarms.
+- `landmarkLevels(journey)` locates the fountain, the garden waterfalls and the Sky Wheel loading platform. Terrain samples along each path reduce sound behind a bank. The wheel triggers one roller per cabin crossing. These sounds use the existing ambience bus.
 - `world.pace` optionally scales walking speed. Each source of slowdown keeps its own `paceFactor(world)` from `island-pace.js`. Call the returned function with the factor and call it with no argument on release or exit. The product stays zero while any source holds the player still.
 - `journey.push` is an external velocity `{x,z}` that fades out. Use it for shoves.
 
@@ -89,6 +99,10 @@ Hard impacts reduce throttle by up to 32 percent. Parking repairs a ride within 
 
 Bind space faces -z, and 1 unit is the person's height. A positive `rx` on an arm raises it forward. The player uses the same hook: set `journey.act`. Chain rather than replace: several systems share it.
 
+The job system fits carried items in `job-carry.js`. Set the grip height and half span on the model in metres. A zero span leaves the left arm free. `reach` moves each wrist to the same grip in bind space for the player and the cast. A cast attachment divides out the spine transform because the puppet applies it after posing. The generator uses floor height at the cart. The recorder tips towards the source so the player can see the display. Aiming or firing puts cargo away until the hands are free. The generator follows the floor at the axle and receives a contact shadow. Nearby guests clear a path around the cart.
+
+During a recording the hand model gets its own display. The two channels use the same source positions, panning and obstruction as Island sounds. They work without an audio context. A stop, pause or end of take updates the lamp immediately. The display releases its geometry on drop. A waiting pickup and the runner’s prop keep their shared model.
+
 `world.guests.around(x,z,radius,y)` lists crowd members near a point. `guests.borrow(id)` hides one and returns a look plus position to pass to `spawn`. `guests.giveBack(id)` restores them. Give people back only when their spot is out of view, or walk them home first.
 
 ## Events
@@ -107,6 +121,7 @@ Bind space faces -z, and 1 unit is the person's height. A positive `rx` on an ar
 | `heat` | `stars,previous` | heat |
 | `busted`, `evaded` | `x,z,fine?` | heat |
 | `job` | `id,state (offered,started,step,done,failed),title,objective,reward` | jobs |
+| `switch` | `x,z` of the handle pressed | jobs |
 | `cue` | `id (dark,backup,show,credits,clear),job,ending?,end?` | jobs |
 | `ending` | `id,first` | jobs |
 | `incident` | `id,state (started,step,done,failed,gone),title,objective,reward?` | incidents |
@@ -133,6 +148,20 @@ Bind space faces -z, and 1 unit is the person's height. A positive `rx` on an ar
 | `jobs` | K | View | Phone with jobs, games and vehicles |
 
 E stays the one button for using, entering and leaving. Existing keys keep working on foot: Space jump, G dance, C camera, M passport, V sounds, P photo, T talk, J friends, Escape.
+
+### Switch puzzles
+
+Each bit of a circuit represents a lamp. Pressing a post toggles the outputs in its `links` mask and moves only that handle. `current.circuit` supplies the letters, live lamps, goal and short instruction for the HUD. Both the board and screen reader describe the change. Starting at the goal, a breadth-first search computes the fewest flips needed from each reachable configuration. The radar points to one switch that reduces this distance. The nearest post in reach still gets the prompt. On the last flip the route clears before another input can arrive.
+
+Stage entrances in Free Roam wait for the job to finish. This prevents an interaction near a stage switch from taking the player out of the mission. The music controls are still available.
+
+### Carnival booths
+
+The five booths use the throwing lines and footprints in `routes.js`. Starting a round faces the player towards the target. The camera keeps the board in view until the player looks around, zooms, aims or switches perspective. The interaction button leaves the game. An old prompt can only close the round that created it.
+
+Throwing games allow 0.3 seconds to release the approach stick. Stepping away releases the borrowed equipment. The water gallery lends a blaster to someone with empty hands or an empty tank. Players with water can move and aim within the gallery. Dance-Off reads the four movement directions as steps and restores the previous pace when it ends.
+
+Scoring and payment happen on the input, independently of frame rate. `game-throws.js` advances the shot and schedules the impact sound. The results card waits for the final throw to finish. Leaving, starting a new round or being knocked down clears the camera and the active equipment.
 
 ## Tone
 

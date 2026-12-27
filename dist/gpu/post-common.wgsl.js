@@ -11,7 +11,7 @@ struct Settings{
   look:vec4f,    // exposure, colour fringes, grain, 1 with motion blur
   air:vec4f,     // haze, nightfall, 1 to add the atmosphere here, wall clock
   tune:vec4f,    // sharpness, streaks, bloom, seed of the grain
-  valid:vec4f,   // 1 if the last image exists, 1 if the last depth exists, 0, frame number
+  valid:vec4f,   // previous image, previous depth, nearest in-focus face, frame number
 }
 @group(0) @binding(0) var<uniform> frame:Frame;
 @group(0) @binding(1) var<uniform> post:Settings;

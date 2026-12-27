@@ -119,6 +119,20 @@ const recipes={
     const o=tone(),b=band();
     return t=>.7*o(118+60*exp(-40*t))*exp(-25*t)+.6*b(r(-1,1),760,.3)*(exp(-90*t)+(t>.07?.7*exp(-110*(t-.07)):0));
   },1.6],
+  // A thin can chatters on a wooden shelf. The striker has a much
+  // longer decay and two slightly different modes in its brass shell.
+  tin:[.55,3,r=>{
+    const f=r(1.84,2.23)*1000,b=band(),again=r(.125,.21);
+    const ring=t=>t<0?0:(sin(t*TAU*f)+.51*sin(t*TAU*f*1.53))*exp(-37*t)+
+      b(r(-1,1),1320,.36)*exp(-61*t);
+    return t=>ring(t)+.45*ring(t-again)+.27*ring(t-again*1.51);
+  },1.6],
+  brass:[1.92,1,r=>{
+    const b=band();
+    return t=>.63*b(r(-1,1),3200,.57)*exp(-63*t)+
+      (.53*sin(TAU*691*t)+.38*sin(TAU*694.2*t))*exp(-2.3*t)+
+      .32*sin(TAU*1792*t)*exp(-4.7*t)+.15*sin(TAU*2883*t)*exp(-7.8*t);
+  }],
   horn:[.58,1,()=>{
     const a=tone(reed),b=tone(reed),f=lowpass();
     return t=>f(a(349)+b(440),.3)*swell(t,.012)*(1-clamp((t-.44)/.13));
@@ -382,6 +396,7 @@ export function effectsAudio(world){
       if(id==='backup'){play('click',.4);play('started',.45,{delay:.2})}
       if(id==='show'){play('medal',.52);world.sounds?.rally?.()}
     },
+    switch:e=>play('click',.44,at(e)),
     punch:e=>play('whoosh',.24*force(e),at(e)),
     hit:e=>play('punch',.62*force(e,.5,.5),at(e)),
     block:e=>play('slap',.46,at(e)),
@@ -402,6 +417,19 @@ export function effectsAudio(world){
     horn:e=>play(horns[e.kind??e.vehicle?.kind]??'horn',.34,at(e,{reach:1.8,gap:.2,variant:0})),
     skid(e){sliding=.16;slideAt.x=e.x;slideAt.z=e.z},
     splash:e=>play('plunge',.62*force(e,.4),at(e,{reach:1.4,gap:.3})),
+    carnival(e){
+      // The animator emits these at release or contact, even when the
+      // final score has already been awarded.
+      switch(e.kind){
+        case 'throw':play('whoosh',.17,at(e,{speed:1.25}));break;
+        case 'strike':play('thunk',.53,at(e,{speed:.82}));break;
+        case 'brass':play('brass',.35,at(e));break;
+        case 'tin':play('tin',.41,at(e));break;
+        case 'miss':play('thunk',.24,at(e));break;
+        case 'net':play('whoosh',.32,at(e,{speed:1.73}));break;
+        case 'rim':play('tin',.28,at(e,{speed:.68}));break;
+      }
+    },
     heat(e){
       if(e.stars>(e.previous??0)){
         play('star',.4,{variant:clamp(e.stars-1,0,4)});

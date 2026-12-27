@@ -26,6 +26,7 @@ export const timber=c=>paint(c,4);
 export const crystal=(c,g=.12)=>paint(c,5,g);
 export const paving=c=>paint(c,6);
 export const stone=c=>paint(c,7);
+export const canvasPanel=c=>paint(c,26,0,1);
 export const video=(c,phase=0)=>paint(c,8,1,phase);
 export const lamp=lit(0xffcf75,1.85), linen=0xf4e5c6, black=0x171727;
 export const brass=alloy(0xd38a39), gold=alloy(0xfac16a,.03), copper=alloy(0xa95326);
@@ -87,9 +88,13 @@ export class Batch {
       c[j+1]=Math.min(255,g*(H?H[i+1]:1));
       c[j+2]=Math.min(255,b*(H?H[i+2]:1));
       m[j]=type;
-      if(type>=16&&type<=19){
+      if(type>=16&&type<=19||type===26&&phase){
         const uv=geo.attributes.uv.array,k=i*2/3;
-        m[j+1]=Math.round(255*clamp(uv[k]));m[j+2]=Math.round(255*clamp(uv[k+1]));
+        m[j+1]=Math.round(255*clamp(uv[k]));
+        // Reserve zero for the hammock. The rest of the byte is weft
+        // distance on canvas, even when the same panel is used twice.
+        const start=type===26?1:0;
+        m[j+2]=start+Math.round((255-start)*clamp(uv[k+1]));
       }else if(type===13){
         // The arched video walls use local panel coordinates.
         m[j+1]=Math.round(255*clamp(.5+x/em));
@@ -179,7 +184,16 @@ export class Form {
   // Parametric patches share normals between neighbors. Their functions may
   // return an optional monochrome vertex tint in component four.
   patch(c,nx,ny,fn,flip=false){
-    this.put(patchGeometry(nx,ny,fn,flip),c);
+    const geo=patchGeometry(nx,ny,fn,flip);
+    if(c[1]===26&&c[3]){
+      const uv=new Float32Array((nx+1)*(ny+1)*2);
+      for(let j=0,i=0;j<=ny;j++)for(let k=0;k<=nx;k++){
+        uv[i++]=k/nx;uv[i++]=j/ny;
+      }
+      geo.setAttribute('uv',new T.BufferAttribute(uv,2));
+    }
+    this.put(geo,c);
+    return geo;
   }
   flare(x,y,z,c=0xffaa48,size=.45,opacity=.85,pulse=0){
     this.batch.flashes.push([...this.point(x,y,z),...rgb(c),size,opacity,pulse]);

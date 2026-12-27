@@ -10,6 +10,13 @@ import {phoneUI} from './phone.js';
 const $=id=>document.getElementById(id);
 const finite=(v,otherwise=0)=>Number.isFinite(v)?v:otherwise;
 const round=Math.round;
+const stallControls={
+  hoops:{icon:'basketball',label:'Shoot a basket',verb:'shoot'},
+  cans:{icon:'baseball',label:'Throw a ball',verb:'throw'},
+  bell:{icon:'mallet',label:'Swing the mallet',verb:'swing'},
+  ducks:{icon:'aim',label:'Splash a target',verb:'splash'},
+  danceoff:{icon:'dance',label:'Follow the arrows'}
+};
 export const count=n=>round(finite(n)).toLocaleString('en-US');
 export const kmh=speed=>round(Math.abs(finite(speed))*28.8);
 export function countdown(seconds){
@@ -19,6 +26,20 @@ export function countdown(seconds){
 export const isPlayer=(world,p)=>p!=null&&(p===world.player||p===world.journey||p==='player');
 export const toolIcon=(tool={})=>/hands|fist|none/.test(tool.id+' '+tool.kind)?'fist':
   /balloon/.test(tool.id+' '+tool.kind)?'balloon':/bubble/.test(tool.id+' '+tool.kind)?'bubbles':/cannon|hose/.test(tool.id)?'hose':'soaker';
+
+// The dashed circle and arrows carry the geometry. Retain distances and
+// bearings for players who can't see the radar or have disabled that layer.
+export function securityCue(a,j,power){
+  const exit=a?.exits?.[0]?.label,area=a?.area;
+  const inside=area&&Math.hypot(j.x-area.x,j.z-area.z)<area.r;
+  const what={noticed:'Watching you',chase:'Lose them',searching:inside?'Leave the circle':'Stay hidden'}[a?.state];
+  const light=power==='dark'?'Blackout':power==='backup'?'Backup power':'';
+  const coat=a?.disguised>0?'Disguise '+countdown(a.disguised):'';
+  const caption=[light,what,what&&a.state!=='noticed'&&exit,coat].filter(Boolean).join(' · ');
+  const description=[light,what&&'Security · '+what,area&&'Search circle '+round(area.r*8)+' m radius',
+    what&&exit&&'Exit to the '+exit,coat].filter(Boolean).join('. ');
+  return {caption,description,key:[light,what,!!coat].join('|')};
+}
 
 // Read every system into one plain, reused object.
 export function readHud(world,out={}){
@@ -57,9 +78,13 @@ export function readHud(world,out={}){
     progress:ring.opponent?.health,total:ring.opponent?.max
   }:null),incident=byId.incidents?.active,task=job||game||incident;
   out.task=job?'job':game?'game':incident?'incident':null;
+  out.stall=!job&&game&&Object.hasOwn(stallControls,game.id)?game.id:'';
+  if(out.stall&&(out.stall!=='ducks'||!(t?.level>0)))out.wet=false;
   out.contract=!!(job?.contract||byId.jobs?.active?.def?.contract);
   out.title=task?.title??'';
   out.failed=job?.state==='failed';
+  out.recording=out.failed?null:job?.recording??null;
+  out.circuit=out.failed?null:job?.circuit??null;
   out.objective=(out.failed&&job.reason)||(task?.objective??task?.prompt??'');
   out.timer=Number.isFinite(task?.timer)?task.timer:null;
   out.elapsed=!!task?.elapsed;
@@ -70,24 +95,61 @@ export function readHud(world,out={}){
   out.progress=task?.progress==null?null:finite(task.progress);
   out.cargo=Number.isFinite(job?.cargo)?clamp(job.cargo):null;
   out.options=job?.options?.length?job.options:null;
-  out.target=out.failed?null:task?.target??(out.task==='incident'?incident:null);
+  out.target=out.failed||out.recording?null:task?.target??(out.task==='incident'?incident:null);
   out.aim=finite(world.lens?.aim);
   const combo=byId.brawl?.combo;
   out.combo=finite(combo?.count??combo);
+  const b=byId.brawl;
+  out.fighting=!!b?.fighting;
+  out.foe=null;
+  if(out.fighting&&!ring?.active){
+    const target=b.target;
+    let nearest=Infinity;
+    for(const f of b.opponents??[]){
+      if(f.down||f.health<=0)continue;
+      const d=f.body===target?-1:Math.hypot(f.x-j.x,f.z-j.z);
+      if(d<nearest){nearest=d;out.foe=f}
+    }
+  }
   return out;
 }
 
-// Where a world position lands on a canvas of w by h pixels. Behind the
-// camera, the result points to the closest side.
+// Behind the camera the marker sweeps around the lower edge. A goal
+// directly behind us should not flip from far left to far right.
 export function project(camera,x,y,z,w,h,out={}){
   const v=camera.matrixWorldInverse.elements,p=camera.projectionMatrix.elements;
   const ex=v[0]*x+v[4]*y+v[8]*z+v[12],ey=v[1]*x+v[5]*y+v[9]*z+v[13],ez=v[2]*x+v[6]*y+v[10]*z+v[14];
   out.ahead=ez<-.01;
-  const d=out.ahead?-ez:1;
-  const u=out.ahead?p[0]*ex/d-p[8]:Math.sign(ex||1)*4,t=out.ahead?p[5]*ey/d-p[9]:-1.6;
+  const d=out.ahead?-ez:Math.max(.01,Math.hypot(ex,ez));
+  const u=out.ahead?p[0]*ex/d-p[8]:2*ex/d,t=out.ahead?p[5]*ey/d-p[9]:-2*Math.max(.01,ez)/d;
   out.x=(u*.5+.5)*w;out.y=(.5-t*.5)*h;
   out.inside=out.ahead&&Math.abs(u)<.9&&t>-.76&&t<.78;
   return out;
+}
+
+// One visible row for each side of the puzzle and one spoken summary.
+// The panel only changes when the wiring changes.
+export function renderSwitchboard(panel,board){
+  panel.hidden=!board;
+  if(!board){panel.replaceChildren();return}
+  function row(title,lit){
+    const group=document.createElement('b');
+    group.textContent=title;
+    for(const letter of board.letters){
+      const lamp=document.createElement('i');
+      lamp.textContent=letter;
+      if(lit.includes(letter))lamp.classList.add('lit');
+      group.append(lamp);
+    }
+    return group;
+  }
+  panel.replaceChildren(row('On',board.lit),row('Goal',board.goal));
+  const lamps=v=>v.length===1?'lamp '+v:'lamps '+v.split('').join(', ');
+  const lit=board.lit?'Power is on for '+lamps(board.lit)+'.':'All lamps are off.';
+  const goal=board.goal?'Light '+lamps(board.goal)+'.':'Turn off all lamps.';
+  const status=lit+' '+(board.lit===board.goal?'Circuit complete.':goal);
+  panel.setAttribute('aria-label',status);
+  return status;
 }
 
 const awards={
@@ -96,12 +158,10 @@ const awards={
 };
 // Shown once each, when they first make sense: keyboard, touch, controller.
 const hints={
-  fists:['{f} or left click to punch · {q} to block or dodge','Tap the fist to punch · Use the shield to block','{f} to punch · {q} to block or dodge'],
+  fists:['{f} Punch · {q} Block','Fist to punch · Shield to block'],
   soaker:['Hold {f} or left click to spray · {x} or right click to aim · {r} to pump','Hold to spray and slide to steer · Use the crosshair to aim','{f} to spray · {x} to aim · {r} to pump'],
   dry:['Running dry. Hold {r} at a blue drop on the map to refill','Running dry. Hold the drop button at a blue drop on the map','Running dry. Hold {r} at a blue drop on the map'],
-  heat:['Security is after you. Break their line of sight until the stars go out'],
-  ride:['{w} and {s} to drive · {space} for the handbrake · {h} for the horn · {e} to get out','Push the stick to drive · Use the gold button to get out','{f} and {x} to drive · {space} for the handbrake · {shift} for the horn'],
-  job:['Follow the gold marker · {k} opens the phone to give up or try again','Follow the gold marker · Open the phone to give up or try again','Follow the gold marker · {k} opens the phone'],
+  ride:['{w} and {s} to drive · {space} for the handbrake · {h} for the horn','Push the stick to drive','{f} and {x} to drive · {space} for the handbrake · {shift} for the horn'],
   sound:['{v} turns on the island sounds','Open More actions and tap the speaker for island sounds','{v} turns on the island sounds']
 };
 const counters=['punches','knockouts','soaked','balloons','crimes','busted','evaded','crashes','stunts','air','topSpeed','earned','spent','drives','jobs','games'];
@@ -113,14 +173,14 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   const saved=storage?.get('tally');
   for(const k of counters)if(saved&&Number.isFinite(saved[k])&&saved[k]>0)stats[k]=saved[k];
   const el={};
-  for(const id of ['awareness','lowHealth','hurt','reticle','beacon','vitals','healthArc','staminaArc','objective','callout','stars','cash','tool',
+  for(const id of ['opponent','awareness','lowHealth','hurt','reticle','beacon','interact','vitals','healthArc','staminaArc','objective','switchboard','callout','stars','cash','tool',
     'water','pressure','speedo','speedArc','toolStrip','spoken','card','verdict','bulletin','alarm','options','radar','roamHud','moreTools'])el[id]=$(id);
   const task={mark:el.objective.children[0],title:el.objective.querySelector('strong'),text:el.objective.querySelector('span'),
     time:el.objective.querySelector('time'),bar:el.objective.querySelector('progress')};
   let bound=null,active=false,last=0,purse=null,delta=0,deltaTimer,entered=0,combo=0,comboAt=0,health=1,tookFrom=null;
   let lastTarget=null,targetAt=0,scanAt=0,hitAt=0,onTarget=false,savedAt=0,tipAt=0,taskKey='',wedge=0,struck=0;
   const waitingTips=[],news=[],lines=[];
-  let newsTimer=0,lineTimer=0,cardTimer=0,dialogue=false;
+  let newsTimer=0,lineTimer=0,cardTimer=0,afterShot=null,dialogue=false,spokenLine=null,started=0;
 
   // Touch the page only when a value really changes.
   const put=(key,value,apply)=>{if(shown[key]!==value){shown[key]=value;apply(value)}};
@@ -159,18 +219,22 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     waitingTips.push(id);
   }
   function showTip(now){
-    if(!waitingTips.length||now<tipAt||state.down||state.task||el.verdict.classList.contains('on'))return;
-    const id=waitingTips.shift(),[keys,touch=keys,pad=keys]=hints[id];
-    tip(document.body.classList.contains('gamepad')?hint(pad,true):matchMedia('(pointer:coarse)').matches?touch:hint(keys));
+    if(state.down||state.talking||el.verdict.classList.contains('on'))return;
+    if(state.fighting?state.wet||seen.has('fists'):!waitingTips.length||now<tipAt||state.task||state.stars)return;
+    const id=state.fighting?'fists':waitingTips.shift(),[keys,touch=keys,pad=keys]=hints[id];
+    if(id==='ride'&&!state.riding||id==='dry'&&state.water>=.14)return;
+    tip(document.body.classList.contains('gamepad')?hint(pad,true):matchMedia('(pointer:coarse)').matches?touch:hint(keys),id==='fists');
     tipAt=now+9000;
     seen.add(id);storage?.set('hints',[...seen]);
   }
 
   // Centre stage: a card for results, a dark screen when the player loses.
-  function card(kicker,title,detail,mood='gold',ms=3800){
+  function card(kicker,title,detail,mood='gold',ms=3800,score=false){
+    afterShot=null;
     const [k,t,d]=el.card.children;
     text(k,kicker);text(t,title);text(d,detail);
     el.card.dataset.mood=mood;
+    el.card.classList.toggle('score',score);
     clearTimeout(cardTimer);
     restart(el.card,'on');
     cardTimer=setTimeout(()=>el.card.classList.remove('on'),ms);
@@ -180,6 +244,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     const [title,detail]=awards[kind],[t,d]=el.verdict.children;
     text(t,title);text(d,detail(e));
     el.verdict.dataset.kind=kind;
+    afterShot=null;
     el.card.classList.remove('on');
     reveal(el.verdict,ms);
     announce(title+'. '+detail(e),true);
@@ -193,7 +258,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   }
   // Subtitles take turns. A new urgent line never waits behind more than two.
   function endDialogue(){
-    clearTimeout(lineTimer);lineTimer=0;dialogue=false;
+    clearTimeout(lineTimer);lineTimer=0;dialogue=false;spokenLine=null;
     lines.length=0;el.spoken.classList.remove('on');
   }
   function say(e){
@@ -205,7 +270,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     }
     lines.push(e);
     if(lines.length>3)lines.splice(0,lines.length-3);
-    if(!lineTimer)speak();
+    if(!lineTimer&&!spokenLine)speak();
   }
   function speak(){
     const e=lines.shift();
@@ -215,13 +280,19 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     text(words,e.text);
     el.spoken.classList.toggle('radio',!!e.radio);
     el.spoken.classList.add('on');
-    lineTimer=setTimeout(speak,1000*clamp(finite(e.seconds,1.4+e.text.length*.052),1.2,9));
+    // A long frame or an open phone must not outlast the words. The job
+    // already times its own lines, including skips and pauses.
+    spokenLine=dialogue&&world()?.byId.jobs?.active?.talk?.line;
+    if(!spokenLine)lineTimer=setTimeout(speak,1000*clamp(finite(e.seconds,1.4+e.text.length*.052),1.2,9));
   }
 
   // One tile per tool, or a compact answer to a job's question.
+  function ownedTools(w){
+    const s=w.byId.soakers,available=s?.tools;
+    return (Array.isArray(available)?available:available?.call(s)??[]).filter(t=>t&&t.owned!==false&&!t.locked);
+  }
   function drawTools(w,selected){
-    const s=w.byId.soakers;
-    const all=(Array.isArray(s?.tools)?s.tools:s?.tools?.()??[]).filter(t=>t&&t.owned!==false&&!t.locked);
+    const all=ownedTools(w);
     if(all.length<2)return false;
     const key=all.map(t=>t.id+round(20*(t.capacity>0?finite(t.level)/t.capacity:finite(t.level)))).join()+selected;
     put('strip',key,()=>{
@@ -273,7 +344,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       announce((e.amount>0?'Earned ':'Paid ')+count(Math.abs(e.amount))+(e.reason?' · '+e.reason:'')+'. Balance '+count(w.cash));
     });
     w.on('hit',e=>{
-      if(at(e)){tookFrom=e;struck=performance.now();suggest('fists')}
+      if(at(e)){tookFrom=e;struck=performance.now()}
       else if(by(e)){
         add('punches');hitAt=performance.now();
         const now=performance.now();
@@ -293,7 +364,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     w.on('busted',e=>{add('busted');verdict('busted',e,3400)});
     w.on('evaded',()=>{add('evaded');card('Security','You lost them','Stay out of trouble for a while','mint',3000)});
     w.on('heat',e=>{
-      if(e.stars>finite(e.previous)){suggest('heat');announce('Security level '+e.stars+' of 5',true)}
+      if(e.stars>finite(e.previous))announce('Security level '+e.stars+' of 5',true);
       else if(!e.stars)announce('Security has given up');
     });
     w.on('tool',e=>{
@@ -324,6 +395,9 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       if(item){callout('Upgrade fitted',item.title);announce(item.title+' · '+item.detail)}
     });
     w.on('payout',e=>{payout=e});
+    // The last flip can finish the step before the next rendered frame.
+    // Announce the new lamps while the board is still the current task.
+    w.on('switch',()=>circuitPanel(w.byId.jobs?.current?.circuit));
     w.on('incident',e=>{
       if(w.byId.jobs?.running)return;
       if(e.state==='started'||e.state==='step')announce(e.title+' · '+e.objective);
@@ -332,36 +406,66 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       else if(e.state==='gone')callout('Incident over',e.title);
     });
     w.on('job',e=>{
-      if(dialogue&&['done','failed'].includes(e.state))endDialogue();
+      if(dialogue&&(['done','failed'].includes(e.state)||e.state==='step'&&!w.byId.jobs?.active?.talk?.active))endDialogue();
       const contract=e.contract||w.byId.jobs?.active?.def?.contract||
         e.state!=='step'&&w.byId.jobs?.list?.().some(o=>o.id===e.id&&o.contract);
       const kind=contract?'Contract':'Job';
       const paid=e.state==='done'&&payout?.job===e.id?payout.amount:e.reward;
       const pay=paid?'+'+count(typeof paid==='object'?paid.cash??0:paid):'';
       if(e.state!=='step')payout=null;
-      if(e.state==='started'){card(kind,e.title??'',e.objective??'','gold',3200);suggest('job')}
-      else if(e.state==='step')announce(e.objective??'');
-      else if(e.state==='done'){add('jobs');card(kind+' complete',e.title??'',pay,'gold',4600)}
-      else if(e.state==='failed')card(kind+' failed',e.title??'',e.reason??w.byId.jobs?.current?.reason??e.objective??'','coral',4200);
+      // Input can finish a job between renders. Retire the old prompt,
+      // directions and choices in the same turn as the result.
+      if(e.state==='done'||e.state==='failed'){
+        el.interact.hidden=true;
+        flag(el.beacon,'on',false);
+        state.target=state.options=null;
+        if(lastTarget){lastTarget=null;setObjective(null)}
+        put('options','',()=>{el.options.hidden=true;el.options.replaceChildren()});
+        if(!w.byId.jobs?.current)put('task',false,()=>{el.objective.hidden=true});
+        taskKey='';
+      }
+      started=0;
+      if(e.state==='started'){
+        afterShot=null;
+        el.card.classList.remove('on');
+        started=e.resumed?0:performance.now()+2400;
+        announce(kind+(e.resumed?' resumed. ':' started. ')+e.title+'. '+e.objective);
+      }else if(e.state==='step')announce(e.objective??'');
+      else if(e.state==='done'){add('jobs');card(kind+' complete',e.title??'',pay,'gold',3200)}
+      else if(e.state==='failed'){
+        const reason=e.reason??w.byId.jobs?.current?.reason??e.objective??'';
+        if(w.byId.jobs?.current)announce(kind+' failed. '+reason,true);
+        else if(reason!=='Left Free Roam')card(kind+' ended',e.title??'',reason,'coral',2600);
+      }
     });
     w.on('game',e=>{
+      const booth=Object.hasOwn(stallControls,e.id);
       if(/^(start|started)$/.test(e.state)){
+        afterShot=null;
         // The ref already announces the bout. Keep the centre clear for the first punch.
-        if(e.id!=='boxing')card('Game on',e.title??w.byId.games?.current?.title??'','','violet',1700);
+        if(booth){
+          el.card.classList.remove('on');
+          announce([e.title,stallHint(e.id),w.byId.games?.current?.objective].filter(Boolean).join('. '));
+        }else if(e.id!=='boxing')card('Game on',e.title??w.byId.games?.current?.title??'','','violet',1700);
         return;
       }
       if(!/^(done|finish|finished|won|over|end|ended|complete|failed|lost)$/.test(e.state))return;
       add('games');
-      const best=e.best!=null&&e.score!=null&&e.best===e.score;
-      card(best?'New personal best':/fail|lost/.test(e.state)?'So close':'Final score',e.title??w.byId.games?.current?.title??'',
+      const best=e.improved??(e.best!=null&&e.score!=null&&e.best===e.score);
+      const prize=e.reward?'+'+count(e.reward):booth?(e.medal?'Prize refills soon':'Reach bronze to earn coins'):'';
+      const show=()=>card(best?'New personal best':/fail|lost/.test(e.state)?'So close':'Final score',e.title??w.byId.games?.current?.title??'',
         [e.score!=null?'Score '+(typeof e.score==='number'?count(e.score):e.score):'',e.medal?e.medal[0].toUpperCase()+e.medal.slice(1)+' medal':'',
-          e.reward?'+'+count(e.reward):''].filter(Boolean).join(' · '),/fail|lost/.test(e.state)?'coral':'violet',4400);
+          prize].filter(Boolean).join(' · '),/fail|lost/.test(e.state)?'coral':'violet',4400,booth);
+      // Scores and rewards are already saved. Leave the target visible
+      // until the simulated throw has landed, including in slow frames.
+      if(booth&&w.byId.games?.stalls?.busy)afterShot=show;
+      else show();
     });
     w.on('collect',e=>{
       callout((e.kind?e.kind[0].toUpperCase()+e.kind.slice(1):'Found')+(e.total?' '+e.count+' / '+e.total:''),e.count===e.total&&e.total?'All found':'Collected',2400);
       announce((e.kind||'Item')+' '+(e.count??'')+(e.total?' of '+e.total:'')+' found');
     });
-    w.on('buy',e=>{callout('Yours now',e.title??{outfit:'New outfit',paint:'Fresh paint',upgrade:'Upgrade fitted',property:'A place of your own'}[e.kind]??'',2400)});
+    w.on('buy',e=>{delete shown.inventory;callout('Yours now',e.title??{outfit:'New outfit',paint:'Fresh paint',upgrade:'Upgrade fitted',property:'A place of your own'}[e.kind]??'',2400)});
     w.on('venue',e=>{
       const name=w.byId.island?.venues?.find(v=>v.id===e.id)?.name??e.id;
       callout(name,e.control,2600);announce(name+' · '+e.control);
@@ -407,10 +511,14 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   function drawGoal(w,now){
     const t=state.target,j=w.journey,camera=renderer?.()?.camera;
     const far=t?Math.hypot(t.x-j.x,t.z-j.z):0;
-    const on=!!t&&!!camera&&Number.isFinite(t.x)&&Number.isFinite(t.z)&&far>(state.task==='job'?.1:.3);
-    flag(el.beacon,'on',on);
-    if(!on)return;
+    const reached=w.offer?.speaker??w.offer?.switchPost;
+    const arrived=t&&reached&&t.x===reached.x&&t.z===reached.z;
+    const on=!!t&&!!camera&&!arrived&&Number.isFinite(t.x)&&Number.isFinite(t.z)&&far>(state.task==='job'?.1:.3);
+    if(!on){flag(el.beacon,'on',false);return}
+    // On a restored checkpoint the HUD can still be hidden on the
+    // first frame. A zero-radius projection would put the arrow at (0,0).
     const W=el.roamHud.clientWidth,H=el.roamHud.clientHeight;
+    if(!W||!H){flag(el.beacon,'on',false);return}
     const y=Number.isFinite(t.y)?t.y:Math.max(w.field?.floor?.(t.x,t.z)??0,.02);
     project(camera,t.x,y+.33,t.z,W,H,goal);
     const cx=W/2,cy=H*.47,rx=Math.min(W*.37,430),ry=Math.min(H*.25,240);
@@ -422,6 +530,8 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       x=cx+rx*Math.cos(a);Y=cy+ry*Math.sin(a);
       turn=Math.atan2(Y-cy,x-cx)+Math.PI/2;
     }
+    if(!Number.isFinite(x+Y)){flag(el.beacon,'on',false);return}
+    flag(el.beacon,'on',true);
     flag(el.beacon,'edge',!inside);
     el.beacon.style.transform='translate('+x.toFixed(1)+'px,'+Y.toFixed(1)+'px)';
     put('goalTurn',turn.toFixed(2),v=>el.beacon.style.setProperty('--turn',v+'rad'));
@@ -431,39 +541,67 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   // because a new destination costs a search of the whole island.
   function route(now){
     const t=state.target;
-    if(!t){if(lastTarget){lastTarget=null;setObjective(null)}return}
-    if(!Number.isFinite(t.x)||!Number.isFinite(t.z))return;
-    if(lastTarget&&(Math.hypot(t.x-lastTarget.x,t.z-lastTarget.z)<.4||
-      now-targetAt<2500&&lastTarget.title===state.title&&Math.hypot(t.x-lastTarget.x,t.z-lastTarget.z)<3))return;
-    lastTarget={x:t.x,z:t.z,title:state.title};targetAt=now;
+    if(!t||!Number.isFinite(t.x)||!Number.isFinite(t.z)){
+      if(lastTarget){lastTarget=null;setObjective(null)}
+      return;
+    }
+    if(lastTarget&&lastTarget.title===state.title&&lastTarget.sea===!!t.sea){
+      const moved=Math.hypot(t.x-lastTarget.x,t.z-lastTarget.z);
+      if(!moved||lastTarget.step===state.objective&&(moved<.12||now-targetAt<1800&&moved<3))return;
+    }
+    lastTarget={x:t.x,z:t.z,title:state.title,step:state.objective,sea:!!t.sea};targetAt=now;
     setObjective({x:t.x,z:t.z,sea:t.sea,name:state.title});
   }
 
-  function drawTask(w){
-    const on=!!state.task;
-    put('task',on,v=>{el.objective.hidden=!v});
-    if(!on){taskKey='';return}
-    put('taskKind',state.task+state.failed+state.contract,()=>{
-      el.objective.dataset.mood=state.failed?'coral':state.task==='incident'?'mint':state.task==='job'?'gold':'violet';
-      task.mark.innerHTML=icon(state.contract?'flag':state.task==='incident'?'alert':state.task==='job'?'jobs':'games',21);
+  function stallHint(id){
+    const pad=document.body.classList.contains('gamepad'),touch=!pad&&matchMedia('(pointer:coarse)').matches;
+    if(id==='danceoff')return pad||touch?'Left stick':hint('{w} {a} {s} {d}');
+    return (touch?'Tap':labelFor('f',pad))+' to '+stallControls[id].verb;
+  }
+  function circuitPanel(board){
+    const key=board?[board.letters,board.lit,board.goal].join('/'):'';
+    put('switches',key,()=>{
+      const status=renderSwitchboard(el.switchboard,board);
+      if(status)announce(status);
     });
-    text(task.title,(state.contract?'Contract · ':state.task==='incident'?'Incident · ':'')+state.title);
-    let detail=state.objective;
-    if(state.timing)detail=(document.body.classList.contains('gamepad')?labelFor('f',true):matchMedia('(pointer:coarse)').matches?'Tap attack':labelFor('f'))+' · '+detail;
-    if(state.failed)detail=(detail?detail+' · ':'')+(document.body.classList.contains('gamepad')?labelFor('k',true):matchMedia('(pointer:coarse)').matches?'Phone':labelFor('k'))+' to try again';
-    text(task.text,detail);
-    const key=state.title+detail;
-    if(key!==taskKey){taskKey=key;restart(el.objective,'fresh')}
-    const tally=state.total>1&&state.progress!=null?count(state.progress)+' / '+count(state.total):
-      state.score!=null?(typeof state.score==='number'?count(state.score):String(state.score)):'';
-    const time=state.failed?'':state.timer!=null?countdown(state.elapsed?Math.floor(state.timer):state.timer):'';
-    text(task.time,time&&tally?time+'  ·  '+tally:time||tally);
-    put('taskTime',!!(time||tally),v=>{task.time.hidden=!v});
-    flag(el.objective,'late',!state.failed&&!state.elapsed&&state.timer!=null&&state.timer<=10);
+  }
+  function drawTask(now){
+    const on=!!state.task;
+    circuitPanel(state.circuit);
+    put('task',on,v=>{el.objective.hidden=!v});
     put('timing',state.timing,v=>{
       if(v)el.objective.dataset.timing=v;
       else delete el.objective.dataset.timing;
     });
+    if(!on){taskKey='';return}
+    const rec=state.recording;
+    let action='';
+    if(rec)action=!rec.left?'Recorded':rec.rolling?'Recording':'Hold still';
+    put('taskKind',state.task+state.failed+state.contract+action+state.stall,()=>{
+      el.objective.dataset.mood=state.failed?'coral':state.task==='incident'||rec?.rolling?'mint':state.task==='job'?'gold':'violet';
+      const symbol=rec?(rec.left?'pulse':'check'):state.contract?'flag':state.task==='incident'?'alert':state.task==='job'?'jobs':stallControls[state.stall]?.icon??'games';
+      task.mark.innerHTML=icon(symbol,21);
+      // Announce a change of state once, never every second of a take.
+      if(rec)announce(action+' · '+rec.name);
+    });
+    const kind=state.contract?'Contract':'Job';
+    const heading=state.failed?kind+' failed':state.task==='job'&&now<started?kind+' started':
+      state.contract?'Contract':state.task==='incident'?'Incident':'';
+    text(task.title,(heading?heading+' · ':'')+state.title);
+    let detail=rec?action+' · '+rec.name:state.circuit?.text??state.objective;
+    if(state.stall)detail=stallHint(state.stall)+' · '+detail;
+    if(state.failed&&!state.options)detail+=(detail?' · ':'')+'Retrying…';
+    text(task.text,detail);
+    const key=state.title+(rec?state.objective:detail);
+    if(key!==taskKey){taskKey=key;restart(el.objective,'fresh')}
+    const tally=state.total>1&&state.progress!=null?count(state.progress)+' / '+count(state.total):
+      state.score!=null?(typeof state.score==='number'?count(state.score):String(state.score)):'';
+    const time=rec?(rec.left?rec.left+' s':''):state.failed?'':state.timer!=null?countdown(state.elapsed?Math.floor(state.timer):state.timer):'';
+    const points=state.stall&&time&&tally;
+    text(task.time,points?time+'\n'+tally+(state.score===1?' pt':' pts'):
+      time&&tally?time+'  ·  '+tally:time||tally);
+    put('taskTime',!!(time||tally),v=>{task.time.hidden=!v});
+    flag(el.objective,'late',!state.failed&&!state.elapsed&&state.timer!=null&&state.timer<=10);
     const share=state.meter??state.cargo??(state.total>0&&state.progress!=null?clamp(state.progress/state.total):
       state.progress!=null&&state.progress<=1?clamp(state.progress):null);
     put('taskBar',share!=null&&!state.failed,v=>{task.bar.hidden=!v});
@@ -487,33 +625,46 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     });
   }
 
-  function status(j){
+  function status(j,arrival){
     const w=world();
     if(!active||!w)return;
     bind(w);
+    if(afterShot&&!w.byId.games?.stalls?.busy)afterShot();
     const now=performance.now(),dt=Math.min(.2,(now-last)/1000||0);
     last=now;
     readHud(w,state);
+    state.talking=w.lens?.focus!=null;
+    put('talking',state.talking,v=>document.body.classList.toggle('talking',v));
+    const run=w.byId.jobs?.active;
+    if(spokenLine&&run?.talk?.line!==spokenLine)speak();
+    const briefing=state.talking||state.options||run?.talk?.active&&['talk','say','choose'].includes(run.data.do);
+    flag(el.roamHud,'briefing',briefing);
+    if(briefing&&el.roamHud.classList.contains('more'))extras(false);
+    if(arrival&&!state.task&&!state.fighting){
+      state.task='job';state.title=arrival.name;
+      state.objective='Meet '+arrival.person+' at the gate';
+      state.target=arrival;
+      put('intro',state.objective,announce);
+    }
     put('mail',w.byId.crew?.unread??0,n=>{
       const b=$('phoneButton');
       if(n)b.dataset.unread=n;else delete b.dataset.unread;
       b.setAttribute('aria-label',n?'Phone, '+n+' unread messages':'Phone');
     });
-    const a=state.awareness,exit=a?.exits?.[0];
-    const warning=[state.power==='dark'?'Blackout':state.power==='backup'?'Backup power':'',
-      a&&a.state!=='clear'?a.state+' · '+round(a.suspicion*100)+'% suspicion':'',
-      a?.disguised>0?'Disguise '+countdown(a.disguised):'',
-      a?.area?'Search radius '+round(a.area.r*8)+' m':'',exit?'Exit · '+exit.label:''].filter(Boolean).join('  ·  ');
-    put('warning',warning,value=>{el.awareness.hidden=!value;text(el.awareness,value)});
-    if(a)put('alert',a.state+':'+(a.disguised>0),()=>{
-      if(entered||a.state!=='clear'||a.disguised>0)announce('Security '+a.state+(a.disguised>0?', disguised':'')+(exit?', exit '+exit.label:''));
+    const a=state.awareness,{caption,description,key}=securityCue(a,j,state.power);
+    put('warning',caption,value=>{el.awareness.hidden=!value;text(el.awareness,value)});
+    const attention=round(100*finite(a?.suspicion));
+    put('described',description+(a&&a.state!=='clear'?'. Attention '+attention+' percent':''),v=>el.awareness.setAttribute('aria-label',v));
+    put('alert',key,()=>{
+      if(description)announce(description);
     });
+    put('watch',a?.state??'clear',v=>el.awareness.dataset.watch=v);
+    put('attention',attention,v=>el.awareness.style.setProperty('--attention',v+'%'));
     const first=!entered;
     if(first){entered=now;tipAt=now+8600;purse=null;health=state.health}
     // Health and breath circle the radar.
     put('health',round(state.health*100),v=>{
       el.healthArc.style.setProperty('--level',v);
-      el.vitals.setAttribute('aria-label','Health '+v+' percent');
       el.vitals.dataset.state=v<=25?'low':v<=55?'worn':'';
       if(v<=25&&health>.25)announce('Health low',true);
       el.lowHealth.style.setProperty('--fear',clamp((38-v)/38).toFixed(2));
@@ -529,6 +680,9 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       el.staminaArc.style.setProperty('--level',Math.max(0,v));
       el.vitals.classList.toggle('breathless',v<0);
     });
+    flag(el.vitals,'rested',state.health===1&&(state.stamina==null||state.stamina===1));
+    put('vitals',shown.health+':'+shown.breath,()=>el.vitals.setAttribute('aria-label','Health '+shown.health+' percent'+
+      (shown.breath<0?'':', Stamina '+shown.breath+' percent')));
     // Money rolls towards the new balance.
     if(purse==null)purse=state.cash;
     if(purse!==state.cash){
@@ -536,7 +690,6 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       if(Math.abs(state.cash-purse)<1)purse=state.cash;
     }
     put('cash',round(purse),v=>text(el.cash.children[1],count(v)));
-    if(first&&state.cash)reveal(el.cash,5200);
     // Security. The stars blink once nobody has eyes on the player.
     put('stars',state.stars*2+Number(state.searching),()=>{
       const was=shown.level??0;shown.level=state.stars;
@@ -553,12 +706,16 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       else if(was)reveal(el.stars,1400);
     });
     // The tool in hand.
-    put('tool',state.tool+state.toolName,()=>{
+    put('inventory',state.tool,()=>flag(el.roamHud,'single',ownedTools(w).length<2));
+    put('tool',state.tool+state.toolName+state.wet+state.stall,()=>{
+      const action=stallControls[state.stall];
+      if(action)el.roamHud.dataset.stall=state.stall;
+      else delete el.roamHud.dataset.stall;
       delete shown.waterLevel;
       el.tool.children[0].innerHTML=icon(state.toolIcon,24);
       text(el.tool.querySelector('strong'),state.toolName||'Bare hands');
-      $('hit').firstElementChild.innerHTML=icon(state.toolIcon,30);
-      $('hit').setAttribute('aria-label',state.wet?'Spray or throw':'Punch');
+      $('hit').firstElementChild.innerHTML=icon(action?.icon??state.toolIcon,30);
+      $('hit').setAttribute('aria-label',action?.label??(state.wet?'Spray or throw':'Punch'));
       flag(el.tool,'wet',state.wet);
       flag(el.roamHud,'wet',state.wet);
       el.roamHud.dataset.tool=state.tool;
@@ -585,17 +742,28 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     flag(el.roamHud,'riding',state.riding);
     if(moving){
       put('kmh',kmh(state.speed),v=>text(el.speedo.querySelector('b'),String(v)));
+      put('speed',state.vehicle+' '+shown.kmh+' km/h',v=>el.speedo.setAttribute('aria-label',v));
       put('dial',round(100*clamp(state.speed/Math.max(.2,state.top))),v=>el.speedArc.style.setProperty('--level',v));
       put('vehicle',state.vehicle,v=>text(el.speedo.querySelector('span'),v));
       stats.topSpeed=Math.max(stats.topSpeed,kmh(state.speed));
       flag(el.roamHud,'cruising',state.riding&&state.speed>.16);
     }
     flag(el.roamHud,'floored',state.down);
-    drawTask(w);
+    drawTask(now);
     drawOptions();
     drawAim(w,now);
     drawGoal(w,now);
     route(now);
+    // Show the fighter in reach, never a passerby under the reticle.
+    const foe=state.foe;
+    put('opponent',foe?(foe.name||'Opponent')+' '+round(foe.health)+'/'+foe.max:'',v=>{
+      el.opponent.hidden=!v;
+      if(!foe)return;
+      const name=foe.name||'Opponent';
+      text(el.opponent,name);
+      el.opponent.style.setProperty('--life',round(100*clamp(foe.health/foe.max))+'%');
+      el.opponent.setAttribute('aria-label',name+', health '+round(foe.health)+' of '+foe.max);
+    });
     // Combat and tutorials.
     if(now-comboAt>2300)combo=0;
     if(now-entered>45000&&w.sounds&&!w.sounds.listening)suggest('sound');
@@ -604,6 +772,7 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   }
   function start(links){
     if(links)phone.connect(links);
+    started=0;
     active=true;entered=0;last=0;
     if(world())bind(world());
     el.stars.innerHTML=Array(5).fill('<i>'+icon('star',20)+'</i>').join('')+'<small></small>';
@@ -611,10 +780,12 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
   }
   function end(){
     if(!active)return;
-    active=false;
+    active=false;started=0;
+    document.body.classList.remove('talking');
+    extras(false);
     for(const [node,timer] of timers){clearTimeout(timer);node.classList.remove('on')}
     timers.clear();
-    endDialogue();clearTimeout(cardTimer);clearTimeout(newsTimer);
+    endDialogue();afterShot=null;clearTimeout(cardTimer);clearTimeout(newsTimer);
     newsTimer=0;news.length=waitingTips.length=0;
     for(const id of ['spoken','card','reticle','beacon'])el[id].classList.remove('on');
     el.objective.hidden=el.speedo.hidden=el.options.hidden=true;

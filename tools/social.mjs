@@ -296,6 +296,7 @@ function stageTest(draw,scene,U){
       const session=social.begin(head,seat,speech);
       id=session.id;
       assert(safeSeat(session.seat));
+      assert.equal(social.reunion(id,session.seat)?.id,id);
       if(stage===0&&reverse&&q===0)conversation(session);
       for(let i=0;i<5;i++){
         if(i===2)session.duet=new Duet(radio,head,session.started);
@@ -527,6 +528,48 @@ function pathTest(draw,U,field){
     draw.animate(camera);
   };
   const band=gateCrew(j,s,render,camera);
+  // Same guest, same identity and the same return view, even when the
+  // follow camera is further from the guest than the talking radius.
+  for(const reduced of [true,false])for(const aspect of [.46,1.78,2.16]){
+    camera.aspect=aspect;
+    j.first=false;
+    j.reset({x:-1.13,z:11.02,yaw:.92});
+    j.zoom=.91;
+    render(0,reduced);
+    const focus=s.chosen;
+    assert.equal(focus?.name,'Kit');
+    assert.equal(s.pick(focus.u,focus.v)?.id,focus.id);
+    const initial=camera.position.clone(),fov=camera.fov;
+    const saved=[j.x,j.z,j.yaw,j.pitch,j.zoom,j.first];
+    const session=s.begin(focus,{stage:-1,x:j.x,z:j.z,island:j.island,yaw:j.yaw});
+    assert(safeSeat(session.seat));
+    assert.equal(s.reunion(focus.id,session.seat)?.id,focus.id);
+    const stale={...session.seat,place:{...session.seat.place,y:session.y+.15}};
+    assert(safeSeat(stale),'Stale ground height still fits the save format');
+    assert.equal(s.reunion(focus.id,stale),null);
+    assert.equal(s.begin(focus,stale),null);
+    assert.equal(s.current,session);
+    assert(initial.distanceTo(new T.Vector3(session.x,session.y+.2,session.z))>.71);
+    for(const age of [0,.15,.35,.51,.77]){
+      s.advance(reduced,session.started+age*1000);
+      render(0,reduced);
+      assert.equal(s.list.length,0);
+      if(!age&&!reduced)assert.equal(initial.distanceTo(camera.position),0);
+      if(age>.5||reduced){
+        assert(session.embodied);
+        assert(Math.abs(camera.position.y-j.y-.207)<1e-6);
+        const face=new T.Vector3(session.x,session.y+session.height*.92,session.z).project(camera);
+        assert(Math.abs(face.x)<.03&&face.y>.15&&face.y<.6);
+      }
+    }
+    s.end();s.advance(reduced,session.release+450);render(0,reduced);
+    assert.equal(s.current,null);
+    assert.deepEqual(saved,[j.x,j.z,j.yaw,j.pitch,j.zoom,j.first]);
+    assert.equal(initial.distanceTo(camera.position),0);
+    assert.equal(fov,camera.fov);
+    assert.equal(s.chosen?.id,focus.id);
+  }
+  j.first=true;j.reset();camera.aspect=.46;
   const featured=guestAtGate(j,s,render);
   render(0,true);
   const face=s.chosen;

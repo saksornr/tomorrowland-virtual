@@ -1,6 +1,8 @@
 import {assert,T,createWorld} from './harness.mjs';
+import {SwitchHandle,switchHousing} from '../../dist/props.js';
+import {steps} from '../../dist/job-steps.js';
 import {jobs} from '../../dist/jobs.js';
-import {story,places,hoardings} from '../../dist/missions.js';
+import {story,contracts,places,hoardings} from '../../dist/missions.js';
 import {playStep} from '../finale-play.mjs';
 import {cj} from '../../dist/cj.js';
 
@@ -53,6 +55,62 @@ const collectAll=(j,world,run,coords)=>{
   }
 };
 const journeyOf=world=>world.journey;
+
+// A witness’s clue should help with the next interaction. At East Pier
+// June is still in reach when the player is one step short of Bo.
+for(const job of [...story,...contracts])for(const d of job.steps.filter(s=>s.do==='identify')){
+  const [who,x,z]=d.people.find(([id])=>id===d.who);
+  const [,a,b]=d.people.find(([id])=>id!==d.who);
+  const me={walking:true,x:a,z:b};
+  if(job.id==='street3')Object.assign(me,{x:16.9573,z:2.64054});
+  const run={where:([x,z])=>({x,z}),me,world:{toast(){}},spawn:name=>({name,carry(){}})};
+  const s=steps.identify(run,d);
+  s.enter();
+  assert.equal(s.marks.length,d.people.length);
+  const wrong=s.offer(me);
+  assert.notEqual(wrong.label,'Ask '+who);
+  wrong.use();
+  assert.equal(s.objective,d.hint);
+  assert.equal(s.offer(me),null);
+  assert.equal(s.marks.length,1);
+  assert.deepEqual([s.target.x,s.target.z,s.marks[0].x,s.marks[0].z],[x,z,x,z]);
+  assert(!s.update());
+  Object.assign(me,{x,z});
+  const right=s.offer(me);
+  assert.equal(right.label,'Ask '+who);
+  right.use();
+  assert(s.update());
+  assert.equal(s.offer(me),null);
+}
+
+// The recorder is a readout of the existing hold timer. Walking, stepping
+// out, jumping or riding must never give a false recording confirmation.
+{
+  const takes=story.find(d=>d.id==='street2').steps.filter(d=>d.do==='hold');
+  assert.deepEqual(takes.map(d=>d.record),['Sun Fountain','west waterfall','Sky Wheel']);
+  for(const d of takes){
+    const [x,z]=d.at,me={x,z,speed:.3,air:0};
+    const track=steps.hold({where:()=>({x,z}),me,talk:{active:false,say(){}},world:{toast(){}}},d);
+    assert.equal(track.update(.1),false);
+    assert.deepEqual(track.recording,{name:d.record,rolling:false,left:7});
+    me.speed=0;
+    track.update(2.1);
+    assert.deepEqual(track.recording,{name:d.record,rolling:true,left:5});
+    const before=track.progress;
+    me.air=.03;track.update(.3);
+    assert(!track.recording.rolling&&track.progress<before);
+    me.air=0;me.riding=true;track.update(.1);
+    assert.equal(track.recording,null);
+    me.riding=false;me.x=x+.3;track.update(.1);
+    assert.equal(track.recording,null);
+    me.x=x;
+    assert.equal(track.update(5),false);
+    assert.equal(track.recording.left,1);
+    assert.equal(track.update(1),true);
+    assert.equal(track.recording.left,0);
+    assert.equal(track.progress,1);
+  }
+}
 
 // 1. Initial catalog, locks, locals, blips, stand-in giver for playable CJ.
 {
@@ -117,7 +175,8 @@ const journeyOf=world=>world.journey;
   assert(offer.use()!==false);
   assert(j.busy&&j.current?.id==='sound1');
   assert(events.some(e=>e.type==='job'&&e.id==='sound1'&&e.state==='started'));
-  assert.equal(j.blips().length,1,'Active job shows objective blip');
+  assert.equal(j.blips().length,0,'Hide the destination once the briefing begins');
+  assert(j.active.talk.active&&events.some(e=>e.type==='say'&&e.who==='dre'));
 
   // Step 0: talk to CJ (stand-in Dre).
   startTalk(j,world,run);
@@ -362,6 +421,135 @@ const journeyOf=world=>world.journey;
   const blips=j.blips();
   assert.equal(blips.length,6,'Only the six optional givers remain');
   for(const b of blips)assert(j.list().some(o=>o.contract&&b.label.startsWith(o.title)));
+}
+
+// Every combination reachable through real switches must have a
+// way out. A labelled output need not be wired to its own switch.
+{
+  let puzzles=0,states=0;
+  for(const job of [...story,...contracts])for(const puzzle of job.steps){
+    if(puzzle.do!=='circuit')continue;
+    puzzles++;
+    const {goal,links}=puzzle;
+    const reachable=new Set([puzzle.start??0]);
+    for(const link of links)for(const value of [...reachable])reachable.add(value^link);
+    const lit=mask=>[...'ABCD'].filter((_,i)=>mask&1<<i).join('');
+    assert(reachable.has(goal));
+    for(const start of reachable){
+      states++;
+      const data={...puzzle,start};
+      let current=start,updates=0;
+      const route=steps.circuit({data,world:{emit:type=>assert.equal(type,'switch')},where:([x,z])=>({x,z}),put:(id,x,z)=>({position:{x,y:0,z}}),refresh(){updates++}},data);
+      route.enter();
+      const visited=new Set();
+      while(!route.update()){
+        assert.equal(route.circuit.lit,lit(current));
+        assert.equal(route.circuit.goal,lit(goal));
+        assert(!visited.has(current),'Route loop at '+data.checkpoint);
+        visited.add(current);
+        const target=route.target;
+        assert(target);
+        const i=data.items.findIndex(([x,z])=>target.x===x&&target.z===z);
+        assert(i>=0);
+        const offer=route.offer({...target,walking:true});
+        assert.equal(offer.label,'ABCD'[i]+' · flip '+lit(links[i]).split('').join(' + '));
+        offer.use();
+        current^=links[i];
+        assert.equal(route.circuit.lit,lit(current));
+      }
+      assert(updates<=links.length&&current===goal);
+      assert.equal(route.target,null);
+    }
+  }
+  assert(puzzles>=9);
+  console.log(puzzles,'circuits,',states,'reachable states');
+}
+
+// The lamp can change while a handle is in flight. Check a rapid undo,
+// a normal throw, a cut and release of the private buffer on exit.
+for(let i=0;i<4;i++){
+  const handle=new SwitchHandle(i),base=switchHousing(i,false,false);
+  const snapshot=base.attributes.position.array.slice();
+  handle.flip(0);
+  const mid=handle.geometry(true,.08),{first,end}=mid.userData.lever;
+  let freed=0;
+  mid.addEventListener('dispose',()=>freed++);
+  const pos=mid.attributes.position,now=pos.array.slice();
+  assert.notDeepEqual(now,snapshot);
+  assert.deepEqual(now.subarray(0,first*3),snapshot.subarray(0,first*3));
+  assert.deepEqual(now.subarray(end*3),snapshot.subarray(end*3));
+  assert.deepEqual(pos.updateRanges,[{start:first*3,count:(end-first)*3}]);
+  assert.deepEqual(mid.attributes.pigment.array,switchHousing(i,true,false).attributes.pigment.array);
+  handle.flip(.08);
+  const undo=handle.geometry(false,.08);
+  assert.deepEqual(undo.attributes.position.array,now);
+  assert.equal(freed,1);
+  assert.equal(handle.geometry(false,.25),base);
+  handle.flip(.3);
+  const swing=handle.geometry(false,.38);
+  assert.equal(handle.geometry(false,.459999),swing);
+  const down=handle.geometry(false,.47);
+  assert.equal(down,switchHousing(i,false,true));
+  for(const name of ['normal','position']){
+    const a=swing.attributes[name].array,b=down.attributes[name].array;
+    assert(a.every((v,k)=>Math.abs(v-b[k])<1e-6),'Handle meets the stop');
+  }
+  handle.flip(.6);
+  const moving=handle.geometry(false,.64);
+  moving.addEventListener('dispose',()=>freed++);
+  assert.equal(handle.geometry(false,.66,true),base);
+  assert.equal(handle.geometry(false,.67),base);
+  assert.equal(freed,2);
+  assert.deepEqual(base.attributes.position.array,snapshot);
+  handle.flip(1);
+  handle.geometry(false,1.04).addEventListener('dispose',()=>freed++);
+  handle.dispose();handle.dispose();
+  assert.equal(freed,3);
+}
+
+// Reenter the Tidal puzzle just inside switch A's reach. The stage
+// prompt used to take the same input a few centimetres farther out.
+{
+  const done=story.filter(o=>o.id!=='finale').map(o=>o.id);
+  const checkpoint={job:'finale',id:'invert',route:'solo',end:null,elapsed:254,skipped:0,at:{x:11.892,z:3.093,yaw:-.034}};
+  const {world,journey:j,run}=createWorld({only:[jobs],saved:{jobs:{done,flags:{vance:'poster'},checkpoint}}});
+  const jobsNow=world.byId.jobs;
+  world.reduced=true;
+  j.refresh();
+  const switches=[...jobsNow.active.things].map(t=>t.mesh);
+  jobsNow.active.frame();
+  assert.equal(switches.length,4);
+  assert.equal(switches[0].geometry,switchHousing(0,false,false));
+  assert.equal(switches[3].geometry,switchHousing(3,true,false));
+  assert.equal(j.prompt,'A · flip A + B');
+  assert.equal(world.offer.switchPost,jobsNow.active.step.posts[0]);
+  assert(j.use());jobsNow.active.frame();
+  assert.equal(switches[0].geometry,switchHousing(0,true,true));
+  assert.equal(switches[1].geometry,switchHousing(1,true,false));
+  assert(jobsNow.current.objective.includes('lit ABD'));
+  assert.equal(jobsNow.current.target.x,10.77);
+  // Pressing twice before a simulation tick is a valid undo.
+  assert(j.use());assert(jobsNow.current.objective.includes('lit D'));
+  assert(j.use());
+  const stale=world.offer;
+  moveTo(j,11.76,3.22);
+  assert.equal(j.near?.type,'stage');assert.equal(j.prompt,'');
+  stale.use();assert(jobsNow.current.objective.includes('lit ABD'));
+  assert.equal(j.use(),false);
+  assert(jobsNow.active);
+  moveTo(j,10.77,4.37);assert(j.use());
+  assert(jobsNow.current.objective.includes('lit ACD'));
+  assert.equal(jobsNow.current.target.z,7.12);
+  moveTo(j,11.6,7.12);
+  const last=world.offer;
+  assert(j.use());last.use();
+  assert(jobsNow.current.objective.includes('lit AC · want AC'));
+  assert.equal(jobsNow.current.target,null);
+  run(.05);assert.equal(jobsNow.active.data.checkpoint,'feedback');
+  assert(switches.every(m=>!m.parent));
+  jobsNow.abandon();moveTo(j,11.76,3.22);j.refresh();
+  assert.equal(j.prompt,'Join the crowd');
+  world.leave();
 }
 
 // 7. Save/load round-trip and damaged save sanitization.

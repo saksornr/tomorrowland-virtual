@@ -9,12 +9,13 @@ import {solarUniforms} from '../dist/sunlight.js';
 import {stages} from '../dist/data.js';
 import {rake} from '../dist/geography.js';
 import {startingSpot,eyes,walk,lowerGaze} from '../dist/attendee.js';
-import {terrain} from '../dist/terrain.js';
+import {terrain,scale} from '../dist/terrain.js';
 import {leads,playing,atGate} from '../dist/leads.js';
 import {Journey,islandOf} from '../dist/journey.js';
 import {walkSpeed,runSpeed,stepLength,stature,footTarget,legs,footfall} from '../dist/gait.js';
-import {ports,stairs,stops} from '../dist/routes.js';
-import {directions} from '../dist/directions.js';
+import {ports,stairs,stops,groundSheets} from '../dist/routes.js';
+import {groundingUniforms,nearbyBases} from '../dist/grounding.js';
+import {directions,routeEdge} from '../dist/directions.js';
 import {water,sailing} from '../dist/navigation.js';
 import {gates,line,clock} from '../dist/coastal.js';
 import {sticks} from '../dist/gamepad.js';
@@ -50,6 +51,19 @@ const at=id=>stops.find(s=>s.id===id);
     }
     return result;
   };
+  const U=groundingUniforms();
+  for(const t of groundSheets){
+    nearbyBases(U,t);
+    assert.deepEqual(U.sheets.value[0].toArray(),[t.x,t.z,t.w,t.d]);
+    const patch=plants(Math.round(t.x*scale),Math.round(t.z*scale));
+    assert(patch.size>100);
+    for(const key of patch.keys()){
+      const [x,z]=key.split(',').map(Number),dx=x-t.x,dz=z-t.z;
+      assert(Math.abs(dx)>t.w||Math.abs(dz)>t.d,'No grass through a tent or stall');
+    }
+  }
+  nearbyBases(U);
+  assert(U.sheets.value.every(r=>!r.z),'Clear contact shading on exit');
   const a=plants(-240,492),b=plants(-228,492);
   let common=0;
   for(const [p,v] of a)if(b.has(p)){assert.equal(v,b.get(p));common++}
@@ -409,6 +423,29 @@ for(const start of ['gate','light','sunset','boat']){
       assert(Math.hypot(p.bx-x,p.bz-z)<1.38,note);
     }
   }
+}
+{
+  // The route on a jet ski follows water, including after a transfer.
+  const ski={mode:'ride',ride:{spec:{sea:true}},x:player.x,z:player.z,island:0};
+  const buoy={id:'buoy',type:'mark',range:1.3,sea:true,x:line.x,z:line.z};
+  const shore={mode:'walk',island:0,x:-.44,z:11.53};
+  const pier=guide(shore,buoy);
+  assert(pier.transfer&&pier.gate.type==='boat');
+  const path=guide(ski,buoy);
+  assert(!path.transfer&&path.gate===buoy);
+  assert(path.dots.every(([x,z])=>water(x,z)));
+  const next={...buoy,x:gates[0].x,z:gates[0].z};
+  assert.equal(guide(ski,next).gate,next,'Reused ID with a new position');
+  const landing=at('port0');
+  assert(!guide(ski,landing).transfer);
+  assert(guide(ski,{...landing,type:'mark'}).transfer,'A land goal at a pier still needs a transfer');
+  const narrow={...buoy,range:.00001};
+  assert(guide(ski,buoy));
+  assert.equal(guide(ski,narrow),null,'A smaller interaction range must recheck reachable cells');
+  assert(guide(ski,at('sunset')).transfer);
+  // The rim marker stays on a long segment after a bend.
+  const p=routeEdge({x:2,z:3},[[2,3],[2,6],[22,6]],5);
+  close(p.x,6);close(p.z,6);
 }
 for(const [i,g] of gates.entries()){
   const from=i?gates[i-1]:line;

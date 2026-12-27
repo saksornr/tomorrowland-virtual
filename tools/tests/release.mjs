@@ -28,6 +28,7 @@ const html=read('dist/index.html'),config=JSON.parse(read('vercel.json'));
 const base=html.match(/base.href='(\/[^/]+\/)'/)?.[1];
 assert(base&&html.indexOf('base.href')<html.indexOf('<link'));
 assert.equal(config.outputDirectory,'dist');
+assert.equal(base,'/festival-r5/');
 const resolve=url=>{
   for(const rule of config.routes){
     const re=new RegExp('^'+rule.src+'$');
@@ -36,6 +37,7 @@ const resolve=url=>{
   return url;
 };
 assert.equal(resolve('/'),'/');
+assert.equal(resolve('/festival-r4/app.js'),410);
 for(const name of files){
   assert.equal(resolve(base+name),'/'+name);
   if(!['index.html','mark.svg'].includes(name))assert.equal(resolve('/'+name),410,name);

@@ -41,7 +41,7 @@ export const story=[
       {do:'talk',checkpoint:'briefing',to:'cj',lines:[
         ['cj','Left tower’s dead. My cable drum rolled all the way to Lantern Row.'],
         ['cj','Phone’s got the job. Follow the gold marker, bring me the drum or borrow a spare.']]},
-      {do:'choose',checkpoint:'plan',to:'cj',flag:'cable',text:'Pick a cable on your phone or turn and choose',options:[
+      {do:'choose',checkpoint:'plan',to:'cj',flag:'cable',text:'Choose a cable',options:[
         {label:'Chase the runaway drum',value:'drum'},
         {label:'Borrow a spare at the tent',value:'spare'}]},
       {do:'collect',checkpoint:'spare',if:['cable','spare'],items:[places.tent],prop:'cable',verb:'Borrow the spare',text:'Get a spare cable at the security tent'},
@@ -149,7 +149,7 @@ export const story=[
       {do:'talk',checkpoint:'briefing',to:'mali',lines:[
         ['mali','Watch your shoes! Eight blue crystals bounced off my dress.'],
         ['mali','Follow the gold marks. I’ll pay you when I’ve counted all eight.']]},
-      {do:'choose',checkpoint:'plan',to:'mali',flag:'gems',text:'Pick a search on your phone or turn and choose',options:[
+      {do:'choose',checkpoint:'plan',to:'mali',flag:'gems',text:'Choose how to find the crystals',options:[
         {label:'Race the sweepers',value:'race'},
         {label:'Ask Mali to hold them back',value:'steady',lines:[['mali','I’ll keep them talking. You take your time.']]}]},
       {do:'collect',checkpoint:'gems',prop:'gem',time:[75,60],untimed:['gems','steady'],items:[[-.5,9.6],[.45,9.0],[-1.35,8.2],[-2.3,7.4],[-.2,7.7],[1.1,7.3],[.55,6.4],[-.9,6.15]],
@@ -238,7 +238,7 @@ export const story=[
       {do:'talk',checkpoint:'briefing',to:'noi',lines:[
         ['noi','Long legs. Good. Three bowls to deliver. Slow down at each gold ring.'],
         ['noi','Coins when you get back. You spill it, you wear it.']]},
-      {do:'choose',checkpoint:'plan',to:'noi',flag:'soup',text:'Pick a ride on your phone or turn and choose',options:[
+      {do:'choose',checkpoint:'plan',to:'noi',flag:'soup',text:'Choose how to deliver the soup',options:[
         {label:'Borrow Noi’s scooter',value:'scooter'},
         {label:'Walk the bowls over',value:'walk'}]},
       {do:'ride',checkpoint:'ride',if:['soup','scooter'],near:[-8.3,1.9],kind:'scooter',text:'Take the free scooter or walk east to MainStage'},
@@ -257,9 +257,9 @@ export const story=[
         ['kit','I’m collecting the sound of this place when nobody’s talking.'],
         ['me','How’s that going?'],
         ['kit','I have eleven seconds. Take the recorder. Three spots. Stand completely still, or all we’ll have is trousers.']]},
-      {do:'hold',checkpoint:'fountain',at:[0,2.75],seconds:7,quiet:true,prop:'recorder',text:'Stand still behind the fountain and record',noise:'Shh. That was your shoes'},
-      {do:'hold',checkpoint:'waterfall',at:[-3.2,1.0],seconds:7,quiet:true,prop:'recorder',text:'Record the west waterfall',noise:'Shh. That was your shoes',lines:[['kit','Hear the second splash? That’s the echo. It’s late, like me.']]},
-      {do:'hold',checkpoint:'wheel',at:[9.74,-5.4],seconds:7,quiet:true,prop:'recorder',text:'Record the Sky Wheel turning',noise:'Shh. That was your shoes',
+      {do:'hold',checkpoint:'fountain',record:'Sun Fountain',at:[0,2.75],seconds:7,quiet:true,prop:'recorder',text:'Stand still behind the fountain and record',noise:'Shh. That was your shoes'},
+      {do:'hold',checkpoint:'waterfall',record:'west waterfall',at:[-3.2,1.0],seconds:7,quiet:true,prop:'recorder',text:'Record the west waterfall',noise:'Shh. That was your shoes',lines:[['kit','Hear the second splash? That’s the echo. It’s late, like me.']]},
+      {do:'hold',checkpoint:'wheel',record:'Sky Wheel',at:[9.74,-5.4],seconds:7,quiet:true,prop:'recorder',text:'Record the Sky Wheel turning',noise:'Shh. That was your shoes',
         lines:[['vance','…on the last song, cut the power. No music, no party. Then we open the boat.'],['kit','Wait. Who was that? That’s not the wheel.']]},
       {do:'chase',checkpoint:'chase',who:'nimbus',prop:'recorder',route:getaway,pace:.47,text:'Get the recorder back!',away:'The tape is on a boat by now',
         lines:[['nimbus','I’ll take that, thanks!'],['kit','My echo! Get him!']]},

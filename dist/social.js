@@ -105,7 +105,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
   });
   function ready(){
     return !active()&&!body.classList.contains('clean')&&
-      !body.classList.contains('still')&&$('panel').hidden&&$('pop').hidden&&world()?.social?.enabled;
+      !body.classList.contains('still')&&$('panel').hidden&&$('pop').hidden&&world()?.social?.enabled&&world().canTalk;
   }
   function refreshFriends(){
     known.clear();upset.clear();
@@ -142,12 +142,14 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
       const friend=book.people.get(face.id)?.friend;
       talk.dataset.call=call;
       talk.querySelector('span').textContent='Talk to '+face.name;
+      talk.setAttribute('aria-label','Talk to '+face.name);
       talk.querySelector('i').innerHTML=icon(friend?'friends':'chat',18);
       talk.classList.toggle('known',!!friend);
     }
     const x=Math.round(face.u*canvas.clientWidth),y=Math.round((face.v-face.r*1.43)*canvas.clientHeight)-19;
     if(changed||Math.abs(px-x)>5||Math.abs(py-y)>6){
       px=x;py=y;
+      talk.classList.toggle('high',y<Math.min(148,canvas.clientHeight*.31));
       talk.style.setProperty('--sx',x+'px');
       talk.style.setProperty('--sy',y+'px');
     }
@@ -164,7 +166,10 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     if(tapTimer){clearTimeout(tapTimer);tapTimer=0;return}
     tapTimer=setTimeout(()=>{
       tapTimer=0;
-      if(ready()&&!document.pointerLockElement)open(who);
+      if(ready()&&!document.pointerLockElement){
+        const current=world().social.list.find(p=>p.id===who.id);
+        if(current)open(current);
+      }
     },244);
   }
   function startModal(){
@@ -197,12 +202,12 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     if(!face){toast('Look at someone nearby to talk');return}
     const justCalled=view.social.call?.id===face.id;
     startModal();
+    guest=view.talk(face,speech,seat);
+    if(!guest){stopModal();toast('Move closer to a guest');return}
     if(view.journey?.lead&&byVoice.get(face.voice)===view.journey.lead){
       view.journey.character(null);
       toast('Switched back to your festival outfit');
     }
-    guest=view.talk(face,speech,seat);
-    if(!guest){stopModal();toast('Move closer to a guest');return}
     chat=new Conversation(guest,book,!!seat,view.journey?.lead);
     if(justCalled&&chat.friend&&!chat.memory.upset&&!seat)
       chat.last=chat.greeting=chat.memory.dances?'encore':'checkIn';
@@ -560,6 +565,10 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
       meet.setAttribute('aria-label','Meet '+face.name+' again at '+place);
       meet.onclick=()=>{
         close(true);
+        if(!world().canTalk){toast('Return to free exploration to meet your friend');return}
+        if(!world().social.reunion(face.id,contact.seat)){
+          toast('That meeting spot is blocked. Invite '+face.name+' from a stage.');return;
+        }
         travel(contact.seat);
         open(face,contact.seat);
       };
@@ -578,7 +587,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
     }
     if(!list.children.length){
       const message=document.createElement('p');
-      message.textContent='Talk to someone in first person. Share a story or a dance, then ask to be friends.';
+      message.textContent='Talk to someone nearby. Share a story or a dance, then ask to be friends.';
       list.append(message);
     }
   }

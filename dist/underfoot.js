@@ -2,7 +2,7 @@ import {T,TAU,random,cos,sin} from './model.js';
 import {head} from './lighting.js';
 import {solarShader} from './sunlight.js';
 import {groundingShader} from './grounding.js';
-import {shoreIslands} from './routes.js';
+import {shoreIslands,groundSheets} from './routes.js';
 import {scale,width,height,clear,ground} from './terrain.js';
 
 // The walkable surface cells form a stable world grid. Refill the nearby
@@ -34,6 +34,17 @@ export function lawnWindow(){
   };
 }
 
+// Omit roots under the ground sheets and stand bases, allowing for a
+// leaning blade at the edge. The rest of the seeded lawn is unchanged.
+const coveredRows=new Map();
+for(const {x,z,w,d} of groundSheets){
+  const row={left:x-w-.013,right:x+w+.013};
+  for(let j=Math.floor((z-d-.013)*scale);j<(z+d+.013)*scale;j++){
+    const k=j+height/2;
+    if(!coveredRows.has(k))coveredRows.set(k,[]);
+    coveredRows.get(k).push(row);
+  }
+}
 export function lawn(field,lights,centerX,centerZ,radius,roots,spill,view){
   let n=0;
   const cx=centerX+width/2,cz=centerZ+height/2,r=radius*scale+10;
@@ -41,13 +52,15 @@ export function lawn(field,lights,centerX,centerZ,radius,roots,spill,view){
   for(let v=-extent;v<=extent;v++){
     const j=cz+v;
     if(j<0||j>=height)continue;
+    const cover=coveredRows.get(j);
     const edge=Math.floor(Math.sqrt(Math.max(0,r*r-v*v)));
-    for(let i=Math.max(0,cx-edge);i<=Math.min(width-1,cx+edge);i++){
+    root:for(let i=Math.max(0,cx-edge);i<=Math.min(width-1,cx+edge);i++){
       const k=j*width+i,word=field.grid[k];
       if(word>>14!==2||!clear(word))continue;
       let seed=Math.imul(k^(k>>>11),0x45d9f3b);
       seed=Math.imul(seed^(seed>>>16),0x45d9f3b)>>>0;
       const x=(i+.14+(seed&255)*.00281-width/2)/scale;
+      if(cover)for(const r of cover)if(x>=r.left&&x<=r.right)continue root;
       const z=(j+.14+((seed>>>8)&255)*.00281-height/2)/scale;
       const y=ground(word);
       if(view&&!view.includes(x,y,z))continue;
@@ -133,7 +146,7 @@ function blades(parent,U,field,lights){
       #ifdef GPU
         gNormal=vec3(0.,1.,0.);gRoughness=.9;gSpecular=vec3(.03);gClass=3.;gReflect=0.;
       #endif
-      gl_FragColor=vec4(finish(col*bodyShade(P,sun)),1.);
+      gl_FragColor=vec4(finish(col*bodyShade(P,sun)*baseShade(P)),1.);
     }`});
   const mesh=new T.Mesh(geo,material);
   mesh.frustumCulled=false;mesh.visible=false;

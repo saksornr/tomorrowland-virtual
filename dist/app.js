@@ -94,6 +94,7 @@ doc.addEventListener('visibilitychange',()=>{if(doc.hidden&&roaming)overlay.paus
 // What the phone can change or start outside the island.
 const phoneLinks={
   option(key,value){if(value!==undefined)setOption(key,value);return config[key]},
+  radio:()=>original(),lighting:()=>$('theme').click(),
   photo:()=>photograph(),hide:()=>clean(true),pause:()=>overlay.pause('Take a break.'),
   time:()=>displayTime(view?.minute??minuteOf(light))
 };
@@ -207,7 +208,7 @@ social=socialUI({
     canvas.style.cursor='';
   },
   travel(seat){
-    if(seat.stage===-1)explore(true,-1,true,light);
+    if(seat.stage===-1)explore(true,-1,eyesOnly,light);
     else visit(seat.stage,true,POV,light,false,false);
     shareView();
   }
@@ -517,7 +518,7 @@ function explore(update=true,from=-1,first=eyesOnly,mode=light){
 function visit(i=-1,update=true,pov=0,mode=config.dusk?'gold':'day',fromField=false,reverse=false){
   social.reset();
   const wasRoaming=roaming;
-  if(wasRoaming){halt();roamHud?.end()}
+  if(wasRoaming){halt();restHud();roamHud?.end()}
   roaming=false;
   returnToField=fromField;
   $('back').innerHTML=icon(fromField?'boot':'map')+(fromField?'Return':'Map');
@@ -586,8 +587,8 @@ function traceStatus(state){
 }
 function roamGuide(touch){
   const rows=touch?[
-    ['Move','Push the stick to the edge to run, or use Sprint in toggle mode. Drag to look. Tap Map to leave.'],
-    ['Around you','The gold button uses what is next to you. The three dots open the camera, dance and photo buttons.'],
+    ['Move','Push the stick to the edge to run, or use Sprint in toggle mode. Drag to look. Open the three dots and tap Map to leave.'],
+    ['Around you','The gold button uses what is next to you. The three dots show more controls. The music note opens DJ sets.'],
     ['Fists','Tap the fist to punch. Use the shield to block, or move and tap it to dodge.'],
     ['Water','Hold the attack button to spray or throw, and slide to steer. Use the crosshair to aim and the arrow for the next tool. The drop pumps.'],
     ['Refill','Hold the drop button at a blue drop on the map.'],
@@ -595,13 +596,14 @@ function roamGuide(touch){
   ]:[
     ['Move','Press R outside Free Roam to enter. {w} {a} {s} {d} to walk, {shift} to sprint, {space} to jump. Click to capture the mouse, or drag to look. Esc frees the mouse, and again leaves.'],
     ['Around you','{e} to interact, {c} for first person, {g} to dance, {p} for a photo and {m} for the map. {v} switches Island sounds on or off.'],
-    ['People','{t} to talk in first person, {j} for friends and {h} to hide the controls.'],
+    ['People','{t} to talk to a nearby guest, {j} for friends and {h} to hide the controls.'],
     ['Fists','{f} or the left button punches. {q} blocks, or dodges while you move.'],
     ['Water','Hold {f} or the left button to spray or throw, and {x} or the right button to aim. Change tool with {z} or {u}, the wheel or {1} through {7}. {r} pumps.'],
     ['Refill','Hold {r} at a blue drop on the map.'],
     ['Vehicles','{e} to get in or out. {w} and {s} to drive, {a} and {d} to steer, {space} for the handbrake and {h} for the horn.']
   ];
   rows.push(['Security','Trouble brings up to five stars. Break their line of sight and keep out of the search area until the stars go out. Getting caught costs a fine.'],
+    ['HUD','Move the pointer, press Tab or open More actions to show the controls. Full keeps them in view.'],
     ['Phone',(touch?'Tap the phone':'{k} opens the phone')+' for jobs, games, vehicles, the shop and your stats.'],
     ['Map shapes','Gold diamonds are jobs, blue flags are contracts, crosses are incidents, the house is the crew room, violet stars are games, cyan squares are vehicles, blue drops are water and red triangles are security.'],
     ['Gamepad','Left stick moves and right stick looks. {space} jumps, {e} interacts, {c} switches view, B goes back. {f} attacks, {x} aims, {q} blocks. Use {shift} to sprint. {u} and {z} change tool, {r} pumps and {v} is Island sounds. {g} dances.'],
@@ -633,9 +635,9 @@ function settings(){
           <div><dt>Switch view</dt><dd>${touch?'Camera menu':'1–5 while at a stage'}</dd></div>
           ${still?'':'<div><dt>Light desk</dt><dd>Choose the desk in the passport or '+(touch?'the MainStage camera menu. Tap a cue.':'press 6 at MainStage. Use 1–4 to fire cues and L to loop.')+' Loop records 16 beats with the radio. Tap Loop again to clear.</dd></div>'}
           ${still?'':'<div><dt>Attendee POV</dt><dd>'+(touch?'Drag to look. Use the stick or slide two fingers to walk. Choose Turn around in the camera menu to face the crowd. Tap the dancer to cheer and the camera to take a photo.':'Press 5. Drag or double-click to look. Walk with W A S D, turn around with Q, raise hands with G, take a photo with P and reset with Home.')+'</dd></div>'}
-          ${still?'':'<div><dt>Meet guests</dt><dd>In POV or first-person Free Roam, '+(touch?'tap a nearby guest':'click a guest or press T in POV. See Free Roam below for its shortcuts')+'. Ask about music or island life. Voices are synthesized. Typed replies use local dialogue options.</dd></div>'}
+          ${still?'':'<div><dt>Meet guests</dt><dd>In POV or while walking in Free Roam, '+(touch?'tap a nearby guest or the Talk button':'click a guest or press T')+'. Ask about music or island life. Voices are synthesized. Typed replies use local dialogue options.</dd></div>'}
           ${still?'':'<div><dt>Characters</dt><dd>Open the passport to play as CJ, Mali, Nara, Pim or Kit. Meet any of them at the gate to talk, dance or become friends. Ask CJ about his band, Dre about his drumstick, or Mali about her crystal outfit.</dd></div>'}
-          ${still?'':'<div><dt>Friends</dt><dd>Share a story or a dance, then choose Be friends. '+(touch?'Tap the friends icon':'Press J in POV')+' to meet again or invite someone to a different stage. Friends stay on this device.</dd></div>'}
+          ${still?'':'<div><dt>Friends</dt><dd>Share a story or a dance, then choose Be friends. '+(touch?'Open Friends from the phone or tap the friends icon at a stage':'Press J')+' to meet again or invite someone to a different stage. Friends stay on this device.</dd></div>'}
           ${still?'':'<div><dt>Dance together</dt><dd>Follow their lead or choose a move.'+(touch?'':' Use number keys to reply. G starts or ends the dance, V toggles voices, Esc goes back.')+' On a controller, press right to talk, then use the D-pad, A and B. Friends are on left in Attendee POV and in the phone in Free Roam.</dd></div>'}
           <div><dt>Hide controls</dt><dd>${touch?'Eye button':'H outside Free Roam'}</dd></div>
           <div><dt>DJ sets</dt><dd>Choose Lineup${touch?'':' or press Y'}. Select Artists for the A–Z list. Choose a name for recordings or use the play button for your favorite. Select a time to visit a stage or use the link icon to add your own recording. Press B or tap the beat to adjust the lights. Island Radio plays offline.</dd></div>
@@ -824,6 +826,7 @@ clicks('back',back);
 clicks('clean',()=>clean(true));
 clicks('cinema',()=>clean(true));
 clicks('phoneButton',()=>tab('phone'));
+clicks('musicButton',()=>tab('lineup',shows.current));
 function toggleSounds(){
   setOption('ambient',!config.ambient);
   toast(config.ambient?radio.volume===0?'Volume muted in Island Radio':'Island sounds on':'Island sounds off');
@@ -910,7 +913,20 @@ clicks('full',async()=>{
   catch{toast('Full screen isn’t available in this window.')}
 });
 doc.addEventListener('fullscreenchange',fullButton);
-doc.addEventListener('pointermove',wake,{passive:true});
+// A captured mouse is steering. Only a free pointer reveals the controls.
+let hudTimer;
+function restHud(){
+  clearTimeout(hudTimer);
+  body.classList.remove('hudAwake');
+}
+doc.addEventListener('pointermove',e=>{
+  wake();
+  if(!roaming||e.pointerType==='touch'||e.buttons||doc.pointerLockElement||body.classList.contains('talking'))return;
+  body.classList.add('hudAwake');
+  clearTimeout(hudTimer);
+  hudTimer=setTimeout(restHud,3000);
+},{passive:true});
+doc.addEventListener('pointerlockchange',restHud);
 function trap(e,area){
   if(e.key!=='Tab')return;
   const list=[...area.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href],[tabindex="0"]')].filter(n=>n.getClientRects().length);

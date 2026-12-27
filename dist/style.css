@@ -497,7 +497,7 @@ body:not([data-travel=walk]) #dance{display:none}
 }
 #district{font-size:17px;font-weight:680}
 #route{font-size:12px;color:#ffe9b6;font-weight:670;letter-spacing:.03em}
-#interact{position:absolute;bottom:calc(var(--bottom) + 5px);left:50%;translate:-50% 0;font-weight:700;box-shadow:0 3px 17px #07061666;border:1px solid #ffe6a2}
+#interact{font-weight:700;box-shadow:0 3px 17px #07061666;border:1px solid #ffe6a2}
 #interact kbd{padding:3px 7px;border-radius:6px;font:750 12px DM,sans-serif;color:var(--gold);background:#211f2b}
 body[data-travel=light] #eyes{display:none}
 [data-view=roam]:is([data-travel=wheel],[data-travel=beach],[data-travel=light]) #walkPad{display:none!important}
@@ -511,7 +511,7 @@ body[data-travel=light] #eyes{display:none}
 #trial div{display:grid;gap:2px}
 #split{font-size:16px;font-weight:690}
 #gate{font-size:12px;color:var(--gold);font-weight:590}
-[data-view=roam] #toast{bottom:calc(var(--bottom) + 72px);max-width:calc(100cqw - 2 * var(--gutter));white-space:normal;width:max-content;text-align:center}
+[data-view=roam] #toast{max-width:calc(100cqw - 2 * var(--gutter));white-space:normal;width:max-content;text-align:center}
 [data-view=roam] #radio{
   top:var(--top);bottom:auto;left:50%;translate:-50% 0;padding:5px 11px 5px 6px;min-height:0;gap:13px;border-radius:38px;
 }
@@ -643,8 +643,7 @@ body[data-travel=light] #eyes{display:none}
   [data-view=roam] #radio :is(#next,#prev){display:none}
   [data-view=roam] #radio #toggle{width:34px;height:34px}
   [data-view=roam] #pop[data-open=tune]{bottom:calc(var(--bottom) + 58px);top:auto}
-  #interact{bottom:calc(var(--bottom) + 177px);font-size:14px}
-  [data-view=roam] #toast{bottom:calc(var(--bottom) + 226px);font-size:13px}
+  [data-view=roam] #toast{font-size:13px}
   [data-view=roam].ready:not(.clean,.still,[data-panel]) #walkPad{bottom:calc(var(--bottom) + 60px);width:99px}
   #roamTools{display:grid;grid-template-columns:repeat(2,max-content);gap:8px}
   #roamTools .circle{width:44px;height:44px}
@@ -665,8 +664,6 @@ body[data-travel=light] #eyes{display:none}
   #trial{left:calc(var(--gutter) + 84px);top:calc(var(--top) + 50px)}
   #dial{width:77px;top:calc(var(--top) + 52px)}
   [data-view=roam].ready:not(.clean,.still,[data-panel]) #walkPad{bottom:var(--bottom);width:88px}
-  #interact{bottom:var(--bottom)}
-  [data-view=roam] #toast{bottom:calc(var(--bottom) + 49px)}
   #pop[data-open=camera]{max-height:calc(100cqh - var(--top) - var(--bottom) - 59px)}
   #pop[data-open=camera] .opt{min-height:37px;padding:6px 10px}
   #pop[data-open=camera] .eyebrow{margin-block:6px}
@@ -740,8 +737,7 @@ body[data-travel=light] #eyes{display:none}
   [data-camera=desk] #toast{bottom:calc(var(--bottom) + 136px)}
 }
 
-/* Guest interactions are part of the first-person view. The callout
-   follows the projected head, independent of the resolution preset. */
+/* The callout follows the projected head, independent of camera and resolution. */
 body:is(.still,.clean,[data-panel],.social) #nearby,body:not(.ready) #nearby,
 body:has(#pop:not([hidden])) #nearby{display:none!important}
 #nearby{position:absolute;inset:0;z-index:4;pointer-events:none}
@@ -1481,6 +1477,15 @@ body:is([data-text="150"],[data-text="200"]) #panel .tally dd{flex-shrink:0}
   #panel .passport canvas{max-height:calc(100dvh - 158px);width:auto;max-width:100%;margin-inline:auto}
 }
 
+@media(max-width:440px),(max-height:450px){
+  #playerConfirm[open]{
+    display:grid;grid-template-columns:auto auto;grid-template-rows:minmax(0,auto) auto;
+    width:min(740px,94vw);max-width:94vw;max-block-size:calc(100dvh - 20px);
+    padding:10px 12px;gap:8px;line-height:1.2
+  }
+  #playerConfirm p{grid-column:1/-1;padding-block:2px;overflow:auto;overscroll-behavior:contain}
+  #playerConfirm button{margin:0;min-width:0;padding:8px 7px}
+}
 #saveWarning.persistent{top:auto;bottom:var(--bottom);translate:-50% 0}
 #loadProblem{
   width:min(430px,92vw);margin:auto;padding:22px;border:1px solid var(--edge);

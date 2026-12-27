@@ -18,6 +18,26 @@ export function seaHeight(x,z,t){
   return h;
 }
 
+// The waterfall mesh, spray emitters and pool shader share the line
+// where the sheet strikes the basin. Local X runs across each opening.
+const lip=-2.304,drop=1.207,reach=1.065,skew=.215,bow=.056;
+export const poolLevel=1.21;
+export const fallWidth=.848;
+export const fallTime=Math.sqrt(2*drop/1.21);
+export function cascadePoint(side,x,v){
+  const start=lip-skew*side*x;
+  return [5.033*side+x*(1+.093*(1-v)),poolLevel+drop*(1-v*v),
+    start+(reach+bow*Math.cos(6*x))*v];
+}
+export const impactLine=`
+  vec2 impactDelta(vec2 p){
+    float side=sign(p.x);
+    float x=p.x-side*5.033;
+    float across=clamp(x,-${fallWidth},${fallWidth});
+    float hit=${lip+reach}-${skew}*side*across+${bow}*cos(6.*across);
+    return vec2(x-across,p.y-hit);
+  }`;
+
 // Filter sub-hull ripples along the keel and beam, then resolve the
 // surface derivatives in the boat's frame. Short encounter periods at
 // high speed affect a planing hull less than slow rolling swells.

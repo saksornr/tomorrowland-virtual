@@ -10,17 +10,18 @@ import {venue} from '../dist/venues.js';
 import {sin,cos,clamp} from '../dist/model.js';
 import {stages} from '../dist/data.js';
 import {stairs,ports,entrance,stops} from '../dist/routes.js';
-import {scale,unit,width,height,index,cellX,cellZ,clear,ground,terrain} from '../dist/terrain.js';
+import {scale,unit,width,height,index,cellX,cellZ,clear,ground,terrain,bark} from '../dist/terrain.js';
 
 const grid=new Uint16Array(width*height);
 const solid=new Uint8Array(grid.length);
 const finishes=new Uint8Array(grid.length);
-const scene=[...landscape(),landmarks(),...stages.map((_,i)=>venue(i))];
+const obstacles=new Uint8Array(grid.length);
+const scene=[...landscape({collision:true}),landmarks(),...stages.map((_,i)=>venue(i))];
 function sample(batch,walk){
   const {index,attributes:{position,surface}}=batch.geometry;
   const idx=index.array,p=position.array,labels=surface.array;
   const ranges=batch.walkable||[];
-  let range=0,finish=0;
+  let range=0,finish=0,kind=0;
   function write(k,value){
     const level=ground(grid[k]);
     if(walk){
@@ -28,6 +29,7 @@ function sample(batch,walk){
     }else if(level){
       const dy=value-level;
       if(dy<.049||dy>1.09)return;
+      obstacles[k]|=kind;
       if(dy<.257)solid[k]=1;
       if(dy<.63)grid[k]=Math.max(grid[k],(grid[k]&1023)+(Math.ceil(dy*8)<<11));
     }
@@ -47,6 +49,7 @@ function sample(batch,walk){
     if(marked!==walk)continue;
     const a=3*idx[t],b=3*idx[t+1],c=3*idx[t+2];
     const type=labels[a];
+    kind=type===21?1:2;
     finish=type===4?1:type===22?2:type===23?3:0;
     if(type>=16&&type<=19||type===3)continue;
     const ya=p[a+1],yb=p[b+1],yc=p[c+1];
@@ -140,7 +143,11 @@ for(const stop of stops){
   if(id!==(stop.port===3||stop.id==='light'?2:stop.port===4||stop.id==='sunset'?3:1))throw Error('Disconnected '+stop.id);
   console.log(stop.name,id,a.x.toFixed(2),a.z.toFixed(2),field.floor(a.x,a.z).toFixed(2));
 }
-for(let k=0;k<grid.length;k++)if(clear(grid[k]))grid[k]|=finishes[k]<<14;
+for(let k=0;k<grid.length;k++){
+  if(clear(grid[k]))grid[k]|=finishes[k]<<14;
+  // A wall, rock or railing sharing a trunk cell still stops the camera.
+  else if(obstacles[k]===1&&grid[k]&1024)grid[k]|=bark;
+}
 const bytes=gzipSync(new Uint8Array(grid.buffer),{level:9});
 console.log('Walk mesh',bytes.length,'bytes');
 writeFileSync(new URL('../dist/assets/island.walk',import.meta.url),bytes);

@@ -3,6 +3,7 @@ import {T,clamp} from './model.js';
 
 // Did the player do this? Systems name themselves in slightly different ways.
 export const mine=(world,by)=>by==null||by==='player'||by===world.journey||by===world.player;
+export const talkReach=.48;
 export const stars=world=>Number(world.byId.heat?.stars)||0;
 // A vehicle system that is present but empty does not count.
 export const wheels=world=>{

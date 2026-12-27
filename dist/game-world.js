@@ -74,7 +74,7 @@ const bonuses={mural:45,token:35,record:40,poster:30};
 export function createWorld(world){
   const found={mural:new Set(),token:new Set(),record:new Set(),poster:new Set()};
   const owned=new Set();
-  let incomeClock=0,shown=false;
+  let incomeClock=0,shown=false,near=null;
   let tokenMeshes=[],recordMeshes=[],posterMeshes=[],muralMeshes=[],propMeshes=[],signMesh=null,muralArt=null,posterArt=null;
   const forSaleSigns=new Map();
 
@@ -194,16 +194,20 @@ export function createWorld(world){
     ];
   }
   function offer(j){
-    // Check murals, posters, uncollected pickups, and unowned properties.
-    let best=null,dist=.9;
-    const check=(label,item,d,use,priority=.12)=>{
-      if(d<dist){dist=d;best={label,distance:d,priority,use}}
+    // Keep the same target through a small sway. Negative priority lets
+    // people and vehicles win, even when they have no explicit priority.
+    let best=null,dist=Infinity;
+    const check=(item,label,use,property=false)=>{
+      const d=hypot(j.x-item.x,j.z-item.z),score=d-(item===near?.045:0);
+      if(d>=(property?.9:item===near?.4:.35)||score>=dist)return;
+      dist=score;best={label,distance:d,priority:property?.14:-.1,item,use};
     };
-    for(const m of murals)if(!found.mural.has(m.id))check(`Admire "${m.name}"`,m,hypot(j.x-m.x,j.z-m.z),()=>collect('mural',m.id));
-    for(const p of rivalPosters)if(!found.poster.has(p.id))check('Take down Nimbus poster',p,hypot(j.x-p.x,j.z-p.z),()=>collect('poster',p.id));
-    for(const t of tokens)if(!found.token.has(t.id))check('Collect Sun Token',t,hypot(j.x-t.x,j.z-t.z),()=>collect('token',t.id),.2);
-    for(const r of records)if(!found.record.has(r.id))check('Pick up Vinyl Record',r,hypot(j.x-r.x,j.z-r.z),()=>collect('record',r.id),.2);
-    for(const p of properties)if(!owned.has(p.id))check(`Buy ${p.title} (${price(world,p.price)})`,p,hypot(j.x-p.x,j.z-p.z),()=>buy(p.id),.14);
+    for(const m of murals)if(!found.mural.has(m.id))check(m,`Admire "${m.name}"`,()=>collect('mural',m.id));
+    for(const p of rivalPosters)if(!found.poster.has(p.id))check(p,'Take down Nimbus poster',()=>collect('poster',p.id));
+    for(const t of tokens)if(!found.token.has(t.id))check(t,'Collect Sun Token',()=>collect('token',t.id));
+    for(const r of records)if(!found.record.has(r.id))check(r,'Pick up Vinyl Record',()=>collect('record',r.id));
+    for(const p of properties)if(!owned.has(p.id))check(p,`Buy ${p.title} (${price(world,p.price)})`,()=>buy(p.id),true);
+    near=best?.item;
     return best;
   }
   function update(dt,j){

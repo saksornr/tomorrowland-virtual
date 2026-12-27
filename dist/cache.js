@@ -4,11 +4,11 @@ import {shadowLayer} from './sunlight.js';
 // Partition only the index buffers. Triangles at cell boundaries retain all
 // three vertices in one draw, including the original smooth normals, transfer
 // weights and UVs. The island bake and the ray field keep their own ordering.
-export function addArchitecture(parent,batch,material,solid=material){
+export function addArchitecture(parent,batch,material,solid=material,cover){
   const geometry=batch.geometry,indices=geometry.index.array;
   const {position,surface}=geometry.attributes;
   const p=position.array,props=surface.array;
-  const bins=new Map();
+  const bins=new Map(),awning=new Set();
   const distant=[];
   const radius=geometry.boundingSphere.radius;
   const step=radius<6?0:radius>12?1/6:1/4;
@@ -23,6 +23,7 @@ export function addArchitecture(parent,batch,material,solid=material){
     const z=Math.floor((p[a+2]+p[b+2]+p[c+2])*step/3+.5);
     const ground=type===6||type===22||type===23||type===24;
     const id=animated?1:8*(x+64*z)+Number(cut)*2+Number(ground)*4;
+    if(batch.awnings&&j>=batch.awnings[0]&&j<batch.awnings[1])awning.add(id);
     let list=bins.get(id);
     if(!list)bins.set(id,list=[]);
     list.push(indices[j],indices[j+1],indices[j+2]);
@@ -37,12 +38,15 @@ export function addArchitecture(parent,batch,material,solid=material){
     // Include vertex displacement by gusts and the rippling standards.
     g.boundingBox=box.expandByScalar(.146);
     g.boundingSphere=box.getBoundingSphere(new T.Sphere());
-    const mesh=new T.Mesh(g,id%4===0?solid:material);
+    // Keep the original spatial batches. Only the pieces containing
+    // a market tent need the same sightline treatment as a sign.
+    const roof=cover&&awning.has(id);
+    const mesh=new T.Mesh(g,roof?cover.near:id%4===0?solid:material);
     mesh.layers.set(id===1?0:1);
     mesh.layers.enable(shadowLayer);
     parent.add(mesh);
     if(id!==1)distant.push({
-      mesh,geometry:g,material:mesh.material,simplify:!(id&4)&&!batch.relief,levels:[g]
+      mesh,geometry:g,material:mesh.material,travel:roof?cover.far:null,simplify:!(id&4)&&!batch.relief,levels:[g]
     });
   }
   return distant;
@@ -95,7 +99,7 @@ export function travelDetail(entries,camera,pixels,material){
       level=units>.039?2:units>.013?1:0;
       levels[level]??=cluster(geometry,level===2?12:36);
     }
-    mesh.material=material&&entry.simplify?material:entry.material;
+    mesh.material=material&&entry.simplify?entry.travel||material:entry.material;
     mesh.geometry=levels[level];
   }
 }

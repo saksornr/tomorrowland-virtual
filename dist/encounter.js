@@ -5,11 +5,31 @@ import {T,clamp,mix,sin,cos,PI} from './model.js';
 import {stature} from './gait.js';
 import {byVoice} from './leads.js';
 import {guestName} from './cast.js';
+import {safeSeat} from './conversation.js';
+import {obstacle} from './job-rules.js';
 
 const ease=x=>clamp(x)**2*(3-2*clamp(x));
 const angle=x=>Math.atan2(sin(x),cos(x));
 const head=new T.Vector3();
 const scratch=new T.Vector3();
+
+// A guest must never take the input that answers a job, boards a ride,
+// or defends the player. Recheck this on activation as well as on paint.
+export function canMeet(j){
+  if(!j?.walking||j.air||j.up||j.trial)return false;
+  const w=j.world;
+  return !w||!obstacle(w)&&!w.byId.incidents?.active&&!w.lens.aim&&
+    !w.held.attack&&!w.held.block&&!w.held.aim&&!w.lens.focus;
+}
+
+function clearView(field,x,y,z,to){
+  const d=Math.hypot(to.x-x,to.z-z);
+  for(let step=.025;step<d-.018;step+=.019){
+    const t=step/d;
+    if(field.top(mix(x,to.x,t),mix(z,to.z,t))>mix(y,to.y,t))return false;
+  }
+  return true;
+}
 
 function profile(i,k,voice,seed){
   const id=(i<<20)+k;
@@ -63,7 +83,7 @@ export class Encounters{
     this.end(true);
     this.enabled=false;
     this.stage=-1;
-    this.visitor=this.call=this.chosen=null;
+    this.visitor=this.call=this.chosen=this.welcome=null;
     this.list.length=0;
   }
   // Friends can spot us in the crowd before we start talking. A wave
@@ -110,14 +130,24 @@ export class Encounters{
     this.visitor=slot;
     return {...face,distance:slot.distance,arrival:true};
   }
-  scan(camera,actors){
+  scan(camera,actors,player){
     this.list.length=0;
     if(!this.enabled||this.current){this.chosen=null;return}
     const {position:eye,aspect}=camera;
+    const follow=player&&!player.first;
     this.aspect=aspect;
     for(const actor of actors){
-      const {data,k,i,d2}=actor.source;
-      if(d2>(i===5?.71:.39)**2||data[k+20]===5)continue;
+      const {data,k,i,d2,fade}=actor.source;
+      if(data[k+20]===5||fade>0)continue;
+      // The boom can be far behind a guest or pressed right up against
+      // one. Measure reach from the walker.
+      let distance2=d2;
+      if(follow){
+        const dx=player.x-data[k],dz=player.z-data[k+2];
+        distance2=dx*dx+dz*dz;
+        if(distance2>(i===5?.46:.32)**2||distance2<.011||
+          dx*sin(player.yaw)+dz*cos(player.yaw)<.05||Math.abs(player.y-data[k+1])>.082)continue;
+      }else if(d2>(i===5?.71:.39)**2)continue;
       // Apply the final skull transform, including nods and the bend
       // of the spine, before projecting a face onto the screen.
       const h=actor.mesh.scale.y;
@@ -127,25 +157,17 @@ export class Encounters{
       const {c,s}=actor;
       head.set(head.x*c+head.z*s,head.y,head.z*c-head.x*s).add(actor.mesh.position);
       const depth=-scratch.copy(head).applyMatrix4(camera.matrixWorldInverse).z;
-      if(depth<.075||Math.abs(head.y-eye.y)>.123)continue;
+      if(depth<.075||!follow&&Math.abs(head.y-eye.y)>.123)continue;
       const {x,y,z}=scratch.copy(head).project(camera);
       if(Math.abs(x)>.989||y<-.68||y>.963||z>1)continue;
       const u=.5+.5*x,v=.5-.5*y,r=h*.0325*camera.projectionMatrix.elements[5]/depth;
       // Reject a head behind another head or behind a nearer shoulder.
       if(this.list.some(a=>a.depth<depth-.02&&Math.abs(a.u-u)*aspect<
         a.r*(v>a.v+a.r?1.82:.93)&&v>a.v-a.r))continue;
-      if(i===5&&this.terrain){
-        let blocked=false;
-        for(let step=.04;step<depth-.035;step+=.035){
-          const t=step/depth;
-          if(this.terrain.top(mix(eye.x,head.x,t),mix(eye.z,head.z,t))>mix(eye.y,head.y,t)){
-            blocked=true;break;
-          }
-        }
-        if(blocked)continue;
-      }
+      if(this.terrain&&(i===5||follow)&&!clearView(this.terrain,eye.x,eye.y,eye.z,head))continue;
+      if(follow&&this.terrain&&!clearView(this.terrain,player.x,player.y+.207,player.z,head))continue;
       const who=actor.source.visitor??this.identify(i,k);
-      this.list.push({...who,i,k,u,v,r,depth,distance:Math.sqrt(d2)});
+      this.list.push({...who,i,k,u,v,r,depth,distance:Math.sqrt(distance2)});
     }
     this.chosen=pickGuest(this.list,.5,.5,aspect,this.chosen?.id);
   }
@@ -155,8 +177,20 @@ export class Encounters{
     const i=id>>>20,k=id-(i<<20),who=this.identify(i,k);
     return who&&{...who,i,k};
   }
+  // Check the destination before leaving a stage. Saved coordinates can
+  // still be in bounds after a change to a path or a guest's position.
+  reunion(id,seat){
+    if(!safeSeat(seat))return null;
+    const face=this.recall(id);
+    if(!face)return null;
+    if(seat.stage!==-1)return face.i===seat.stage?face:null;
+    const field=this.terrain,{x,z,place:p}=seat;
+    if(!field?.valid(x,z)||face.i===5&&!field.valid(p.x,p.z,p.y))return null;
+    const head={x:p.x,y:p.y+this.regions[face.i][face.k+3]*.92,z:p.z};
+    return clearView(field,x,field.floor(x,z)+.207,z,head)?face:null;
+  }
   begin(face,seat,speech){
-    const guest=this.recall(face.id);
+    const guest=seat.place?this.reunion(face.id,seat):this.recall(face.id);
     if(!guest)return null;
     const height=this.regions[guest.i][guest.k+3];
     if(!seat.place&&this.visitor?.face.id===guest.id){
@@ -233,6 +267,18 @@ export class Encounters{
     if(!s)return;
     const {position:eye,aspect}=camera;
     const {x,y,z,height:h,weight:w,dance}=s;
+    if(walker&&!walker.first){
+      // Move past the shoulder before looking through the player's eyes.
+      // Neither the view preference nor the player's yaw, pitch or zoom
+      // changes. On release the live follow camera is the destination.
+      const axis=Math.atan2(walker.x-x,walker.z-z);
+      s.listener=s.seat;
+      const side=.052*4*w*(1-w);
+      eye.x=mix(eye.x,walker.x-.018*sin(axis),w)+side*cos(axis);
+      eye.y=mix(eye.y,walker.y+.207,w)+.024*4*w*(1-w);
+      eye.z=mix(eye.z,walker.z-.018*cos(axis),w)-side*sin(axis);
+      s.embodied=Math.hypot(walker.x-eye.x,walker.z-eye.z)<.082;
+    }
     const dx=eye.x-x,dz=eye.z-z;
     const d=Math.max(.092,Math.hypot(dx,dz));
     s.distance=d;

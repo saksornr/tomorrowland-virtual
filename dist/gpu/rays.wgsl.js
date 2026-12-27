@@ -1070,6 +1070,22 @@ fn screenOf(p:vec3f)->vec3f{
   var c=now.rgb;
   var age=1.;
   var reach=now.a;
+  if(old.age<3.&&q.kind==1u&&((q.n.y>.84&&q.rough>.075)||q.rough>.34)&&n>3.){
+    // Use the surrounding rays to bound bright outliers until the surface
+    // has a few samples. A bright return seen twice is evidence for a lamp.
+    // Mirror and water reflections use their own history.
+    let centreY=toY(squeeze(quick)).x;
+    let avg=(m1.x*n-centreY)/(n-1.);
+    let spread=sqrt(max(0.,(m2.x-centreY*centreY)/(n-1.)-avg*avg));
+    let prior=select(0.,toY(squeeze(old.color.rgb)).x,old.weight>0.);
+    let upper=max(avg+2.25*spread,prior)+.045;
+    let cur=squeeze(c);
+    let gain=min(1.,upper/max(toY(cur).x,.001));
+    if(gain<1.){
+      c=expand(cur*mix(gain,1.,smoothstep(1.,3.,old.age)));
+      if(centreY>upper){quick=c;}
+    }
+  }
   if(old.weight>0.){
     // Waves change the picture every frame, a polished floor does not.
     let most=select(mix(20.,40.,sat(q.rough*2.)),7.,q.kind==2u);

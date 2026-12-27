@@ -5,6 +5,7 @@ import {Vehicle,angle} from './driving.js';
 import {catalogue} from './garage.js';
 import {poseRider,seatRider,swayRider} from './ride-pose.js';
 import {floatOnSea,seaHeight} from './swell.js';
+import {followBoom} from './terrain.js';
 import {stature} from './gait.js';
 
 const {abs,hypot,exp}=Math;
@@ -133,7 +134,7 @@ export class Craft extends Vehicle{
   }
   settle(journey,elapsed,seaTime){
     const {cam}=this,dt=Math.min(.34,elapsed);
-    if(this.spec.sea)this.sea=seaTime;
+    if(this.spec.sea){this.sea=seaTime;cam.dt=dt}
     this.settleBody(dt);
     const look=journey.first?0:clamp(angle(journey.yaw-this.heading),-1,1)*(journey.delay?.7:0);
     this.glance=decay(this.glance,clamp(look+this.yawRate*.12,-1,1),5,dt);
@@ -146,7 +147,6 @@ export class Craft extends Vehicle{
     const wide=(journey.reduced?4:15)*pace**1.5+(journey.reduced?0:2.4*clamp(this.air*3));
     cam.fov=decay(cam.fov,wide,3.4,dt);
     this.world.lens.fov=cam.fov*this.weight;
-    cam.dt=dt;
   }
   // The eyes of the driver, for the camera and for others to look at.
   eyes(out=point){
@@ -189,14 +189,13 @@ export class Craft extends Vehicle{
     const centre=cam.y+rise+(def.stand?.02:.05);
     const want=(distance+.1*pace)*(1+.422*portrait)/journey.zoom;
     const tilt=clamp(pitch,-.32,1.25);
-    let length=want;
-    if(!this.spec.sea)length=field.boom(cam.x,centre,cam.z,yaw,tilt,want);
-    // Pull in at once for a wall and drift back out behind it.
-    if(length<cam.arm||!(cam.arm>0))cam.arm=length;
-    else cam.arm=decay(cam.arm,length,3.2,cam.dt||0);
-    cam.dt=0;
-    const along=cos(tilt)*cam.arm,x=cam.x+s*along,z=cam.z+c*along;
-    let y=centre+sin(tilt)*cam.arm;
+    if(this.spec.sea){
+      cam.arm=want<cam.arm||!(cam.arm>0)?want:decay(cam.arm,want,3.2,cam.dt||0);
+      cam.dt=0;
+    }
+    const length=this.spec.sea?cam.arm:followBoom(cam,journey,cam.x,centre,cam.z,yaw,tilt,want);
+    const along=cos(tilt)*length,x=cam.x+s*along,z=cam.z+c*along;
+    let y=centre+sin(tilt)*length+(this.spec.sea?0:cam.rise);
     if(this.spec.sea){
       y=Math.max(y,seaHeight(x,z,this.sea)+.07);
       for(let i=1;i<=9;i++){

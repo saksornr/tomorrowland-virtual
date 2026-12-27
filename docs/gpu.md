@@ -43,6 +43,10 @@ Each forced renderer resumed three finale saves at the show checkpoint, drew the
 3. `gpu/rays.js` traces reflections (screen space first, then a BVH of the whole island) and filters them.
 4. `gpu/post.js` adds ambient occlusion, light shafts and fog, resolves temporal anti-aliasing, then applies depth of field, motion blur, bloom, exposure and the film curve.
 
+The first sample after a cut is centred. A large projection-scale change or an instant change into or out of a conversation in reduced motion also invalidates history. The resolve pass keeps the centre detail where the surrounding samples agree. For rough paving and brushed surfaces with fewer than three samples of history, the ray filter estimates local brightness and spread with the centre sample removed. It scales an isolated bright return down without changing its hue and preserves highlights supported by earlier frames. The limit fades as the sample count grows. Both steps reuse samples already fetched by the filters.
+
+On High and Ultra the conversation camera projects the faces into the current view and passes their nearest and farthest depths to the lens. The in-focus interval follows the camera blend, so a listener in the foreground can stay sharp along with the speaker. The optional near value uses `post.valid.z`. A single-distance focus request still works.
+
 | Target | Format | Content |
 | --- | --- | --- |
 | `color` | rgba16float | Scene-linear radiance. Alpha is 1. |

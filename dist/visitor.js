@@ -14,6 +14,7 @@ import {legs,running,stature as scale} from './gait.js';
 import {participant} from './ensemble.js';
 import {fitTraveller,meetPalm,clapAlong} from './skeleton.js';
 import {playerExpression,sampleClip,danceClock} from './choreography.js';
+import {deliver,jobDelivery} from './acting.js';
 
 const skin=paint(0xba754a,0),hair=paint(0x1e1720,3);
 const cotton=paint(0xffffff,22),canvas=paint(0xffffff,23);
@@ -373,25 +374,28 @@ export function visitorRig(matrices){
     // ground solver. Keep steering, reclining and seating in their IK frames.
     if(curves&&gait)sampleClip(route,curves,2,stride/TAU);
     const pair=body.pair;
-    // CJ carries the beat in one shoulder even as he comes to rest.
-    // Release it during steering, stepping, jumping and a shared dance.
-    const atEase=!close&&body.lead?.id==='cj'?idle:0;
+    // Let one leg take the weight while both soles stay planted.
+    const atEase=close?0:idle;
+    const shift=atEase*(motion?sin(body.time*1.08+.76):.91);
     const pulseIdle=atEase*(motion?sin(phase*PI):0);
-    const settle=atEase*(motion?.748+.229*sin(body.time*1.304):.84);
+    const settle=atEase*(body.lead?.id==='cj'?.88:.62)+.11*shift;
+    const balance=seat||close?0:(1-jump)*(1-dance);
+    const drive=balance*clamp((body.speed-(body.weightSpeed??body.speed))*3.8,-1,1);
+    const bank=balance*(body.bank||0);
     if(curves&&dance)sampleClip(music,curves,pair?.clip??7,phase*.125+.112,pair);
     const live=curves?gait*(1.-.69*run):0;
     const pulse=.5+.5*cos(phase*TAU-.416);
     const dip=dance*(close?.008+.024*pulse:.023+.066*pulse);
     const stance=seat?null:legs(body,gait,idle,jump,dip,run,phase);
     const sway=.012*step+.622*live*route[0]+(close?.009:.018)*dance*wave+
-      .535*music[0]*dance+idle*(.008+.005*breath);
+      .535*music[0]*dance+idle*(.005+.004*breath)+.026*shift-.015*bank;
     matrices[0].makeTranslation(sway,stance?.pelvis??-.006,0);
     const climb=stance?.climbing||0;
     const forward=climb>0?climb*(close?.061:.121):climb*.047;
-    const lean=rest?.768:seat?-.127:-.027-gait*(.038+.229*run+forward)
+    const lean=rest?.768:seat?-.127:-.027-gait*(.038+.229*run+forward)-.136*drive
       +dance*(close?.029*nod:.077*nod-.057+.583*music[6])-jump*.14;
-    const twist=.082*settle+.021*pulseIdle+.103*step+.76*live*route[5]+(.161*wave+.718*music[5])*dance;
-    const cant=-.043*settle+.013*pulseIdle+(seat?-.27:1)*body.lean-.021*step+.021*idle+.728*live*route[7]+.757*dance*music[7];
+    const twist=.096*settle+.17*bank+.021*pulseIdle+.103*step+.76*live*route[5]+(.161*wave+.718*music[5])*dance;
+    const cant=-.039*settle+.049*shift+.105*bank+.013*pulseIdle+(seat?-.27:1)*body.lean-.021*step+.021*idle+.728*live*route[7]+.757*dance*music[7];
     pivot(1,0,0,.503,0,lean+.009*breath,twist,cant);
     // A little lag at the strap keeps the bag's mass independent of the
     // torso twist. It hangs still when the character stops walking.
@@ -401,10 +405,15 @@ export function visitorRig(matrices){
     // the lens there and let the shoulders settle before the next step.
     const front=(body.frontView||0)*(1-gait)*(1-jump);
     const pose=body.lead?.build===8?front*(1-dance)*(.81+.19*(motion?cos(body.time*.93):1)):0;
-    const angle=body.yaw-body.heading;
+    const conversation=body.world?.conversation;
+    const cue=jobDelivery(body.world);
+    const talking=cue&&conversation?.step&&body===body.world.journey;
+    const speaking=talking&&cue.speaker==='me';
+    const reply=talking?(speaking?.052*cue.accent:.084*cue.nod):0;
+    const angle=(body.yaw-body.heading)*(1-(conversation?.weight||0));
     const look=Math.atan2(sin(angle),cos(angle));
     const glance=mix(clamp(look,-.724,.724)*.61,-sin(look)*.883,front);
-    pivot(2,1,0,.819,0,clamp(-body.pitch,-.279,.281)*(1-.664*front)-.65*lean+.016*breath+.111*dance*nod-.016*settle+.024*pulseIdle,
+    pivot(2,1,0,.819,0,clamp(-body.pitch,-.279,.281)*(1-.664*front)-.65*lean+.016*breath+.111*dance*nod-.016*settle+.024*pulseIdle+reply,
       glance-.631*twist+.096*dance*wave,-.61*cant-.044*pose);
     for(const [m,s] of sides.entries()){
       const a=3+6*m;
@@ -445,14 +454,15 @@ export function visitorRig(matrices){
         s*(.075+.229*portrait);
       const handOnHip=m?0:pose;
       const loose=m?settle:0;
-      const arm=seat?.82:mix(cast-.135-.39*run*gait+lift,raised,dance);
-      pivot(a,1,.129*s,.749,0,mix(arm,-.206,handOnHip)-.291*loose+.028*pulseIdle,
+      const gesture=speaking&&!m?cue.hand:0;
+      const arm=seat?.82:mix(cast-.135-.39*run*gait+lift,raised,dance)+.33*gesture;
+      pivot(a,1,.129*s,.749,0,mix(arm+.124*atEase-.043*s*atEase,-.206,handOnHip)-.19*loose+.024*pulseIdle,
         s*.041*(1-handOnHip)+(close||posing?inward*dance:0),
-        seat?-s*.064:mix(s*(spread+.069*gait+.523*jump+.124*loose+.026*settle),-.793,handOnHip));
+        seat?-s*.064:mix(s*(spread+.069*gait+.523*jump-.074*atEase+.031*loose),-.793,handOnHip));
       const curl=mix(1.146+.177*sin(phase*PI+s),.816+.163*nod,air);
       const paired=pair?.822-.296*pair.high-.136*nod*bounce+.073*cos(phase*PI+s):0;
-      const bend=seat?.463:mix(flex,pair?paired:close?.496-.063*nod:curl,dance);
-      pivot(a+1,a,.131*s,.59,0,mix(bend,1.174,handOnHip)+.723*loose-.044*pulseIdle,-s*.076*(1-handOnHip),.937*handOnHip-.474*loose);
+      const bend=seat?.463:mix(flex,pair?paired:close?.496-.063*nod:curl,dance)+gesture;
+      pivot(a+1,a,.131*s,.59,0,mix(bend+.063*atEase,1.174,handOnHip)+.336*loose-.036*pulseIdle,-s*.076*(1-handOnHip),.937*handOnHip-.161*loose-.021*s*atEase);
       pivot(a+2,a+1,.131*s,.419,-.017,mix(.09,close?-.34+.072*wave:.09+.177*wave,dance)+.087*handOnHip,
         s*(.21+(close?1.934:.39)*dance)-.263*handOnHip,close?.576*dance*s:.143*handOnHip);
       if((pair&&close||posing)&&dance>0){
@@ -487,6 +497,7 @@ export function visitorRig(matrices){
     // works from parent to child, in the bind space of the travel rig.
     body.ride?.pose?.(matrices,pivot,body,phase);
     body.act?.(matrices,pivot,body,phase);
+    if(body.world?.journey===body)body.world.byId.games?.stalls?.pose(matrices);
     // Fights and falls (stances.js) have the last word over other poses.
     body.stance?.apply(matrices,body);
   };
@@ -570,7 +581,11 @@ function traveller(parent,U,pose,uniforms,people){
       actor.expression.set(smile?.592:.66,smile?.053:.127,.171);
       actor.gaze.set(-.011,-.078);
       actor.articulation.set(.046,.317,.097);
-    }else actor.articulation.set(0,0,0);
+    }else{
+      actor.articulation.set(0,0,0);
+      const cue=jobDelivery(body.world);
+      if(cue?.speaker==='me')deliver(actor,cue);
+    }
     fit(actor.joints,pose,embodied?clamp(2.5*dance-1.5):0,phase);
     for(const [i,s] of sides.entries()){
       const pulse=sin(phase*PI+s*1.135);
@@ -581,6 +596,11 @@ function traveller(parent,U,pose,uniforms,people){
       const curl=body.mode==='boat'?.755:mix(mix(rest,hand+signal*.821,dance),body.fist??0,body.fist??0);
       actor.curl.setComponent(i,curl);
       actor.point.setComponent(i,signal);
+    }
+    if(body.world?.journey===body){
+      const run=body.world.byId.jobs?.active;
+      if(run?.carrying)run.item?.curl(actor.curl);
+      body.world.byId.games?.stalls?.curl(actor.curl);
     }
     if(actor.device.visible)actor.curl.y=.68;
     if(body.pair?.claps)clapAlong(actor,person,body);
@@ -606,7 +626,7 @@ export function visitor(parent,U,lights,renderer,cast=()=>null){
   return (body,camera)=>{
     const session=camera.session;
     if(session){
-      body={...body,walking:body.walking,yaw:session.yaw,pitch:session.tilt,heading:session.yaw,pair:session.pair,touch:session.touch,cone:session.cone,aspect:camera.aspect,
+      body={...body,walking:body.walking,first:body.first||!!session.embodied,yaw:session.yaw,pitch:session.tilt,heading:session.yaw,pair:session.pair,touch:session.touch,cone:session.cone,aspect:camera.aspect,
         dance:Math.max(session.dance,session.hands)};
       if(session.portrait)Object.assign(body,{first:false,frontView:1,portrait:session.portrait,
         yaw:session.photoHeading,heading:session.photoHeading,
@@ -631,7 +651,7 @@ export function visitor(parent,U,lights,renderer,cast=()=>null){
       }else session.exposure={phase,time:body.time,pose:body.portrait};
     }
     if(body.walking||mesh.visible)animate(body,phase,U.motion.value,clamp(1.37-camera.aspect),cast()?.curves);
-    project(body);
+    project(body,camera.facing);
     if(!mesh.visible){wearer?.(body,mesh,embodied,phase);return}
     uniforms.pilot.value=Number(body.mode==='boat');
     if(body.mode==='boat'){
@@ -645,7 +665,7 @@ export function visitor(parent,U,lights,renderer,cast=()=>null){
       mesh.quaternion.copy(body.orientation);
     }else{
       mesh.position.set(body.x,body.y+(rest?-.112:seat?-.093:body.air),body.z);
-      mesh.rotation.set(0,body.mode==='wheel'||embodied&&body.walking?body.yaw:body.heading,0);
+      mesh.rotation.set(0,body.mode==='wheel'||embodied&&body.walking?body.yaw:camera.facing??body.heading,0);
     }
     if(previous!==body.outfit){
       const [a,b]=colours[body.outfit];

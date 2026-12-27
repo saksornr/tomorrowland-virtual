@@ -2,9 +2,11 @@
 // been pulled out of the crowd. They use the visitor's own 16 bone rig, so
 // a pose written for the player also works for them.
 import {T,PI,clamp,mix,sin,cos,rgb} from './model.js';
+import {obstruction,veil} from './camera-visibility.js';
 import {participant} from './ensemble.js';
 import {fitTraveller} from './skeleton.js';
 import {visitorRig} from './visitor.js';
+import {deliver,jobDelivery} from './acting.js';
 import {faces} from './faces.js';
 import {travelStep,flightAt,running,stature} from './gait.js';
 
@@ -180,6 +182,7 @@ export class Puppets{
     near.sort((a,b)=>a.depth-b.depth);
     for(const p of near.slice(this.budget))this.free(p);
     const {U,lights}=this.world;
+    const cue=jobDelivery(this.world);
     for(const p of near.slice(0,this.budget)){
       const slot=p.slot??this.acquire(p,people);
       if(!slot)continue;
@@ -190,8 +193,9 @@ export class Puppets{
       // At a patrol crossing the first-person lens can briefly be
       // inside a guard's head or cap. Keep the rig and its shadow alive.
       const eyeHeight=eye.y-p.y-p.lift-p.air;
-      mesh.visible=!(this.world.journey.first&&eyeHeight>0&&eyeHeight<p.look.height+.035&&
-        (p.x-eye.x)**2+(p.z-eye.z)**2<.052**2);
+      const j=this.world.journey;
+      const inside=j.first&&eyeHeight>0&&eyeHeight<p.look.height+.035&&(p.x-eye.x)**2+(p.z-eye.z)**2<.052**2;
+      veil(actor,inside?1:obstruction(eye,j,p.x,p.y+p.lift+p.air,p.z,p.look.height,p.cast));
       mesh.position.set(p.x,p.y+p.air+p.lift,p.z);
       if(p.orientation)mesh.quaternion.copy(p.orientation);
       else mesh.rotation.set(0,p.heading,0);
@@ -205,12 +209,14 @@ export class Puppets{
       actor.expression.set(smile,brow,Math.max(blink,Number(sin(p.time*.71+p.look.seed)>.994)));
       actor.articulation.set(0,0,0);
       actor.gaze.set(0,0);
+      if(p.cast&&p.cast===cue?.speaker)deliver(actor,cue);
       actor.show.set(.693,.627,.55);
       actor.key.set(-.31,.78,-.55).normalize();
       actor.spill.fromArray(lights.at(p.x,p.y+.14,p.z)).multiplyScalar(.46);
       actor.shelter.set(0,0,1,1);
       actor.measure(p.person.bind);
-      for(const {mesh:prop,bone,matrix} of p.props){
+      for(const {mesh:prop,bone,matrix,grip} of p.props){
+        if(!p.fist)grip?.curl(actor.curl);
         if(prop.parent!==mesh)mesh.add(prop);
         prop.matrixAutoUpdate=false;
         prop.matrix.copy(pose[bone]);

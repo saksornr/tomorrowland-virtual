@@ -77,7 +77,7 @@ export const soakers=world=>{
   const before=journey.act;
   journey.act=(m,pivot,body,phase)=>{
     before?.(m,pivot,body,phase);
-    if(active&&!gun.stowed&&body.walking&&!body.portrait)toys.pose(gun,m,body);
+    if(active&&!gun.stowed&&body.walking&&!body.portrait&&!world.byId.jobs?.active?.carrying)toys.pose(gun,m,body);
   };
   function arm(puppet,id='pistol',{water='plain'}={}){
     const held=armed.get(puppet);
@@ -308,9 +308,10 @@ export const soakers=world=>{
   }
 
   function update(dt){
-    const walking=journey.walking,can=ready();
+    const walking=journey.walking,can=ready()&&!world.byId.games?.stalls?.handsBusy;
     gun.able=can&&!zone.resting;
-    gun.stowed=!walking||world.player.down>0||!!world.guests?.social?.current||journey.dancing;
+    gun.stowed=!walking||world.player.down>0||!!world.guests?.social?.current||journey.dancing||
+      !!world.byId.games?.stalls?.handsBusy;
     if(!can){gun.trigger=gun.aiming=false}
     const t=gun.tool,wet=t.kind!=='none'&&gun.wanted===t.id;
     const firing=gun.trigger||gun.burst>0;
@@ -371,6 +372,7 @@ export const soakers=world=>{
     refills.frame(camera,quality,time);
     stalls.frame(camera,quality,time);
     zone.frame(camera,quality,time);
+    world.byId.games?.stalls?.spray?.(view);
     balls.draw(view);people.frame(view);
     if(aimed&&landing.kind!=='air'&&!world.hideMarks){
       const who=landing.target,mark=who?gold:white,a=lens.aim*(gun.level>0?.8:.3);

@@ -2,6 +2,9 @@
 // soakers, security, jobs, games) plugs in here and talks to the others
 // through events, so none of them needs to import another one.
 import {clamp} from './model.js';
+import {signClearance} from './camera-visibility.js';
+import {nearbyBases} from './grounding.js';
+import {Conversation} from './camera-talk.js';
 import {Puppets} from './puppet.js';
 
 export class Sandbox{
@@ -24,7 +27,8 @@ export class Sandbox{
     this.enabled=false;
     this.player={health:100,max:100,down:0};
     // Eased by the owner of each effect, read by Journey.viewpoint.
-    this.lens={aim:0,shake:0,kick:0,fov:0};
+    this.lens={aim:0,shake:0,kick:0,fov:0,focus:null};
+    this.conversation=new Conversation(this);
     const saved=this.storage?.get('sandbox');
     this.saved=saved&&typeof saved==='object'?saved:{};
     this.cash=Number.isFinite(this.saved.cash)?Math.max(0,Math.round(this.saved.cash)):250;
@@ -79,6 +83,10 @@ export class Sandbox{
     if(this.enabled)return;
     this.enabled=true;
     for(const s of this.systems)s.enter?.();
+    if(this.renderer){
+      this.signs??=signClearance(this.U.playerLine);
+      this.parent.traverse(this.signs.prepare);
+    }
     // A restored job may signal power or dispatch actors to a later system.
     for(const s of this.systems)s.afterEnter?.();
   }
@@ -88,6 +96,11 @@ export class Sandbox{
     // Later systems wrap earlier hooks (jobs wraps the security pose).
     // Unwind them in reverse so a return visit starts with the base hooks.
     for(let i=this.systems.length-1;i>=0;i--)this.systems[i].leave?.();
+    this.conversation.release(true);
+    if(this.signs){
+      this.U.playerLine.value.w=0;
+      nearbyBases(this.U);
+    }
     this.lens.shake=0;
     this.enabled=false;
     this.save();
@@ -143,10 +156,13 @@ export class Sandbox{
     this.lens.shake*=Math.exp(-dt*6.5);
     this.lens.kick*=Math.exp(-dt*9);
     for(const s of this.systems)s.update?.(dt,this.journey);
+    this.conversation.update(dt);
   }
   // Called once per displayed frame with the final camera.
   frame(camera,quality){
     for(const s of this.systems)s.frame?.(camera,quality);
+    this.signs?.update(this.journey);
+    if(this.signs)nearbyBases(this.U,camera.position,this.byId.jobs?.active);
     this.puppets.frame(camera,quality);
   }
   // Points for the radar and the map: {x,z,color,shape?,size?,label?,area?}

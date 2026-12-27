@@ -89,7 +89,7 @@ export class Dance{
       this.next++;
     }
     this.beat=this.next;
-    if(j.walking&&side<0&&!j.air)j.dancing=true;
+    if(j.walking&&!j.air&&(this.panel||side<0))j.dancing=true;
     if(this.next>=this.steps.length&&(this.over=(this.over||0)+dt)>.7)this.done=true;
     this.draw(j);
   }

@@ -6,6 +6,7 @@ import {steps} from './job-steps.js';
 import {mainland} from './job-checkpoint.js';
 import {places,optionsFor} from './missions.js';
 import {prop,known} from './props.js';
+import {carryGrip} from './job-carry.js';
 import {prints} from './game-prints.js';
 import {dice,discard} from './job-rules.js';
 
@@ -18,15 +19,15 @@ export class Run{
   constructor(world,def,{locals=new Map(),seed=1,hooks={},panels={}}={}){
     this.world=world;this.me=world.journey;
     this.def=def;this.hooks=hooks;this.locals=locals;this.panels=panels;
-    this.talk=new Dialogue(world);
+    this.talk=new Dialogue(world,line=>this.compose(line));
     this.dice=dice(seed);
     this.cast=new Map();this.crew=new Set();this.things=new Set();this.off=[];
     this.flags={};this.index=-1;this.fails=0;this.tick=0;this.elapsed=0;
     this.step=null;this.state='active';this.wait=0;this.skipped=0;this.over=false;
     this.at={x:this.me.x,z:this.me.z};
-    this.lent=null;this.load=null;
+    this.lent=null;this.load=null;this.item=null;
     this.current={id:def.id,contract:!!def.contract,kind:def.kind??'story',title:def.title,objective:'',timer:null,progress:null,total:0,
-      state:'active',reason:'',target:null,options:null,cargo:null,step:0,steps:def.steps.length};
+      state:'active',reason:'',target:null,options:null,cargo:null,recording:null,step:0,steps:def.steps.length};
     this.spot={x:0,z:0};
     this.retryOptions=[{label:'Try again'},{label:'Skip this part'}];
   }
@@ -80,6 +81,8 @@ export class Run{
       const print=prints(this.world,[{kind:'poster',i:poster,x:0,y:0,z:0,angle:0,w:1.16,h:1.16,up:1.18,out:.035}]);
       if(print){mesh.add(print);mesh.userData.poster=print}
     }
+    this.world.signs?.prepare(mesh);
+    if(mesh.userData.poster)this.world.signs?.prepare(mesh.userData.poster);
     this.world.parent.add(mesh);
     this.things.add(t);mesh.userData.thing=t;
     return mesh;
@@ -101,11 +104,16 @@ export class Run{
     mesh.remove(p);p.geometry.dispose();
     mesh.userData.poster=null;
   }
-  // Something the visitor holds in both hands.
+  // Hold onto the job's item even while driving or using a water toy.
   carry(id){
-    if(this.load){discard(this.load);this.load=null}
-    this.loadId=id??null;
-    if(id&&known(id)){this.load=prop(this.world,id);this.world.parent.add(this.load)}
+    if(this.load){this.item?.dispose();discard(this.load);this.load=null}
+    this.loadId=id??null;this.item=null;
+    if(id&&known(id)){
+      this.world.conversation.release();
+      this.load=prop(this.world,id==='fuse'?'cartridge':id);
+      this.item=carryGrip(id,this.load);
+      this.world.parent.add(this.load);
+    }
   }
   // Leave a vehicle nearby, once per job.
   lend(kind,p,heading=0){
@@ -185,6 +193,7 @@ export class Run{
     this.last={x:this.me.x,z:this.me.z};
     this.state=this.current.state='active';this.current.reason='';
     this.step.enter?.();
+    if(!this.talk.active)this.compose(null);
     // Custody also interrupts jobs without persistent checkpoints. Waiting
     // for a position jump misses short escorts and leaves the load attached.
     const caught=()=>this.fail('Security stopped the job');
@@ -193,9 +202,15 @@ export class Run{
     // First aid moves the player. Stop dialogue and clocks before that trip.
     this.listen('down',()=>this.fail('You were knocked down'));
   }
+  // Keep facing the person who asked until there is an answer.
+  compose(line){
+    const {data,step,world}=this,hold=!line&&data?.do==='choose'&&!!step?.options;
+    world.conversation.line(this,hold?{speaker:present(world,data.to),hold}:line);
+  }
   exit(){
     const {step}=this;
     if(!step)return;
+    this.world.conversation.end();
     this.step=null;
     for(const f of this.off.splice(0))f();
     step.leave?.();
@@ -308,6 +323,8 @@ export class Run{
   refresh(){
     const c=this.current,s=this.step;
     c.step=Math.min(this.index+1,c.steps);
+    c.recording=this.state==='active'?s?.recording??null:null;
+    c.circuit=this.state==='active'?s?.circuit??null:null;
     c.timer=this.state==='active'&&this.time!=null?Math.max(0,this.time):null;
     if(this.state==='failed'){
       c.options=this.fails>=patience?this.retryOptions:null;
@@ -322,6 +339,7 @@ export class Run{
   }
   // Where the hands and the load go. Called once per displayed frame.
   frame(){
+    this.step?.frame?.();
     const {me,load,world}=this,t=world.time;
     for(const o of this.things){
       if(o.float){
@@ -331,11 +349,18 @@ export class Run{
       }else if(o.spin&&!world.reduced)o.mesh.rotation.y=t*o.spin;
     }
     if(!load)return;
-    const ride=me.riding,forward=ride?-.085:.052,h=me.heading;
-    load.visible=(me.walking||ride)&&!(me.first&&ride);
-    load.position.set(me.x-Math.sin(h)*forward,me.y+me.air+(ride?.075:me.first?.085:.104),me.z-Math.cos(h)*forward);
+    const ride=me.riding&&!me.first&&this.loadId!=='generator';
+    load.visible=ride||this.carrying;
+    if(!load.visible)return;
+    if(!ride&&this.item){this.item.frame(me,this.current.recording,world.reduced);return}
+    const h=me.heading,forward=ride?-.085:.052;
+    load.position.set(me.x-Math.sin(h)*forward,me.y+me.air+(ride?.075:.104),me.z-Math.cos(h)*forward);
     load.rotation.set(0,h,0);
   }
-  get carrying(){return !!this.load&&this.me.walking&&!(this.world.lens.aim>.3)}
+  get carrying(){
+    if(!this.load||!this.me.walking||this.world.player.down>0||this.me.stance?.wantGuard)return false;
+    const gun=this.world.byId.soakers?.gun;
+    return !(this.world.lens.aim>.3||gun?.trigger||gun?.aiming||gun?.burst>0);
+  }
   get marks(){return this.state==='active'?this.step?.marks??[]:[]}
 }

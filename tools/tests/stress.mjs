@@ -31,7 +31,9 @@ const stats=w=>({
 const port=stops.find(s=>s.id==='port0');
 function check(w){
   const {journey:j,byId:{games,brawl,soakers,jobs,incidents,vehicles}}=w;
-  assert([j.x,j.y,j.z,j.speed,w.cash,w.pace??1,...Object.values(w.lens)].every(Number.isFinite));
+  const {focus,...lens}=w.lens;
+  assert([j.x,j.y,j.z,j.speed,w.cash,w.pace??1,...Object.values(lens)].every(Number.isFinite));
+  if(focus!==null)assert([focus.x,focus.y,focus.z].every(Number.isFinite));
   assert((w.pace??1)>=0&&(w.pace??1)<=1);
   assert.equal(j.riding,!!j.ride);
   if(j.trial)assert.equal(j.mode,'boat');
@@ -49,6 +51,7 @@ function empty(w,pose){
   assert(!vehicles.list().some(v=>v.rider||v.passengers.some(Boolean)));
   assert(!brawl.scene.pool.some(s=>s.owner));
   assert.equal(j.act,pose);
+  assert.equal(w.lens.focus,null);
   assert.equal(w.pace,undefined);
   for(const k of ['aim','kick','fov'])assert.equal(w.lens[k],0,k);
 }

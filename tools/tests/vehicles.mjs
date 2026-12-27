@@ -60,4 +60,16 @@ for(const kind of ['cart','buggy','quad','scooter','board','ski']){
   assert.equal(world.cash,0);
   assert(api.mount(v));
 }
+// Nothing is parked inside a stall. Sample the whole outline, not its centre.
+{
+  const {world}=createWorld(),{field}=world;
+  for(const v of world.byId.vehicles.list()){
+    if(v.spec.sea)continue;
+    const [w,l]=v.spec.half,s=Math.sin(v.heading),c=Math.cos(v.heading);
+    for(let i=-4;i<=4;i++)for(let k=-4;k<=4;k++){
+      const a=w*i/4,b=l*k/4,x=v.x+a*c+b*s,z=v.z-a*s+b*c,ground=field.floor(x,z);
+      assert(ground&&field.top(x,z)<ground+.03,v.kind+' parked in something at '+v.x+', '+v.z);
+    }
+  }
+}
 console.log('Vehicles passed.');

@@ -51,7 +51,7 @@ export function sunShadows(renderer,scene,U){
       void main(){
         cutout=surface;
         vec4 world=modelMatrix*vec4(position,1.);
-        if(surface.x==26.)world.y-=hammockSag(world.xyz);
+        if(surface.x==26.&&surface.z==0.)world.y-=hammockSag(world.xyz);
         gl_Position=projectionMatrix*viewMatrix*world;
       }`,
     fragmentShader:`

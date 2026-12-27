@@ -29,6 +29,7 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
   let forceCut=true,destroyed=false;
 
   const lastEye=new T.Vector3(),lastForward=new T.Vector3();
+  let lastScale=0,lastPortrait=false;
   let lastConcert=-1,lastNight=-1,lastCue=-1,lastNightfall=-1;
   const vpNow=new T.Matrix4(),vpLast=new T.Matrix4();
   const sunDir=new T.Vector3(),forward=new T.Vector3();
@@ -99,7 +100,7 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
     rays.setMoving(movers);
   }
 
-  function draw({quality,tracing,reduced,dt,clock,session,parkVisible}){
+  function draw({quality,tracing,reduced,dt,clock,focus,parkVisible}){
     if(destroyed||renderer.lost)return;
     const w=Math.max(1,canvas.width),h=Math.max(1,canvas.height);
     ensureTargets(w,h,quality);
@@ -112,7 +113,9 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
     const night=U.night.value,concert=U.theater.value,cue=U.cue.value,nightfall=U.nightfall.value;
     const moon=nightfall*(1-concert);
     camera.getWorldDirection(forward);
+    const scale=camera.projectionMatrix.elements[5];
     const cut=forceCut||frame.index===0||camera.position.distanceToSquared(lastEye)>4||
+      reduced&&!!focus!==lastPortrait||scale>lastScale*1.36||lastScale>scale*1.36||
       forward.dot(lastForward)<.5||concert!==lastConcert||Math.abs(night-lastNight)>.35||
       Math.abs(cue-lastCue)>.5||Math.abs(nightfall-lastNightfall)>.35;
     forceCut=false;
@@ -127,8 +130,7 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
     }
 
     vpNow.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    const jitter=reduced?[0,0]:jitterAt(frame.index,post.phases);
-    const weight=session?.depth?session.weight*(1-.62*session.dance):0;
+    const jitter=reduced||cut?[0,0]:jitterAt(frame.index,post.phases);
     const ride=world?.byId?.vehicles?.current;
     const speed=ride?Math.min(1,Math.abs(ride.speed||0)/3):0;
     const moment=frame.index;
@@ -136,7 +138,7 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
     frame.update(camera,{
       width:w,height:h,jitter,sun:sunDir,sunIntensity,sunColor,sky,night,
       time:clock,dt,haze:U.haze.value,cue,nightfall,concert,quality,
-      focus:session?.depth||0,focusStrength:weight,speed,cut
+      focus:focus?.distance||0,focusStrength:focus?.weight||0,speed,cut
     });
 
     const last=cut?vpNow:vpLast;
@@ -184,7 +186,7 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
       ambient:shade,beams:beamsView,output,
       state:{
         night,cue,theater:concert,pov:U.pov.value,mapView:U.mapView.value,
-        focus:{distance:session?.depth||0,weight},viewDepth:U.viewDepth.value,
+        focus,viewDepth:U.viewDepth.value,
         haze:U.haze.value,nightfall,time:clock,reduced,cut,atmosphere:false
       }
     });
@@ -193,6 +195,7 @@ export async function createScene({renderer,scene,camera,U,rig,batches,boats,wor
     vpLast.copy(vpNow);
     lastEye.copy(camera.position);
     lastForward.copy(forward);
+    lastScale=scale;lastPortrait=!!focus;
     lastConcert=concert;lastNight=night;lastCue=cue;lastNightfall=nightfall;
   }
 

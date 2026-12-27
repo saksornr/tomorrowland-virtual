@@ -2,6 +2,7 @@
 // ordinary movement stick, choices and interaction prompt.
 import {clamp} from './model.js';
 import {side} from './job-rules.js';
+import {SwitchHandle} from './props.js';
 import {ports} from './routes.js';
 
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -49,23 +50,60 @@ export const scenes={
   // names the affected lamps before a press. Flipping twice undoes it.
   circuit(run,d){
     const posts=d.items.map(p=>run.where(p)),names='ABCD';
-    let lights=d.start??0;
+    const handles=posts.map((_,i)=>new SwitchHandle(i));
+    let lights=d.start??0,dirty=true;
     const label=mask=>posts.map((p,i)=>mask&1<<i?names[i]:'').join('');
+    const circuit={text:d.text,letters:names.slice(0,posts.length),lit:label(lights),goal:label(d.goal)};
+    // A switch can power several lamps, even ones across the plaza.
+    // Work back from the goal once. There are at most 16 combinations.
+    // The route shows one useful stop. All the switches remain playable.
+    const distance=new Int8Array(1<<posts.length).fill(-1),queue=[d.goal];
+    distance[d.goal]=0;
+    for(const state of queue)for(const change of d.links){
+      const next=state^change;
+      if(distance[next]!==-1)continue;
+      distance[next]=distance[state]+1;
+      queue.push(next);
+    }
     const nearest=j=>posts.map((p,i)=>({i,far:gap(j,p)})).sort((a,b)=>a.far-b.far)[0];
     return {
-      get objective(){return d.text+' · lit '+(label(lights)||'none')+' · want '+label(d.goal)},
-      get target(){return posts.find((p,i)=>(lights^d.goal)&1<<i)},
+      circuit,posts,
+      get objective(){return d.text+' · lit '+(circuit.lit||'none')+' · want '+circuit.goal},
+      get target(){
+        if(lights===d.goal)return null;
+        return posts.find((p,i)=>distance[lights^d.links[i]]===distance[lights]-1);
+      },
       get marks(){return posts.map((p,i)=>ring(p,lights&1<<i?'game':'danger'))},
       enter(){
-        for(const [i,p] of posts.entries())p.mesh=run.put('lever',p.x,p.z,{angle:lights&1<<i?Math.PI:0});
+        for(const p of posts){
+          p.mesh=run.put('lever',p.x,p.z);
+          p.y=p.mesh.position.y;
+        }
       },
+      frame(){
+        if(!dirty)return;
+        dirty=false;
+        for(const [i,p] of posts.entries()){
+          p.mesh.geometry=handles[i].geometry(!!(lights&1<<i),run.world.time,run.world.reduced);
+          if(handles[i].moving)dirty=true;
+        }
+      },
+      leave(){for(const h of handles)h.dispose()},
       offer(j){
         const {i,far}=nearest(j);
-        if(!j.walking||far>.38)return null;
-        return use(names[i]+' · flip '+label(d.links[i]),far,()=>{
-          lights^=d.links[i];
-          posts.forEach((p,i)=>{p.mesh.rotation.y=lights&1<<i?Math.PI:0});
+        if(lights===d.goal||!j.walking||far>.38)return null;
+        const action=use(names[i]+' · flip '+label(d.links[i]).split('').join(' + '),far,()=>{
+          if(lights===d.goal||run.data!==d||gap(j,posts[i])>.38)return;
+          handles[i].flip(run.world.time,run.world.reduced);dirty=true;
+          lights^=d.links[i];circuit.lit=label(lights);
+          run.world.emit('switch',{x:posts[i].x,z:posts[i].z});
+          // A second input can arrive before the next simulation tick.
+          // The objective and route must agree with the lamps immediately.
+          run.refresh();
         });
+        // The player may choose a different handle from the route.
+        action.switchPost=posts[i];
+        return action;
       },
       update:()=>lights===d.goal
     };
@@ -140,17 +178,24 @@ export const scenes={
     const area=run.where(d.at);
     let found=false,hint=false;
     const people=d.people.map(([id,x,z,prop])=>({id,x,z,prop}));
+    const owner=people.find(p=>p.id===d.who);
+    // Once someone points out the owner, the route, ring and prompt all
+    // follow that lead. A second press cannot repeat the same wrong guess.
     return {get objective(){return hint?d.hint:d.text},
-      get target(){return gap(run.me,area)>3?area:null},
-      get marks(){return people.map(p=>ring(p,'job',.1))},
+      get target(){return hint?owner:gap(run.me,area)>3?area:null},
+      get marks(){return (hint?[owner]:people).map(p=>ring(p,'job',.1))},
       enter(){
         for(const p of people){
           p.actor=run.spawn(p.id,p.x,p.z);p.actor.carry(p.prop);
         }
       },
       offer(j){
-        const near=people.find(p=>ashore(j,p,.32));
-        if(!near)return null;
+        let near;
+        for(const p of people){
+          if(hint&&p!==owner||!ashore(j,p,.32))continue;
+          if(!near||gap(j,p)<gap(j,near))near=p;
+        }
+        if(!near||found)return null;
         return use('Ask '+near.actor.name,gap(j,near),()=>{
           if(near.id===d.who)found=true;
           else{hint=true;run.world.toast(d.hint)}
