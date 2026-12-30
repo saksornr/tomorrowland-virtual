@@ -20,6 +20,17 @@ export const presetIds=['auto','0','balanced','1','2'];
 // The rungs Auto can stand on, cheapest first.
 export const ladder=['0','balanced','1','2'];
 
+// Use a renderer name when available. Ask for the debug extension only
+// on WebGL and ANGLE labels. A hidden name is not evidence of a CPU.
+export function softwareGL(gl){
+  const name=gl.getParameter(gl.RENDERER);
+  const cpu=/swiftshader|llvmpipe|software|lavapipe|softpipe/i;
+  if(cpu.test(name))return true;
+  if(name&&!/webgl|^angle$/i.test(name))return false;
+  const info=gl.getExtension('WEBGL_debug_renderer_info');
+  return !!info&&cpu.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+}
+
 // Keep only known keys with allowed values. Stored under tmr.graphics.
 export function cleanGraphics(saved){
   const out={};

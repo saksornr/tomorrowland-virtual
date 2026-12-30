@@ -3,6 +3,7 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {assert,createWorld} from './harness.mjs';
 import {story} from '../../dist/missions.js';
+import {decodeStory,encodeStory} from '../../dist/story-file.js';
 import {play} from '../finale-play.mjs';
 
 let seed=7;
@@ -124,6 +125,9 @@ async function campaign(i){
     assert.equal(store.get('sandbox').jobs.stats.earned,earned+=job.reward);
     assert.equal(store.get('sandbox').jobs.checkpoint,null);
     assert.equal(store.get('sandbox').jobs.stats.skipped,0);
+    const saved=world.snapshot();
+    assert.deepEqual(decodeStory(encodeStory(saved),world.field),JSON.parse(JSON.stringify(saved)),
+      'Story file after '+job.id+' in '+orders[i]);
     if(job.id==='sound4'||job.id==='street1'&&choices.soup==='scooter'){
       const mount=during.find(e=>e.type==='mount'),exit=during.find(e=>e.type==='dismount');
       assert.equal(mount.kind,job.id==='sound4'?'cart':'scooter');

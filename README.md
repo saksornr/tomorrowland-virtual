@@ -56,6 +56,8 @@ Open [the island](http://127.0.0.1:8586/) or choose a starting point below. The 
 
 ## Play
 
+After 15 seconds of loading, you can keep waiting, choose **Reload** or open the **Gallery** to explore the five stages as still images. If your graphics driver stalls on startup, add `?gallery=1` to the address before the `#` to open the gallery directly. **Try 3D** returns to your original Free Roam view. If the browser switched to the gallery automatically, choose **Retry 3D**. If the 3D map works but the paths are missing, choose **Retry Free Roam**.
+
 On the map, choose **Start story** with a tap, Tab then Enter, or **A** on a standard controller. Follow the gold diamond to the person named in the objective. **Continue story** resumes a saved checkpoint or suggests the next unlocked job, starting with one from each thread. You can pick a different job in **Phone → Jobs**. Leaving before a checkpoint can mean starting that job again.
 
 For an open visit, choose **Free Roam**, press **R**, or use the controller’s Menu button. On your first visit, follow the gold route to meet Dre at the gate. Use the gold prompt once to hear his offer, or head off on your own.
@@ -85,7 +87,7 @@ Try **Phone → Games → Grand Island Loop** to start in a buggy facing the nex
 - **Vehicles.** Cyan squares are vehicles. Get in or out with **E**. **Space** is the handbrake and **H** the horn. Jet skis wait at the water.
 - **Security.** Trouble brings up to five stars. The stars blink while security is searching. Keep out of sight and away from the search area on the radar until they go out. Getting caught costs a fine.
 
-The passport map shows the same markers. Use the buttons below it to choose which kinds appear on the map and the radar. Select any place on the map to pin it. First-time tips explain each activity when you first meet it, and **Phone settings** can show them again.
+The passport map shows the same markers. Use the layer buttons to choose which kinds appear on the map and the radar. On a small phone, swipe across the buttons below the map or turn the phone sideways to see them beside it. Select any place on the map to pin it. First-time tips explain each activity when you first meet it, and **Phone settings** can show them again.
 
 ### Crew room and side work
 
@@ -103,7 +105,7 @@ A cross on the radar marks an incident. Follow the objective to help or walk awa
 
 ### Settings and story progress
 
-Movement, camera and phone hints and the gold action prompt follow your bindings. Using each control retires its hint. **New game** brings them back. If storage is blocked, full or cleared during play, a warning appears once. Keep the tab open and make space before the next save. Clearing site data between visits removes the saved game.
+Movement, camera and phone hints and the gold action prompt follow your bindings. Using each control retires its hint. **New game** brings them back. If storage is blocked, full or cleared during play, a warning appears once. Keep that tab open and download your story before freeing space or reloading. Clearing site data between visits removes the saved game.
 
 Use the gear or open **Phone → Settings → All settings and controls**. Changes stay in this browser.
 
@@ -111,8 +113,10 @@ Use the gear or open **Phone → Settings → All settings and controls**. Chang
 - **Audio** adjusts master volume and the music, effects, ambience and voices separately. Turn on Island sounds for the world mix. External streaming players have their own controls.
 - **Access** includes Simple and Full HUD modes and high contrast for Free Roam. It adjusts HUD and panel text from 100% to 200%, subtitles, motion, and hold or toggle for aim, block and sprint. Motion follows the browser’s reduced motion preference until you change it.
 - **Controls** lets you select a key or pad button and press its replacement. Choose **Swap** to exchange occupied bindings. Escape or B cancels. The phone always has a shortcut, and menus keep their standard navigation. **Reset controls** restores the bindings below.
-- **Story → New game** starts Free Roam over after confirmation. Jobs, choices, tokens, equipment, vehicles and game records are replaced. The passport, album, friends, plans and settings stay. **Restore backup** replaces the current story with the one saved before the last new game.
-- **Guide** lists your current controls. When you leave the tab or disconnect an active controller, choose **Resume** to continue. Press Enter, Escape, A or B or tap the button to leave the ending credits.
+- **Story → Download story** saves a JSON file of your jobs, checkpoints, choices, coins, tools, vehicles and records. You can keep a copy even when browser storage is full. Your passport, album, friends, plans and settings stay on this device.
+- **Story → Load story file** checks the file locally and shows the job count, coins and active job before you confirm. Let the 3D island finish loading first. Escape cancels. **New game** starts Free Roam over.
+- **Story → Restore backup** brings back the story you had before the last load or reset. Restoring swaps the two stories. Keep separate downloads for older versions.
+- **Guide** lists your current controls. When you leave the tab or disconnect an active controller, choose **Resume** to continue. If the ending credits need scrolling, Tab moves between the text and the exit button. Use the arrow keys or Page Up and Page Down to read. Press Enter, Escape, A or B or tap the button to leave the credits.
 
 The dashed circle on the radar and map marks the search area. Arrows mark potential exits. The bar under the warning shows how closely security is watching. Stay out of sight beyond the circle until the stars go out. A disguise shows its remaining time. Check the phone or passport for venue control. **N** marks Nimbus, **?** means contested and **✓** means free.
 
@@ -124,7 +128,7 @@ Open **Settings → Display**. Start with **Auto** to let the game adjust to you
 
 If walking feels uneven, try **85% resolution** or turn off **Ray tracing** first. Automatic resolution lets the game lower the rendered size during busy scenes. The frame cap offers **30**, **60** or **120 fps**. **Off** leaves pacing to the game and browser. WebGPU adds reflection quality, motion blur and **After the rain**.
 
-Changing a setting shows **Custom**. Choosing another preset updates its effects and keeps your resolution, frame cap, ray tracing and rain choices. **Restore defaults** for the selected preset also resets those four choices. The optional **Performance readout** shows frames per second, frame time, rendered → output size, active preset and renderer. Press **H** to hide the HUD. Photos always omit it.
+Changing a setting shows **Custom**. Choosing another preset updates its effects and keeps your resolution, frame cap, ray tracing and rain choices. **Restore defaults** for the selected preset also resets those four choices. The optional **Performance readout** shows frames per second, frame time, rendered → output size, active preset and renderer. **Idle** means reduced motion has stopped drawing new frames. **Paused** means the world is on hold. Press **H** to hide the HUD. Photos always omit it.
 
 ### Default controls
 

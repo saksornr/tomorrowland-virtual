@@ -2,7 +2,7 @@
 import {open} from '../browser.mjs';
 import assert from 'node:assert/strict';
 
-const g=await open({page:'style.css',size:[1280,720]});
+const g=await open({page:'style.css',uiOnly:true,size:[1280,720]});
 const p=g.page;
 const key=k=>p.keyboard.press(k);
 const focus=()=>p.evaluate(()=>document.activeElement.firstChild?.textContent);
@@ -24,7 +24,7 @@ try{
     window.events=[];
     const {desktopMenu}=await import('./desktop-menu.js');
     window.testSlots=[{id:1,occupied:true,damaged:true},{id:2,occupied:false},
-      {id:3,occupied:true,updated:1,jobs:2,cash:391,recovered:true}];
+      {id:3,occupied:true,updated:1,jobs:18,cash:391,recovered:true}];
     window.mount=()=>window.menu=desktopMenu({
       slots:()=>testSlots,
       start:(id,fresh)=>{events.push([id,fresh]);return !window.fail},
@@ -57,6 +57,7 @@ try{
   await pad(0);
   assert.equal(await focus(),'Slot 3');
   assert.match(await p.locator('button:focus').innerText(),/Recovered from backup/);
+  assert.match(await p.locator('button:focus').innerText(),/18 jobs · 391 coins/);
   await pad(1);
   await key('ArrowDown');await key('Enter');
   assert.equal(await focus(),'Slot 2');

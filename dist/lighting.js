@@ -2,7 +2,7 @@ import {tidalShader} from './tidal.js';
 import {filmShader} from './film.js';
 import {solarUniforms,solarShader} from './sunlight.js';
 import {groundingUniforms,groundingShader} from './grounding.js';
-import {castUniforms,castShader} from './castlight.js';
+import {castUniforms,castShader,castDefines} from './castlight.js';
 import {hammockVertex,materialShader} from './materials.js';
 import {hullLevel,impactLine} from './swell.js';
 import {triangleShader} from './precision.js';
@@ -95,9 +95,9 @@ export function noiseTexture(){
   t.generateMipmaps=true;t.needsUpdate=true;
   return t;
 }
-export function worldUniforms(){
+export function worldUniforms(gl){
   return {
-    ...rayUniforms(),...solarUniforms(),...groundingUniforms(),...castUniforms(),
+    ...rayUniforms(),...solarUniforms(),...groundingUniforms(),...castUniforms(gl),
     // Direction of the low sun in the concert bowl. The sky, surface light
     // and lens all use the same world direction as the camera turns.
     sunsetSun:{value:new T.Vector3(-.45,.123,-.885).normalize()},
@@ -1183,7 +1183,7 @@ const worldFragment=head+dropShader+rayShader+triangleShader+solarShader+groundi
     gl_FragColor=vec4(col,1.);
   }`;
 export const sceneMaterial=(uniforms,defines={})=>new T.ShaderMaterial({
-  defines,uniforms,vertexShader:worldVertex,fragmentShader:worldFragment,side:T.DoubleSide
+  defines:castDefines(uniforms,defines),uniforms,vertexShader:worldVertex,fragmentShader:worldFragment,side:T.DoubleSide
 });
 
 // In Lite on software renderers, draw distant scenery from its irradiance

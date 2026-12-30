@@ -4,19 +4,26 @@ import {T} from './model.js';
 // World shadows cover buildings and trees. This pass can resolve fingers,
 // the edge of a cap, and shadows cast by one dancer on their neighbour.
 export const castLayer=4;
-function shadowTexture(size){
+function shadowTexture(size,manual=false){
   const map=new T.DepthTexture(size,size,T.UnsignedIntType);
   map.compareFunction=T.GreaterEqualCompare;
-  map.magFilter=map.minFilter=T.LinearFilter;
+  // The disabled one-texel map has no neighbours to interpolate. Keep
+  // comparison filtering for the live close-up shadow map only.
+  map.magFilter=map.minFilter=size===1||manual?T.NearestFilter:T.LinearFilter;
   map.needsUpdate=true;
   return map;
 }
 // Even a disabled sampler2DShadow needs a matching comparison texture.
 // The map view and Lite travel path can run before any guests are loaded.
-export const castUniforms=()=>({
-  castDepth:{value:shadowTexture(1)},castMatrix:{value:new T.Matrix4()},
+// Softpipe can return a nearest comparison even when LINEAR is set.
+// Firefox may expose it as "Generic Renderer". Use explicit weights for
+// both labels without forcing a synchronous GPU readback during startup.
+export const castUniforms=gl=>({
+  castDepth:{value:shadowTexture(1),manual:!!gl&&/softpipe|^generic renderer$/i.test(gl.getParameter(gl.RENDERER))},
+  castMatrix:{value:new T.Matrix4()},
   castStep:{value:new T.Vector3()},castAxis:{value:new T.Vector3(-.21,.56,-.81).normalize()}
 });
+export const castDefines=(U,defines={})=>U.castDepth?.manual?{...defines,CAST_TEXELS:1}:defines;
 export const castShader=`
   uniform highp sampler2DShadow castDepth;
   uniform mat4 castMatrix;
@@ -33,17 +40,30 @@ export const castShader=`
     vec3 q=(c+mat3(castMatrix)*bias)*.5+.5;
     vec2 uv=q.xy/castStep.x-.5,delta=fract(uv);
     vec2 cell=(floor(uv)+.5)*castStep.x;
+    float z=q.z-.000072;
+    #ifdef CAST_TEXELS
+    // Expand the same tent into its individual texel weights. Each axis
+    // sums to two, as in the paired samples below.
+    vec2 f=.5*delta;
+    vec4 wx=vec4(.5-f.x,1.-f.x,.5+f.x,f.x);
+    vec4 wy=vec4(.5-f.y,1.-f.y,.5+f.y,f.y);
+    float cover=0.;
+    for(int j=0;j<4;j++)for(int i=0;i<4;i++){
+      vec2 tap=cell+vec2(i-1,j-1)*castStep.x;
+      cover+=wx[i]*wy[j]*texture(castDepth,vec3(tap,z));
+    }
+    #else
     // Pair adjacent texels of the 4 × 4 tent. Hardware interpolates
     // four depth comparisons at each weighted centre, including the
     // fractional part of the receiver position as the light moves.
     vec2 lo=1.5-delta,hi=.5+delta;
     vec2 a=cell-.5*(1.-delta)/lo*castStep.x;
     vec2 b=cell+(1.+.5*delta/hi)*castStep.x;
-    float z=q.z-.000072;
     float cover=lo.x*lo.y*texture(castDepth,vec3(a,z))
                +hi.x*lo.y*texture(castDepth,vec3(b.x,a.y,z))
                +lo.x*hi.y*texture(castDepth,vec3(a.x,b.y,z))
                +hi.x*hi.y*texture(castDepth,vec3(b,z));
+    #endif
     return cover*.25*(1.-smoothstep(.713,.998,edge));
   }
 `;
@@ -125,7 +145,7 @@ export function castShadows(renderer,scene,U){
       if(!casters.length)return;
       if(!target||target.width!==size){
         target?.dispose();
-        const depthTexture=shadowTexture(size);
+        const depthTexture=shadowTexture(size,U.castDepth.manual);
         target=new T.WebGLRenderTarget(size,size,{
           format:T.RedFormat,depthTexture,depthBuffer:true,
           minFilter:T.NearestFilter,magFilter:T.NearestFilter

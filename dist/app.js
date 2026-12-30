@@ -5,6 +5,7 @@ import {stages,cameraList,POV,DESK} from './data.js';
 import {lightDesk} from './show.js';
 import {savePhoto} from './journal.js';
 import {media} from './media.js';
+import {discardSceneFiles} from './scene-files.js';
 import {atGate,playing,savedLead} from './leads.js';
 import {Radio} from './radio.js';
 import {soundscape} from './soundscape.js';
@@ -90,7 +91,19 @@ const roamKeys=actions({canvas:()=>canvas,world:()=>view?.world,active:playing3d
 function halt(){walking.stop();roamKeys.stop()}
 const overlay=intermission({view:()=>view,stats:()=>roamHud.hud.stats,
   halt(){halt();roamKeys.yield()},resume:roamKeys.resume});
-doc.addEventListener('visibilitychange',()=>{if(doc.hidden&&roaming)overlay.pause('You left this tab.')});
+// A mobile browser may discard a hidden tab without ever sending unload.
+// Keep checkpoint boundaries, but also save changes since the last one.
+let savedOnHide=false;
+function saveBeforeLeaving(){
+  const world=view?.world;
+  if(!savedOnHide&&world?.enabled&&world.storage)savedOnHide=world.save()!==false;
+}
+window.addEventListener('pagehide',saveBeforeLeaving);
+doc.addEventListener('visibilitychange',()=>{
+  if(!doc.hidden){savedOnHide=false;return}
+  if(roaming&&!$('playerConfirm')?.open)overlay.pause('You left this tab.');
+  saveBeforeLeaving();
+});
 // What the phone can change or start outside the island.
 const phoneLinks={
   option(key,value){if(value!==undefined)setOption(key,value);return config[key]},
@@ -162,13 +175,27 @@ function toast(message){
   node.textContent=message;node.classList.add('visible');
   toastId=setTimeout(()=>node.classList.remove('visible'),2450);
 }
-function showLoader(on){
-  $('loading').hidden=!on;
+function offerRetry(title,detail){
+  const button=$('retryScene'),hash=roaming?location.hash:'';
+  button.querySelector('strong').textContent=title;
+  button.querySelector('small').textContent=detail;
+  button.hidden=false;
+  button.onclick=()=>{
+    if(params.has('gallery')){
+      const url=new URL(location.href);
+      url.searchParams.delete('gallery');
+      if(hash)url.hash=hash;
+      location.replace(url);
+      return;
+    }
+    if(hash)history.replaceState({},'',bookmark(hash));
+    location.reload();
+  };
 }
 function activate(){
   if(still)return;
   body.classList.add('ready');
-  showLoader(false);showWalkHint();
+  $('loading').hidden=true;showWalkHint();
 }
 function explored(){
   hideWalkHint();
@@ -302,7 +329,7 @@ const markerButtons=stages.map((s,i)=>{
   return b;
 });
 for(const b of [...markerButtons,...$('mapTools').querySelectorAll('button')])mapTap(b);
-const pins=markerLayout(markerButtons,$('north').querySelector('svg'));
+const pins=markerLayout(markerButtons,$('north').querySelector('svg'),[$('storyStart'),$('retryScene'),$('radio'),$('mapTools')]);
 const album=i=>media(i===0?'record.webp':'album-'+i+'.webp');
 
 function cover(i){return '<div class="album"><img src="'+album(i)+'" alt=""></div>'}
@@ -315,7 +342,8 @@ function playback(){
   $('station').textContent=promo?'DJ sets':'Island Radio';
   $('radio').classList.toggle('festivalRadio',!!promo);
   $('radio').setAttribute('aria-label',promo?'Festival DJ sets':'Island Radio');
-  label($('tune'),promo?'Browse DJ sets':'Island Radio tracks');
+  // Let the button's station and current track supply its accessible name.
+  $('tune').title=promo?'Browse DJ sets':'Island Radio tracks';
   body.classList.toggle('playing',ready);
   body.classList.toggle('busy',active&&!ready);
   if(active)body.classList.add('played');
@@ -666,6 +694,7 @@ function tabs(current){
 }
 function dismiss(){
   if(panel.hidden)return;
+  if(body.dataset.panel==='guide')preferences.close();
   if(roaming&&!overlay.open)view?.pause(false);
   hideToast();
   delete body.dataset.panel;
@@ -708,6 +737,7 @@ function tab(name,focusSet,returning=false){
     const active=doc.activeElement;
     returns.push({name:body.dataset.panel,page:panel.querySelector('.phone')?.dataset.page,app:active.dataset.app,id:active.id});
   }else if(!returning&&name===returns.at(-1)?.name){backPanel();return}
+  if(body.dataset.panel==='guide')preferences.close();
   panel.setAttribute('aria-label',title);
   panel.style.setProperty('--accent',st?.hue||'var(--gold)');
   panel.innerHTML='<div class="headline"><div>'+icon(graphic,23)+'<h2>'+title+'</h2></div><button id="dismiss" aria-label="Close panel" class="dismiss">'+icon('close',19)+'</button></div>';
@@ -913,8 +943,16 @@ doc.addEventListener('pointermove',e=>{
   if(!roaming||e.pointerType==='touch'||e.buttons||doc.pointerLockElement||body.classList.contains('talking'))return;
   body.classList.add('hudAwake');
   clearTimeout(hudTimer);
-  hudTimer=setTimeout(restHud,3000);
+  // Moving onto a hidden button initially hits the canvas. A slow 3D
+  // frame can delay :hover until after this timer, so check the live hit.
+  const {clientX,clientY}=e;
+  hudTimer=setTimeout(()=>{
+    const over=doc.elementFromPoint(clientX,clientY);
+    if(!over?.closest('header button,#radio,#roamTools button,#friends'))restHud();
+  },3000);
 },{passive:true});
+doc.addEventListener('pointerleave',restHud);
+window.addEventListener('blur',restHud);
 doc.addEventListener('pointerlockchange',restHud);
 function trap(e,area){
   if(e.key!=='Tab')return;
@@ -1045,7 +1083,7 @@ function padPress(key){
     }else if(key===0&&index>=0)buttons[index].click();
     else if(key===0)beginStory();
     else if(key===9&&view?.journey)explore();
-    else if(key===1)$('storyStart').focus();
+    else if(key===1)($('storyStart').hidden?$('retryScene'):$('storyStart')).focus();
     return;
   }
   if(still||!view||roamKeys.pad(key)||social.pad(key))return;
@@ -1058,6 +1096,7 @@ function padPress(key){
   else if(roaming){
     const id={0:'leap',2:'interact',3:'eyes',5:'dance',9:'passport',12:'islandSounds'}[key];
     if(key===4)view.reset();
+    else if(key===10)walking.toggleSprint();
     else if(id)$(id).click();
   }else if(shot===DESK){
     if([0,2,3,5,9].includes(key))controls.hit([0,2,3,5,9].indexOf(key));
@@ -1164,13 +1203,14 @@ async function load(allowWebGPU=true){
     fellBack=true;autoWebGPU=false;gpuFallback=null;
     console.warn('Falling back to WebGL 2:',reason);
     halt();
+    social.reset();
     if(view?.world?.enabled)view.world.save();
     // Back and phone shortcuts must not reach the old HUD during the swap.
     if(roaming)dismiss();
-    roamHud?.end();roamHud=null;
+    roamHud?.dispose();roamHud=null;
     view?.dispose?.();view=null;
     body.classList.remove('ready');
-    showLoader(true);
+    $('loading').hidden=false;
     device?.destroy?.();
     replaceCanvas();
     load(false).catch(error=>{console.warn('Using festival gallery',error);gallery()});
@@ -1211,7 +1251,7 @@ async function load(allowWebGPU=true){
   storyLink();
   if(world.journey){
     roamHud=roamUI({renderer:()=>view,dismiss,tab,toast,viewChange,runDesk,storage,onboarding});
-  }
+  }else offerRetry('Retry Free Roam','Island paths unavailable');
   if(roaming){
     if(world.journey)explore(false,arrival);
     else{
@@ -1223,7 +1263,10 @@ async function load(allowWebGPU=true){
   if(facingCrowd)view.faceCrowd(true,true);
   if(initial.graphics.choice!==config.quality||initial.graphics.custom!==config.graphics)view.graphics(config.quality,config.graphics);
   if(initial.tracing!==config.tracing)view.tracing(config.tracing);
-  if(roaming&&doc.hidden)overlay.pause('You left this tab.');
+  // A replacement renderer can finish underneath an existing pause or
+  // credits dialog. Keep the new world frozen until the player resumes.
+  if(roaming&&overlay.open)view.pause(true);
+  else if(roaming&&doc.hidden)overlay.pause('You left this tab.');
   if(session.menu?.active)session.pause(true);
   if(initial.wet!==config.wet)view.wet(config.wet);
   if(initial.reduced===config.motion)view.motion(config.motion);
@@ -1232,19 +1275,25 @@ async function load(allowWebGPU=true){
 }
 function gallery(){
   if(still)return;
+  discardSceneFiles();
   social.reset();
+  offerRetry(params.has('gallery')?'Try 3D':'Retry 3D','Gallery view');
+  if(view?.world?.enabled)view.world.save();
   controls.show(false);
   halt();hideWalkHint();
   radio.listen();
   surroundings.focus(false);
   $('storyStart').hidden=$('roam').hidden=true;
+  roamHud?.dispose();
   if(roaming){
-    roamHud?.end();roaming=false;stage=-1;shot=0;
+    roaming=false;stage=-1;shot=0;
     body.dataset.view='map';showCamera();
     history.replaceState({},'',location.pathname+location.search);
     doc.title='TMR Lands — Festival Island';
   }
   if(['destinations','album','phone'].includes(body.dataset.panel))dismiss();
+  view?.dispose?.();
+  roamHud=null;
   returnToField=false;
   still=true;body.classList.add('still');body.classList.remove('ready');
   if(pop.dataset.open==='theme')closeMenu();
@@ -1254,13 +1303,14 @@ function gallery(){
   canvas.setAttribute('tabindex','-1');
   canvas.setAttribute('aria-hidden','true');
   view={refresh:poster,touch(){},pan(){},zoom(){},rotate(){},ground(){return -1},north(){},reset(){},focus(){},dusk(){},cue(){},tracing(){},motion(){},quality(){},sync(){}};
+  preferences.apply();
   import('./preview.js').then(module=>{
     preview=module.preview;
     poster();
   }).catch(()=>toast('Gallery unavailable'));
-  showLoader(false);
+  $('loading').hidden=true;
   if(body.dataset.panel==='guide'){dismiss();tab('guide')}
-  toast('Gallery view · 3D is unavailable here');
+  toast(params.has('gallery')?'Gallery view · Choose a stage':'Gallery view · 3D is unavailable here');
 }
 session.pause=paused=>{
   if(paused){
@@ -1272,4 +1322,5 @@ session.pause=paused=>{
   surroundings.focus(!paused&&(roaming||closeView()));
 };
 bindCanvas(canvas);
-load().catch(error=>{console.warn('Using festival gallery',error);gallery()});
+if(params.has('gallery'))gallery();
+else load().catch(error=>{console.warn('Using festival gallery',error);gallery()});

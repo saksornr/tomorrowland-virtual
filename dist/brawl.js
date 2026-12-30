@@ -93,11 +93,12 @@ export const brawl=world=>{
   function engage(f,target=you){
     if(f.beaten)return;
     f.mind??=new Mind(f);
+    if(f.target!==target)f.mind.interrupt();
     f.target=target;f.hostile=true;
     f.stance.wantGuard=1;
   }
   function disengage(f){
-    release(f);
+    f.mind?.interrupt();
     f.hostile=false;f.target=null;f.wantBlock(false);
     f.stance.wantGuard=0;
   }
@@ -458,10 +459,15 @@ export const brawl=world=>{
       }
     }
   }
+  const pending=[];
   function step(dt){
     control(dt);
-    for(let i=fighters.length-1;i>=0;i--){
-      const f=fighters[i];
+    // A hit can end the job and dismiss several fighters immediately.
+    // Keep this step's order and skip anyone who has since left.
+    for(const f of fighters)pending.push(f);
+    while(pending.length){
+      const f=pending.pop();
+      if(f.body.fighter!==f)continue;
       if(f.you){f.update(dt);continue}
       if(f.hostile&&f.mind&&!f.down&&f.pause<=0)f.mind.think(dt);
       f.update(dt);

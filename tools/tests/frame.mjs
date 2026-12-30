@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {T} from '../../dist/model.js';
-import {worldUniforms} from '../../dist/lighting.js';
+import {worldUniforms,sceneMaterial} from '../../dist/lighting.js';
 import {castShadows} from '../../dist/castlight.js';
 import {sunShadows} from '../../dist/sunlight.js';
 import {participant} from '../../dist/ensemble.js';
@@ -8,6 +8,8 @@ import {beamRig} from '../../dist/beams.js';
 import {jitterAt} from '../../dist/gpu/frame.js';
 
 const U=worldUniforms(),scene=new T.Scene(),eye=new T.PerspectiveCamera();
+assert.equal(U.castDepth.value.minFilter,T.NearestFilter);
+assert.equal(U.castDepth.value.magFilter,T.NearestFilter);
 let target=null,draws=0;
 const renderer={
   capabilities:{maxTextureSize:4096},
@@ -36,6 +38,8 @@ const check=(total,quality=1)=>{
   assert.equal(target,null);
 };
 check(3);check(3);
+assert.equal(U.castDepth.value.minFilter,T.LinearFilter);
+assert.equal(U.castDepth.value.magFilter,T.LinearFilter);
 rig.expression.x=.01;check(4);
 rig.joints[1].makeRotationY(.2);check(5);
 mesh.position.y=.01;check(6);
@@ -45,6 +49,22 @@ mesh.position.y=20;check(8);
 assert.equal(U.castStep.value.z,0);
 mesh.position.y=.1;check(9);
 U.motion.value=1;check(10);check(11);
+// Both receivers must use the same weights and the same sampler. Leave
+// the hardware path intact on adapters that interpolate depth comparisons.
+for(const label of ['WebKit WebGL','llvmpipe, or similar','ANGLE']){
+  assert.equal(worldUniforms({getParameter:()=>label}).castDepth.manual,false);
+}
+for(const label of ['Generic Renderer','Mesa softpipe']){
+  const u=worldUniforms({getParameter:()=>label});
+  u.pov.value=1;
+  const material=sceneMaterial(u,{THEATER:1});
+  assert.deepEqual(material.defines,{THEATER:1,CAST_TEXELS:1});
+  assert.equal(participant(u).mesh.material.defines.CAST_TEXELS,1);
+  castShadows(renderer,scene,u)(eye,1,null,false);
+  assert.equal(u.castDepth.value.image.width,1024);
+  assert.equal(u.castDepth.value.minFilter,T.NearestFilter);
+  assert.equal(u.castDepth.value.magFilter,T.NearestFilter);
+}
 const bank=new T.Group(),beams=beamRig(eye);
 scene.add(bank);
 beams.add(bank,[{from:[0,0,-1],to:[0,0,-3],c:[1,1,1],width:1,intensity:1,wave:0,id:1}],U);

@@ -1,7 +1,7 @@
 // A separate, opt-in diegetic mix. All sounds are synthesized locally.
 // Render individual impacts into reusable buffers so a footfall needs
 // only a source and a pan node, even at a sprint.
-import {clamp,TAU,random} from './model.js';
+import {clamp,TAU,random} from './math.js';
 import {ports,stops} from './routes.js';
 import {landmarkLevels} from './landmark-sound.js';
 import {stages} from './data.js';

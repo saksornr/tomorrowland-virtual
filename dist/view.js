@@ -1,7 +1,8 @@
 import {T,PI,sin,cos,clamp,mix} from './model.js';
-import {resolveGraphics,ladder} from './graphics.js';
+import {resolveGraphics,ladder,softwareGL} from './graphics.js';
 import {governor,pacer} from './governor.js';
 import {media} from './media.js';
+import {asset} from './scene-files.js';
 import {signClearance} from './camera-visibility.js';
 import {landscape} from './island.js';
 import {awning} from './consciencia.js';
@@ -49,6 +50,12 @@ const markerPoints=stages.map((s,i)=>{
   const inset=i?3.21:4.51;
   return vector(s.x+inset*sin(s.angle),s.y+.18,s.z+inset*cos(s.angle));
 });
+export function projectMap(camera,w,h,project){
+  return markerPoints.map(m=>{
+    project.copy(m).project(camera);
+    return [(1+project.x)*w*.5,(1-project.y)*h*.5,project.z<1&&project.z>0];
+  });
+}
 const pickBoxes=stages.map(({x,y,z,height},i)=>{
   const w=i?2.49:6.1;
   return new T.Box3(vector(x-w,y,z-1.12),vector(x+w,y+height*.89,z+1.68));
@@ -119,11 +126,6 @@ export function frame(w,h,stage=-1,shot=0,side=false,midnight=false){
   return {x:s.x+offsetX,y:s.y+Y,z:s.z,dist:d,tilt,angle:s.angle+angle,fov,...offset,map:0,cut,room:Number(main&&shot!==3&&!side),fan:Number(main&&shot===2)};
 }
 
-async function asset(name){
-  const response=await fetch(media(name));
-  if(!response.ok)throw Error(name+' could not load');
-  return response;
-}
 async function unpack(name){
   const file=await asset(name);
   return await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
@@ -166,7 +168,8 @@ export async function mount(canvas,options){
     if(options.onGpuError)renderer.onError=err=>options.onGpuError(err,renderer.frame);
   }
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.04,310);
-  const U=Object.assign(worldUniforms(),preciseUniforms());
+  const gl=gpu?null:renderer.getContext();
+  const U=Object.assign(worldUniforms(gl),preciseUniforms());
   U.wetness.value=gpu&&options.wet?1:0;
   U.rain.value=U.wetness.value*.35;
   // WebGL ignores UNPACK_FLIP_Y_WEBGL on bitmaps. Flip at decode time.
@@ -255,18 +258,20 @@ export async function mount(canvas,options){
     distant.push(...addArchitecture(parent,b,material,solid[materials.indexOf(material)],cover));
     zones.get(parent).push(b);
   }
-  setVisibility(batches,await baked);
-  // Let the world finish loading even on a congested connection. Populate
-  // shared vertex buffers in place when the optional detail arrives late.
+  // Both lighting buffers are optional. Upload them in place when they
+  // arrive, without holding the controls behind a slow download.
   let transportReady=false;
-  const deliver=indirect.then(data=>{
+  baked.then(data=>{
+    if(!data)return;
+    setVisibility(batches,data);
+    refreshDetail();
+  });
+  indirect.then(data=>{
     if(!data)return;
     setVisibility(batches,data,'transfer');
     transportReady=true;refreshDetail();
   });
   if(tracing)loading[firstGrid].then(()=>refreshDetail());
-  await Promise.race([Promise.all([deliver,loading[firstGrid],cast]),
-    new Promise(resolve=>setTimeout(resolve,850))]);
   const rig=beamRig(camera),mainBeams=[],venueLights=programmes();
   for(const [parent,list] of zones){
     const flares=list.flatMap(b=>b.flashes),cones=list.flatMap(b=>b.beams);
@@ -381,9 +386,9 @@ export async function mount(canvas,options){
   let gpuScene=null;
   const render=gpu?null:sceneryCache(renderer,scene,camera,U);
   const develop=gpu?null:lens(renderer,scene,camera,U,rig);
-  const gl=gpu?null:renderer.getContext(),card=gl?.getExtension('WEBGL_debug_renderer_info');
   const gpuTime=timer(gl);
-  const software=gpu?options.device.software:card&&/swiftshader|llvmpipe|software|lavapipe/i.test(gl.getParameter(card.UNMASKED_RENDERER_WEBGL));
+  const software=gpu?options.device.software:softwareGL(gl);
+  const generic=!!gl&&gl.getParameter(gl.RENDERER)==='Generic Renderer';
   let w=0,h=0,current,target,base,drag=false,steering=false,magnification=1;
   let stage=options.stage??-1,shot=options.shot||0,side=false;
   let spot=startingSpot(stage);
@@ -458,7 +463,10 @@ export async function mount(canvas,options){
   let observer;
   function visibilityChanged(){prev=simTime=0;pace.reset();auto?.reset();request()}
   function stopDrawing(){
+    if(lost)return;
     lost=true;capture?.(null);capture=null;cancelAnimationFrame(pending);
+    if(fence&&gl&&!gl.isContextLost())gl.deleteSync(fence);
+    fence=null;
     observer?.disconnect();document.removeEventListener('visibilitychange',visibilityChanged);
     gpuTime?.destroy();gpuScene?.destroy();
   }
@@ -473,11 +481,11 @@ export async function mount(canvas,options){
   const pace=pacer();
   let cap=0,resolution=1,auto=null,submission=0;
   let travelLod=false,width=1,height=1,dpr=1;
-  let frameMs=0,cpuMs=0,draws=0,triangles=0;
+  let frameMs=0,cpuMs=0,draws=0,triangles=0,resting=false;
   renderer.info.autoReset=false;
   const gpuMs=()=>gpuScene?.gpuMs??gpuTime?.ms??null;
   function stats(){
-    return {fps:frameMs?1000/frameMs:0,frameMs,cpuMs,gpuMs:gpuMs(),
+    return {paused:frozen,idle:resting,fps:frameMs?1000/frameMs:0,frameMs,cpuMs,gpuMs:gpuMs(),
       width,height,outputWidth:canvas.width,outputHeight:canvas.height,scale:width/Math.max(1,Math.floor(w*dpr)),
       preset:graphics.preset,auto:graphics.auto,draws,triangles,renderer:gpu?'webgpu':'webgl'};
   }
@@ -649,10 +657,7 @@ export async function mount(canvas,options){
     if(pov)U.haze.value*=.5;
     // Part the crowd around the walker, independent of head bob or lean.
     guests(camera,graphics.crowd,concert,attending()?spot:null,travelLod,mixing,attending()?eyes(stage,spot):undefined);
-    if(stage<0)pins(markerPoints.map(m=>{
-      project.copy(m).project(camera);
-      return [(1+project.x)*w*.5,(1-project.y)*h*.5,project.z<1&&project.z>0];
-    }),angle,base.dist/dist);
+    if(stage<0)pins(projectMap(camera,w,h,project),angle,base.dist/dist);
   }
   function updateTracing(){
     const index=arena.visible?1:0;
@@ -729,14 +734,14 @@ export async function mount(canvas,options){
       (attending()||desk())&&(drag||steering);
     if(travelLod&&!navigating)dirty=true;
     const idle=!dirty&&!moving;
-    if(idle&&reduced&&!sunMoving)return;
+    if(idle&&reduced&&!sunMoving){resting=true;return}
     const limit=software?10:graphics.tier===0?20:graphics.tier===1?30:60;
     const rate=idle?Math.min(cap||limit,limit):cap;
     if(!pace.due(now,rate)){
       pending=requestAnimationFrame(draw);return;
     }
     const start=performance.now();
-    if(auto&&prev&&!frozen&&!capture&&(!reduced||navigating)&&
+    if(auto&&prev&&!resting&&!frozen&&!capture&&(!reduced||navigating)&&
       auto.sample(dt*1000,submission,gpuMs(),Math.min(cap||60,pace.refresh),rate)){
       applyStep();
       dirty=true;
@@ -745,7 +750,7 @@ export async function mount(canvas,options){
     else renderer.info.reset();
     const quick=!!(software&&graphics.tier===0&&navigating&&!capture);
     if(quick!==travelLod){detail(quick);dirty=true}
-    if(!reduced)clock+=Math.min(.419,dt);
+    if(!reduced&&!frozen)clock+=Math.min(.419,dt);
     social.enabled=attending();
     social.stage=attending()?stage:-1;
     social.advance(reduced);
@@ -839,7 +844,9 @@ export async function mount(canvas,options){
     // A fountain, a ride and the clock can animate even in reduced motion.
     // On software GPUs queue only one frame from these simulations so a
     // menu action or a photo is never stuck behind a long batch of frames.
-    if(software&&(!reduced||quick||traveling||sunMoving)){
+    // Firefox can expose Softpipe under a generic label. Bound even
+    // isolated updates there without lowering the player's quality preset.
+    if(generic||software&&(!reduced||quick||traveling||sunMoving)){
       if(gpu)fence=renderer.fence();
       else{fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush()}
     }
@@ -847,13 +854,18 @@ export async function mount(canvas,options){
     triangles=Math.round(renderer.info.render.triangles)+(gpuScene?.draws||0);
     submission=performance.now()-start;
     cpuMs=cpuMs?mix(cpuMs,submission,.12):submission;
-    if(dt>0)frameMs=frameMs?mix(frameMs,dt*1000,.12):dt*1000;
+    // A reduced-motion view may go minutes between requests. That gap
+    // measures how long the user was reading, not how fast the GPU drew.
+    if(dt>0&&!frozen&&!resting)frameMs=frameMs?mix(frameMs,dt*1000,.12):dt*1000;
     dirty=false;
     prev=now;
     settled=!moving||k===1;
     if(first){first=false;ready()}
     if(exploring&&!warmed)warm();
-    if(!pending&&(!reduced||sunMoving||traveling||exploring&&!frozen&&journey.moving))pending=requestAnimationFrame(draw);
+    // Menus can still request a frame for a resize, a settings change or
+    // a photo. A paused world should never start its own animation loop.
+    if(!pending&&!frozen&&(!reduced||sunMoving||traveling||exploring&&journey.moving))pending=requestAnimationFrame(draw);
+    resting=!pending&&!frozen;
   }
   const ray=new T.Raycaster(),hit=vector(0,0,0);
   // Let the audience camera descend to eye level. Cameras farther back

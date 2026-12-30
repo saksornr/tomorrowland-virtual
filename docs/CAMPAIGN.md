@@ -149,3 +149,20 @@ The table holds the Sprint 2 results. On the Sprint 3 build the two average cell
 | The Last Set | 43% | 62% | 100% |
 
 After a loss, opponents have less health, skill and power. One careless finale run took three attempts. All other runs finished within two, and none reached the skip offer.
+
+### Fight recovery in r7
+
+A mission can dismiss several opponents when the player goes down. Each simulation step now keeps its original turn order and skips fighters who have left. A knockdown cancels the attacker's combination and frees their turn. A short flinch keeps the turn until the reaction ends, giving the player time to recover between opponents.
+
+Run `node tools/tests/brawl.mjs --study` for 850 seeded group fights. The regular suite includes four of these seeds and checks that first aid still works when an entire group disappears during a hit.
+
+The same control profiles from the earlier study ran on r6 (`e5665c1`) and r7. Each row represents 100 fresh starts per build. The r6 comparison recorded an exception during a mission loss as a crash and continued with the next seed. The r7 tests ran with normal error handling. No r7 run reached the skip offer.
+
+| Mission | Profile | r6 crashes | r7 crashes | r7 won first try | Second try | Third try |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Eight Counts | Careless | 19 | 0 | 67 | 32 | 1 |
+| Eight Counts | Average | 14 | 0 | 81 | 19 | 0 |
+| Eight Counts | Careful | 0 | 0 | 100 | 0 | 0 |
+| The Last Set | Careless | 65 | 0 | 28 | 72 | 0 |
+| The Last Set | Average | 31 | 0 | 64 | 36 | 0 |
+| The Last Set | Careful | 0 | 0 | 100 | 0 | 0 |

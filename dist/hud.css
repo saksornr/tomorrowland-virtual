@@ -84,6 +84,7 @@
   font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;text-shadow:var(--ink);
 }
 #beacon.edge span{bottom:auto;top:18px}
+#beacon.beside span{left:16px;top:0;translate:0 -50%}
 
 /* Leave room for the player only when it is open. */
 #feed{
@@ -417,8 +418,17 @@
 .medal{display:inline-flex;align-items:center;gap:4px;border-radius:12px;padding:2px 8px 2px 5px;color:#231a22;background:#ffd36b}
 .medal.silver{background:#d9deea}
 .medal.bronze{background:#e5a878}
-.wallet{padding:0 2px 12px}
-.wallet span{color:var(--muted);font-weight:550;font-size:14px}
+#panel .headline>div:has(.wallet){flex:1;gap:8px;margin-right:8px}
+#panel .headline:has(.wallet) h2{font-size:clamp(18px,5cqw,23px)}
+#panel .headline .wallet{
+  margin-left:auto;flex:none;max-width:44%;font-size:max(16px,10px * var(--text-scale,1));
+  text-align:right;overflow-wrap:anywhere;line-height:1.1
+}
+#panel .headline .wallet svg{flex:none}
+@container game (max-width:380px){
+  #panel .headline:has(.wallet){padding-inline:10px}
+  #panel .headline>div:has(.wallet){gap:6px;margin-right:6px}
+}
 .tally{margin:0}
 .tally div{display:flex;justify-content:space-between;gap:14px;padding:11px 2px;border-top:1px solid var(--hair);font-size:14.5px}
 .tally dt{color:#d5d6e4}
@@ -492,6 +502,13 @@
     #runSwitch{width:44px;height:44px;padding:0;justify-content:center}
     #runSwitch i{display:grid}
     #runSwitch span{display:none}
+  }
+  /* A two-line district name fills the gap above the stick at 200%.
+     The landscape prompt has a 175px margin, leaving room beside it. */
+  @container game (min-width:621px) and (max-height:420px) and (orientation:landscape){
+    .toggleSprint[data-text="200"][data-travel=walk]:not([data-panel]) #runSwitch{
+      left:calc(var(--gutter) + 96px);bottom:calc(var(--bottom) + 22px)
+    }
   }
   @container game (max-width:620px) and ((min-height:571px) or (orientation:portrait)){
     .toggleSprint[data-travel=walk]:not([data-panel]) #runSwitch{bottom:calc(var(--bottom) + 118px)}
@@ -723,6 +740,15 @@ body:is([data-text="150"],[data-text="200"]) #tool :is(strong,span){white-space:
     position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;
   }
 }
+/* On a short portrait screen the performance readout takes the last
+   line of a long caption. Keep the switchboard and warning together
+   below the radio when the radar would push them onto the prompt. */
+@container game (max-width:400px) and (max-height:560px) and (orientation:portrait){
+  #roamHud:has(#switchboard:not([hidden])) #dial{display:none}
+  #roamHud:has(#switchboard:not([hidden])) #feed{top:calc(var(--top) + 108px)}
+  #roamHud:has(#spoken.on) #objective span{font-size:min(24px,14px * var(--text-scale,1))}
+  #roamHud #card.score strong{font-size:clamp(20px,15px * var(--text-scale,1),26px)}
+}
 /* Two rows of reachable controls leave the centre for text. Keep all
    four actions and the current equipment available during a radio call. */
 @container game (max-width:760px) and ((max-height:760px) or (max-width:380px)) and ((min-height:571px) or (orientation:portrait)){
@@ -845,3 +871,135 @@ body:is([data-text="150"],[data-text="200"]) #tool :is(strong,span){white-space:
 }
 [data-view=roam].contrast #roamHud :is(#radar,#interact,#options button){border:2px solid #fff}
 [data-view=roam].contrast #interact{background:#ffe8b4;color:#090b1d}
+
+/* The usual landscape margins leave only 70px on a 420px wide window.
+   Use the space between the stick and the actions, even in the full HUD. */
+@container game (max-width:600px) and (orientation:landscape){
+  [data-view=roam] #scene{--gutter:max(9px,env(safe-area-inset-left),env(safe-area-inset-right))}
+  [data-view=roam] .roam-head,[data-view=roam] .actions{gap:4px}
+  [data-view=roam] .roam-head :is(#exitRoam,#passport){
+    padding:0;width:var(--btn);gap:0;font-size:0
+  }
+  [data-view=roam] .roam-head #exitRoam svg{display:block}
+  #passportCount{display:none}
+  [data-view=roam] #scene #radio{left:calc(50% + 48px);gap:2px;padding:2px 4px}
+  [data-view=roam] #scene #radio .album{display:grid}
+  #roamHud:not([data-stall]):not(:has(#options:not([hidden]),#spoken.on)) #feed:not(:has(#switchboard:not([hidden]),#card.on.score)){
+    width:calc(100% - 220px);gap:3px
+  }
+  #roamHud:not([data-stall]):not(:has(#options:not([hidden]),#spoken.on)) #low{
+    width:calc(100% - 270px);left:calc(50% - 27px)
+  }
+  #low #interact{min-width:min(100%,100px);padding-inline:10px;gap:5px}
+  #roamHud[data-stall] #low{width:calc(100% - 216px)}
+  #roamHud:has(#objective:not([hidden]),#location.pinned) #firstStep,
+  #roamHud:has(#firstStep:not(:empty)) #location:not(.pinned){display:none}
+  #interact kbd{padding-inline:5px}
+  #roamHud:not([data-stall]) #objective{padding:5px 8px;column-gap:4px}
+  #roamHud:not([data-stall]) #objective:has(time[hidden]){grid-template-columns:minmax(0,1fr)}
+  #roamHud:has(#spoken.on,#options:not([hidden])) #feed{left:calc(50% + 50px);width:calc(100% - 122px)}
+  #roamHud:has(#spoken.on) #low:not(:has(#options:not([hidden]))){width:calc(100% - 2 * var(--gutter))}
+  #spoken{padding:4px 8px;line-height:1.12}
+  #spoken :is(strong,p){display:inline;font-size:calc(13px * var(--caption-scale,1));line-height:inherit}
+  #spoken strong:not(:empty){margin-right:.4em}
+  #roamHud:not([data-stall]) #objective span,#options button{
+    font-size:max(14px,11px * var(--text-scale,1));line-height:1.1
+  }
+  #options button{padding:5px 7px;border-radius:14px}
+  body:is([data-text="150"],[data-text="200"]) #roamHud:not([data-stall]) #objective strong{
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)
+  }
+  #roamHud:has(#objective:not([hidden])) #location:not(.pinned){display:none}
+}
+/* Very short windows have 160px below the header. Keep both rows of
+   lamps, the power warning and the switch within that space. */
+@container game (max-width:600px) and (max-height:315px) and (orientation:landscape){
+  #roamHud:has(#switchboard:not([hidden]),#card.score.on) #feed{
+    width:calc(100% - 264px);left:calc(50% - 27px);gap:2px
+  }
+  #roamHud:not([data-stall]) #objective:has(#switchboard:not([hidden])){padding:3px 5px}
+  #objective:has(#switchboard:not([hidden])) strong{display:none}
+  #roamHud:not([data-stall]) #objective:has(#switchboard:not([hidden])) span,
+  #roamHud:has(#switchboard:not([hidden])) #awareness{font-size:max(14px,8px * var(--text-scale,1));line-height:1.08}
+  #switchboard{font-size:max(12px,7px * var(--text-scale,1));gap:2px 6px;margin-top:3px}
+  #roamHud #low #interact{font-size:max(14px,9px * var(--text-scale,1));line-height:1.1;padding:4px 7px}
+  #card.on.score{padding:5px}
+  #card.score span,#card.score p{font-size:max(13px,7.5px * var(--text-scale,1))}
+  #card.score strong{font:700 max(16px,8.5px * var(--text-scale,1))/1.08 DM,sans-serif}
+}
+@media(pointer:coarse){
+  @container game (max-height:286px) and (orientation:landscape){
+    .toggleSprint[data-travel=walk] #dial{width:44px;left:calc(var(--gutter) + 49px);top:calc(var(--top) + 64px)}
+    .toggleSprint[data-travel=walk]:not([data-panel]) #runSwitch{top:calc(var(--top) + 64px);bottom:auto}
+  }
+  /* The two-line performance readout can leave just 200px to play in.
+     Put More in the spare cell beside the five tools and separate the
+     radar from the stick while preserving a 44px minimum target. */
+  @container game (max-height:239px) and (orientation:landscape){
+    #dial{width:clamp(44px,100cqh - 166px,77px)}
+    #dial,.toggleSprint[data-travel=walk] #dial,
+    .toggleSprint[data-travel=walk]:not([data-panel]) #runSwitch{top:calc(var(--top) + 49px)}
+    [data-view=roam].ready:not(.clean,.still,[data-panel]) #walkPad{width:84px}
+    #roamHud.more #roamTools{bottom:var(--bottom);pointer-events:none}
+    #roamHud.more #islandSounds{grid-column:2}
+  }
+  @container game (max-width:600px) and (orientation:landscape){
+    #roamHud:not([data-stall]):not(:has(#options:not([hidden]),#spoken.on)) #feed:not(:has(#switchboard:not([hidden]),#card.on.score)){
+      width:calc(100% - 270px);left:calc(50% - 27px)
+    }
+    [data-view=roam] #scene:has(#friends:not([hidden])) :is(.roam-head,.actions){gap:1px}
+    [data-view=roam] #scene:has(#friends:not([hidden])) #radio{
+      left:calc(50% + 22px);padding:0;gap:1px;border:none
+    }
+    [data-view=roam] #friends{right:calc(var(--gutter) + 90px)}
+    /* The open tools fill the rightmost three columns. Fit the score
+       over the stick instead of moving it down onto the stick. */
+    #roamHud[data-stall].more #feed{left:calc(50% - 78px);width:calc(100% - 180px)}
+    body[data-text] #roamHud[data-stall].more #objective{padding:4px 7px;line-height:1.08}
+    body[data-text] #roamHud[data-stall].more #objective time{
+      position:static;grid-area:1/2;padding:0;font-size:max(15px,9px * var(--text-scale,1));white-space:nowrap
+    }
+    body[data-text] #roamHud[data-stall].more #objective span{font-size:max(14px,8px * var(--text-scale,1))}
+  }
+  @container game (max-width:620px) and (max-height:340px) and (orientation:landscape){
+    #roamHud:has(#objective:not([hidden])) #location:not(.pinned){display:none}
+  }
+}
+@container game (max-width:600px) and (max-height:239px) and (orientation:landscape){
+  #roamHud:not([data-stall]):not(:has(#options:not([hidden]),#spoken.on)) #feed:not(:has(#switchboard:not([hidden]),#card.on.score)){
+    width:calc(100% - 270px);left:calc(50% - 27px)
+  }
+  #roamHud:has(#options:not([hidden])) #objective span{font-size:max(14px,8px * var(--text-scale,1))}
+  #roamHud:has(#switchboard:not([hidden]),#card.score.on) #feed{
+    top:calc(var(--top) + min(48px,var(--shelf)));width:calc(100% - 270px);line-height:1.05;gap:1px
+  }
+  #roamHud:has(#switchboard:not([hidden]),#card.score.on) #low{bottom:max(4px,env(safe-area-inset-bottom))}
+  #roamHud:not([data-stall]) #objective:has(#switchboard:not([hidden])){padding:2px 5px}
+  #roamHud:not([data-stall]) #objective:has(#switchboard:not([hidden])) span,
+  #roamHud:has(#switchboard:not([hidden])) #awareness{font-size:max(14px,7.5px * var(--text-scale,1))}
+  #switchboard{margin-top:1px;gap:1px 5px}
+  #switchboard i{height:1.15em}
+  #roamHud #low #interact{min-height:44px;font-size:max(14px,8px * var(--text-scale,1))}
+  #card.on.score{padding:3px;line-height:1.06}
+  #card.score strong{margin-block:0}
+  #card.score span,#card.score p{font-size:max(13px,7px * var(--text-scale,1))}
+  /* The action buttons use the same two rows as the open tray.
+     Keep the fairground score in the space above the stick. */
+  @media(pointer:coarse){
+    #thumbs #hit,#thumbs #brake{--d:50px;--y:51px}
+    #thumbs #leap,#thumbs #beep{--d:44px;--x:55px;--y:0px}
+    #thumbs #brace,#thumbs #steady{--d:44px;--x:55px;--y:54px}
+    #roamHud #thumbs #swap{--d:44px;--x:105px;--y:2px}
+    #roamHud #thumbs #pump{--d:44px;--x:105px;--y:54px}
+    #roamHud[data-stall].more :is(#feed,#low){left:calc(50% - 27px);width:calc(100% - 270px)}
+    body[data-text] #roamHud[data-stall] #objective{line-height:1.05;padding:3px 6px}
+    body[data-text] #roamHud[data-stall] #objective span{font-size:max(14px,9px * var(--text-scale,1))}
+    body[data-text] #roamHud[data-stall] #objective strong{display:none}
+    body[data-text] #roamHud[data-stall] #feed #objective time{
+      position:absolute;grid-area:auto;right:calc(100% + 6px);top:50px;bottom:auto;
+      background:#0e1126ef;border-radius:10px;text-align:center;width:max-content;max-width:90px;
+      padding:4px;font-size:max(15px,9px * var(--text-scale,1));white-space:nowrap
+    }
+    body[data-text] #roamHud[data-stall].more #feed #objective time{top:0}
+  }
+}

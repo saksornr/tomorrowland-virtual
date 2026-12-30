@@ -168,12 +168,13 @@ const counters=['punches','knockouts','soaked','balloons','crimes','busted','eva
 
 export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint=()=>{},setObjective=()=>{},tip=()=>{}}){
   const state={},shown={},timers=new Map(),spot={};
-  const seen=new Set(Array.isArray(storage?.get('hints'))?storage.get('hints').filter(id=>Object.hasOwn(hints,id)):[]);
+  const history=storage?.get('hints');
+  const seen=new Set(Array.isArray(history)?history.filter(id=>typeof id==='string'&&Object.hasOwn(hints,id)):[]);
   const stats=Object.fromEntries(counters.map(k=>[k,0]));
   const saved=storage?.get('tally');
   for(const k of counters)if(saved&&Number.isFinite(saved[k])&&saved[k]>0)stats[k]=saved[k];
   const el={};
-  for(const id of ['opponent','awareness','lowHealth','hurt','reticle','beacon','interact','vitals','healthArc','staminaArc','objective','switchboard','callout','stars','cash','tool',
+  for(const id of ['opponent','awareness','lowHealth','hurt','reticle','beacon','dial','interact','vitals','healthArc','staminaArc','objective','switchboard','callout','stars','cash','tool',
     'water','pressure','speedo','speedArc','toolStrip','spoken','card','verdict','bulletin','alarm','options','radar','roamHud','moreTools'])el[id]=$(id);
   const task={mark:el.objective.children[0],title:el.objective.querySelector('strong'),text:el.objective.querySelector('span'),
     time:el.objective.querySelector('time'),bar:el.objective.querySelector('progress')};
@@ -531,8 +532,21 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
       turn=Math.atan2(Y-cy,x-cx)+Math.PI/2;
     }
     if(!Number.isFinite(x+Y)){flag(el.beacon,'on',false);return}
+    // At the gate the first job is directly behind the radar on short
+    // screens. Point back at the real target from just outside the dial.
+    let beside=false;
+    if(W>H&&H<=570&&x<165&&Y<200&&el.dial.offsetWidth){
+      const edge=el.dial.offsetLeft+el.dial.offsetWidth;
+      if(x<edge+36&&Y<el.dial.offsetTop+el.dial.offsetHeight+36){
+        beside=true;
+        x=Math.max(x,edge+24);
+        Y=Math.max(Y,Math.min(125,H*.52));
+        turn=Math.atan2(goal.y-Y,goal.x-x)+Math.PI/2;
+      }
+    }
     flag(el.beacon,'on',true);
-    flag(el.beacon,'edge',!inside);
+    flag(el.beacon,'beside',beside);
+    flag(el.beacon,'edge',!inside||beside);
     el.beacon.style.transform='translate('+x.toFixed(1)+'px,'+Y.toFixed(1)+'px)';
     put('goalTurn',turn.toFixed(2),v=>el.beacon.style.setProperty('--turn',v+'rad'));
     put('goalFar',round(far*8/(far>6?5:1))*(far>6?5:1),v=>text(el.beacon.children[1],v+' m'));
@@ -793,7 +807,8 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     if(lastTarget){lastTarget=null;setObjective(null)}
     storage?.set('tally',stats);
   }
-  window.addEventListener('pagehide',()=>{if(active)storage?.set('tally',stats)});
+  const saveTally=()=>{if(active)storage?.set('tally',stats)};
+  window.addEventListener('pagehide',saveTally);
 
   // Touch screens swap the action buttons for the camera and other extras.
   function extras(open){
@@ -803,7 +818,16 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     el.moreTools.innerHTML=icon(open?'close':'more');
   }
   el.moreTools.onclick=()=>extras(!el.roamHud.classList.contains('more'));
-  $('roamTools').addEventListener('click',()=>{if(el.roamHud.classList.contains('more'))extras(false)});
+  const closeExtras=()=>{if(el.roamHud.classList.contains('more'))extras(false)};
+  $('roamTools').addEventListener('click',closeExtras);
+  function dispose(){
+    end();
+    window.removeEventListener('pagehide',saveTally);
+    $('roamTools').removeEventListener('click',closeExtras);
+    el.moreTools.onclick=null;
+    el.options.replaceChildren();
+    clearTimeout(deltaTimer);
+  }
 
   let phone,phoneLinks;
   function openPhone(panel,page){
@@ -812,5 +836,5 @@ export function sandboxHud({world,renderer,tab,toast,storage,dismiss,setWaypoint
     if(phoneLinks)phone.connect(phoneLinks);
     phone.open(panel,page);
   }
-  return {start,end,status,choose,phone:openPhone,back:()=>phone?.back()??false,move:key=>phone?.move(key)??false,focus:()=>phone?.focus(),state,stats};
+  return {start,end,dispose,status,choose,phone:openPhone,back:()=>phone?.back()??false,move:key=>phone?.move(key)??false,focus:()=>phone?.focus(),state,stats};
 }

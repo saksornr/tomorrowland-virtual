@@ -188,6 +188,7 @@ export class Fighter{
   }
   hold(seconds){this.pause=Math.max(this.pause,seconds)}
   stagger(seconds,clip){
+    this.mind?.stagger();
     this.move=null;this.loading=-1;
     this.wantBlock(false);
     this.stun=Math.max(this.stun,seconds);
@@ -211,6 +212,9 @@ export class Fighter{
   // Direction times speed, lift and turn, then how long to lie there.
   fall(blow,lie=.5){
     const {body,scene,memory}=this,doll=scene.doll(this);
+    // A fallen opponent stops thinking until they get up. Give back
+    // their turn now and discard any follow-up they were about to throw.
+    this.mind?.interrupt();
     this.move=null;this.stun=0;this.loading=-1;this.wantBlock(false);
     this.target=this.beaten?null:this.target;
     if(this.stance.ragdoll){

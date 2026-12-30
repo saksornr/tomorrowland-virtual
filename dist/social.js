@@ -55,7 +55,8 @@ function option(key,action,label,symbol){
 }
 
 export function socialUI({world,storage,radio,surroundings,before,photo,travel,toast,trap,unmute}){
-  const canvas=$('island'),nearby=$('nearby'),talk=$('talk'),friends=$('friends'),dialog=$('conversation');
+  // The playfield survives replacement of the WebGPU canvas on device loss.
+  const field=$('playfield'),nearby=$('nearby'),talk=$('talk'),friends=$('friends'),dialog=$('conversation');
   const crew=$('crew'),options=$('choices'),words=$('words');
   const book=new Friends(storage);
   const known=new Set(),upset=new Set();
@@ -140,17 +141,17 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
       talk.querySelector('i').innerHTML=icon(friend?'friends':'chat',18);
       talk.classList.toggle('known',!!friend);
     }
-    const x=Math.round(face.u*canvas.clientWidth),y=Math.round((face.v-face.r*1.43)*canvas.clientHeight)-19;
+    const x=Math.round(face.u*field.clientWidth),y=Math.round((face.v-face.r*1.43)*field.clientHeight)-19;
     if(changed||Math.abs(px-x)>5||Math.abs(py-y)>6){
       px=x;py=y;
-      talk.classList.toggle('high',y<Math.min(148,canvas.clientHeight*.31));
+      talk.classList.toggle('high',y<Math.min(148,field.clientHeight*.31));
       talk.style.setProperty('--sx',x+'px');
       talk.style.setProperty('--sy',y+'px');
     }
   }
   function pick(p){
     if(!ready()||document.pointerLockElement)return null;
-    return world().social.pick(p.x/canvas.clientWidth,p.y/canvas.clientHeight);
+    return world().social.pick(p.x/field.clientWidth,p.y/field.clientHeight);
   }
   function tap(p,type){
     const who=pick(p);
@@ -601,7 +602,7 @@ export function socialUI({world,storage,radio,surroundings,before,photo,travel,t
   };
   function resize(){
     const v=window.visualViewport;
-    const inset=typing&&v?Math.max(0,canvas.clientHeight-v.height-v.offsetTop):0;
+    const inset=typing&&v?Math.max(0,field.getBoundingClientRect().bottom-v.height-v.offsetTop):0;
     dialog.style.setProperty('--keyboard',inset+'px');
   }
   window.visualViewport?.addEventListener('resize',resize);

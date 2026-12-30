@@ -228,6 +228,25 @@ function hitBy(a,name='cross',options){
   broke.world.cash=0;broke.system.hurt(500,{x:-8.5,z:11});broke.run(8);
   assert.equal(broke.world.player.down,0);assert.equal(broke.world.cash,0);
 }
+// Losing a mission fight clears its whole cast during the hit event.
+// The attacker and an earlier fighter can both disappear mid-step.
+{
+  const a=arena({distance:1});
+  const p=a.world.puppets.spawn({});
+  p.place(a.journey.x,a.journey.z-.15,Math.PI);
+  const striker=a.system.fighter(p,{skill:1});
+  a.world.on('down',()=>{
+    a.system.dismiss(a.puppet);
+    a.system.dismiss(p);
+  });
+  a.world.player.health=1;
+  striker.strike('cross',{target:a.you});
+  a.run(7);
+  assert.equal(a.of('down').length,1);
+  assert.equal(a.of('recovered').length,1);
+  assert.equal(a.world.player.down,0);
+  assert.deepEqual(a.you.scene.fighters,[a.you]);
+}
 // Health comes back after some quiet.
 {
   const a=arena();
@@ -238,9 +257,33 @@ function hitBy(a,name='cross',options){
   a.run(12);
   assert.equal(a.world.player.health,100);
 }
-// Opponents take turns and show what is coming.
+// A short flinch keeps the next opponent from immediately piling on.
+// Move the fighter away so they cannot claim a fresh turn on recovery.
 {
+  const a=arena();
+  a.system.engage(a.puppet);
+  const f=a.fighter;
+  f.mind.cool=-1;
+  a.run(1/60);
+  const turns=f.scene.attackers.get(a.you);
+  assert(turns.has(f));
+  f.stagger(.4,'headBack');
+  a.puppet.place(a.journey.x,a.journey.z-1.5,Math.PI);
+  a.run(.2);
+  assert(turns.has(f)&&f.mind.plan==='recover');
+  a.run(.9);
+  assert(!turns.has(f)&&!f.move);
+}
+// These fights include a wild swing knocking down another attacker.
+// Rejoining the fight must wait for a turn even after getting back up.
+const fightSeeds=process.argv.includes('--study')?Array.from({length:850},(_,i)=>i+1):[278,504,774,1];
+for(const seed of fightSeeds){
   const w=createWorld({only:[brawl]}),b=w.world.byId.brawl,gang=[];
+  const scene=b.you.scene;
+  let state=seed;
+  const roll=()=>(state=state*48271%2147483647)/2147483647;
+  scene.random=(a=1,b=null)=>b===null?a*roll():a+(b-a)*roll();
+  scene.chance=p=>roll()<p;
   w.journey.reset(lawn);
   for(let i=0;i<5;i++){
     const p=w.world.puppets.spawn({seed:i+2});
@@ -251,17 +294,29 @@ function hitBy(a,name='cross',options){
   w.run(24,60,()=>{
     w.world.player.health=100;
     most=Math.max(most,gang.filter(f=>f.move&&!f.move.done).length);
+    for(const f of gang){
+      const turn=scene.attackers.get(b.you)?.has(f)??false;
+      assert.equal(turn,f.mind.plan==='attack'||f.mind.plan==='recover','The plan must match the turn');
+      if(f.move&&!f.move.done)assert.ok(turn,'Hold the turn through the wind-up');
+      if(f.down)assert.ok(!turn,'A fallen opponent returns the turn');
+      if(f.stun>0&&turn)assert.equal(f.mind.plan,'recover','A stagger interrupts the combination');
+    }
     for(const f of gang)for(const o of gang)if(f!==o&&!f.down&&!o.down)close=Math.min(close,f.distance(o));
   });
-  assert.equal(b.opponents.length,5);
-  assert.ok(most<=2,'Two at most attack together');
+  // Wild swings can knock out a teammate. Everyone else must still be
+  // facing the visitor, even after a fall or a change in turn order.
+  const out=new Set(w.events.filter(e=>e.type==='knockout').map(e=>e.target));
+  const active=gang.filter(f=>!out.has(f.body));
+  assert.deepEqual(b.opponents,active,'Remaining opponents after seed '+seed);
+  assert.ok(most<=2,`Two at most attack together (seed ${seed}, got ${most})`);
   assert.ok(new Set(w.events.filter(e=>e.type==='punch').map(e=>e.by)).size>=4,'Nearly everyone has a go');
   assert.ok(close>.045,'They do not stand inside each other');
   const warned=w.events.filter(e=>e.type==='punch').length,hits=w.events.filter(e=>e.type==='hit'&&e.target===w.journey).length;
   assert.ok(warned>6&&hits>2);
-  b.disengage(gang[0].body);
-  assert.equal(b.opponents.length,4);
+  b.disengage(active[0].body);
+  assert.deepEqual(b.opponents,active.slice(1),'Only the selected fighter should disengage');
 }
+console.log('Opponent turns checked across',fightSeeds.length,'seeded fights');
 
 // Guests. A stranger who is hit reacts, and every guest who left the
 // audience returns to their place.

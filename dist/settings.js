@@ -1,3 +1,4 @@
+import {storyProgress} from './journal.js';
 import {cleanGraphics,presetIds,resolveGraphics,switches} from './graphics.js';
 
 // Bind physical controls to the original Free Roam inputs. Menus and
@@ -64,20 +65,38 @@ export function mappedPad(pad){
   for(const [,key,index] of bindings)if(index!=null)mapped.buttons[index]=pad.buttons[prefs[2][key]];
   return mapped;
 }
-const validSave=s=>s&&typeof s==='object'&&!Array.isArray(s)&&Number.isFinite(s.cash)&&s.cash>=0;
-export function changeStory(storage,world,restore){
-  const backup=storage.get('storyBackup');
-  if(restore&&!validSave(backup))return false;
-  if(!restore){
-    if(world?.enabled)world.save();
-    const current=world?.enabled?world.saved:storage.get('sandbox');
-    if(current!=null&&(!validSave(current)||!storage.set('storyBackup',current)))return false;
+const record=s=>s!==null&&typeof s==='object'&&!Array.isArray(s);
+const sections=['jobs','heat','soakers','brawl','vehicles','games','island','incidents','crew'];
+// Local saves from older editions may not contain every system.
+const readable=s=>record(s)&&(s.cash===undefined?sections.some(k=>record(s[k])):Number.isSafeInteger(s.cash)&&s.cash>=0)&&
+  sections.every(k=>s[k]==null||record(s[k]))&&
+  (s.jobs?.done===undefined||Array.isArray(s.jobs.done)&&s.jobs.done.every(id=>typeof id==='string'));
+const validSave=s=>readable(s)&&s.cash!==undefined;
+function currentStory(storage,world){
+  if(world?.enabled&&world.snapshot)return world.snapshot();
+  const data=validSave(world?.saved)?world.saved:storage.get('sandbox');
+  // Older stories can omit the starting balance. Use the same amount as
+  // the game so the player can back up that story before entering it.
+  return data?.cash===undefined&&readable(data)?{...data,cash:250}:data;
+}
+function replaceStory(storage,world,next){
+  const current=currentStory(storage,world);
+  if(current!=null&&!validSave(current))return false;
+  if(storage.replaceStory){
+    if(!storage.replaceStory(current,next))return false;
+  }else{
+    if(current&&!storage.set('storyBackup',current))return false;
+    if(!storage.set('sandbox',next))return false;
   }
-  if(!storage.set('sandbox',restore?backup:null))return false;
-  if(!restore)storage.set('firstSteps',[]);
+  if(!next)storage.set('firstSteps',[]);
   // A pagehide or leave during reload must not resurrect the old campaign.
   if(world)world.storage=null;
   return true;
+}
+export function changeStory(storage,world,restore){
+  const backup=restore?storage.get('storyBackup'):null;
+  if(restore&&!validSave(backup))return false;
+  return replaceStory(storage,world,backup);
 }
 
 const names={auto:'Auto',0:'Lite',balanced:'Balanced',1:'High',2:'Ultra'};
@@ -100,7 +119,9 @@ function custom(config){
 }
 export function performanceText(s,config){
   const label=(custom(config)?'Custom · ':'')+(s.auto?'Auto / ':'')+names[s.preset];
-  return Math.round(s.fps)+' fps · '+s.frameMs.toFixed(1)+' ms   '+s.width+'×'+s.height+' → '+
+  const speed=s.paused?'Paused':s.idle?'Idle':!s.frameMs?'Starting':
+    (s.fps<1?'<1':Math.round(s.fps))+' fps · '+s.frameMs.toFixed(1)+' ms';
+  return speed+'   '+s.width+'×'+s.height+' → '+
     s.outputWidth+'×'+s.outputHeight+'   '+label+' · '+(s.renderer==='webgpu'?'WebGPU':'WebGL 2');
 }
 function display(screen,config,setOption,save,option){
@@ -189,10 +210,10 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset,
     if(renderer!==applied||scale!==prefs.scale)renderer?.renderScale?.(prefs.scale);
     if(renderer!==applied||fps!==prefs.fps)renderer?.frameLimit?.(prefs.fps);
     if(meter){
-      meter.hidden=!prefs.performance;
-      if(prefs.performance&&!interval)interval=setInterval(updateMeter,500);
-      if(!prefs.performance&&interval){clearInterval(interval);interval=null}
-      if(prefs.performance)updateMeter();
+      meter.hidden=!prefs.performance||!renderer?.stats;
+      if(!meter.hidden&&!interval)interval=setInterval(updateMeter,500);
+      if(meter.hidden&&interval){clearInterval(interval);interval=null}
+      if(!meter.hidden)updateMeter();
     }
     applied=renderer;scale=prefs.scale;fps=prefs.fps;
     for(const [id,k] of Object.entries({dance:'g',eyes:'c',photo:'p',islandSounds:'v',cinema:'h',leap:' ',radar:'m',passport:'m',phoneButton:'k',musicButton:'y'})){
@@ -215,10 +236,18 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset,
   confirm.setAttribute('aria-labelledby','confirmText');
   document.getElementById('app').append(confirm);
   const [question,cancel,accept]=confirm.children;
-  cancel.onclick=()=>confirm.close();
+  // A renderer change or history navigation can remove Settings while
+  // the dialog is open. Drop the old action and its world reference.
+  function close(){
+    capture=null;
+    accept.onclick=null;
+    if(confirm.open)confirm.close();
+  }
+  cancel.onclick=close;
+  confirm.oncancel=close;
   function ask(text,label,yes){
     question.textContent=text;accept.textContent=label;
-    accept.onclick=()=>{confirm.close();yes()};
+    accept.onclick=()=>{close();yes()};
     confirm.showModal();cancel.focus();
   }
   function listen(value,device,repeat=false){
@@ -248,7 +277,7 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset,
     save();finish();return true;
   }
   function mount(panel,displayConfig={quality:'auto',graphics:{},tracing:true},setOption=()=>{}){
-    capture=null;
+    close();
     const area=panel.querySelector('.scroller'),guide=area.querySelectorAll('.guide,.about');
     const nav=document.createElement('div');
     nav.className='preferences';
@@ -312,22 +341,66 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset,
     }
     refresh();
     keys.querySelector('#defaultKeys').onclick=()=>{capture=null;prefs[1]=defaults(1);prefs[2]=defaults(2);save();refresh()};
-    const story=add('Story','<p>New game keeps one backup on this device. Your passport, album, friends, plans and settings stay with you.</p><button>New game</button><button>Restore backup</button><p role="alert"></p>');
-    story.children[2].disabled=!validSave(storage.get('storyBackup'));
-    story.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
-      const changes='jobs, choices, cash, tools, vehicles and records';
-      const prompt=i?'Restore your Free Roam backup? This replaces your current '+changes+'.':
-        'Start over in Free Roam? This resets '+changes+'. Your current game replaces the previous backup.';
-      ask(prompt,i?'Restore':'New game',()=>{
-        if(changeStory(storage,view()?.world,!!i))location.reload();
-        else story.lastElementChild.textContent='Could not save safely. Check browser storage.';
-      });
-    });
+    const story=add('Story','<h3>Free Roam</h3><p id="storySummary"></p>'+
+      '<div class="storyActions"><button id="downloadStory">Download story</button><button id="loadStory">Load story file</button></div>'+
+      '<input hidden type="file" accept=".json,application/json" id="storyFile"><p role="alert" id="storyNote"></p>'+
+      '<p>Your story includes jobs, choices, coins, tools, vehicles and records. Your passport, album, friends, plans and settings stay on this device.</p>'+
+      '<h3>On this device</h3><p>Changing stories keeps one backup of your current game.</p>'+
+      '<div class="storyActions"><button id="restoreStory">Restore backup</button><button id="newStory">New game</button></div>');
+    const control=id=>story.querySelector('#'+id);
+    const note=control('storyNote'),file=control('storyFile');
+    note.textContent=storage.storyWarning??'';
+    let reading=0;
+    const progress=currentStory(storage,view()?.world);
+    control('storySummary').textContent=validSave(progress)?storyProgress(progress):'No story started yet.';
+    control('downloadStory').disabled=!validSave(progress);
+    control('restoreStory').disabled=!validSave(storage.get('storyBackup'));
+    function finish(ok){
+      if(ok)location.reload();
+      else{
+        note.textContent='Could not change stories. Check storage or download your current story first.';
+        note.scrollIntoView({block:'nearest'});
+      }
+    }
+    const backupNotice=progress?' Your current story will replace the backup.':
+      control('restoreStory').disabled?'':' Your backup will be kept.';
+    control('newStory').onclick=()=>ask('Reset all story progress?'+backupNotice,
+      'New game',()=>finish(changeStory(storage,view()?.world,false)));
+    control('restoreStory').onclick=()=>ask(progress?'Swap your story with the backup?':'Restore your saved story?',
+      'Restore',()=>finish(changeStory(storage,view()?.world,true)));
+    const active=id=>id===reading&&story.isConnected&&!story.closest('[hidden]')&&!confirm.open;
+    control('downloadStory').onclick=async()=>{
+      const id=++reading;
+      try{
+        const {downloadStory}=await import('./story-file.js');
+        if(!active(id))return;
+        const world=view()?.world;
+        downloadStory(currentStory(storage,world),world?.field);
+        note.textContent='Story file ready. Check your downloads.';
+      }catch{if(active(id))note.textContent='Could not download the story. Keep this tab open and try again.'}
+    };
+    control('loadStory').onclick=()=>{file.value='';file.click()};
+    file.onchange=async()=>{
+      const selected=file.files[0],id=++reading;
+      if(!selected)return;
+      try{
+        const {decodeStory,describeStory,maxBytes}=await import('./story-file.js');
+        const text=selected.size<=maxBytes?await selected.text():'';
+        if(!active(id))return;
+        const world=view()?.world;
+        if(!world?.field){note.textContent='Free Roam must finish loading to check this file.';return}
+        const data=decodeStory(text,world.field);
+        if(!data){note.textContent='Choose a valid TMR Lands story file. Your progress is unchanged.';return}
+        note.textContent='';
+        ask('Load this story? '+describeStory(data)+'.'+backupNotice,
+          'Load story',()=>finish(world===view()?.world&&replaceStory(storage,world,data)));
+      }catch{if(active(id))note.textContent='Could not read this story file. Your progress is unchanged.'}
+    };
     for(const [name,nodes] of Object.entries(pages)){
       const page=document.createElement('div'),button=document.createElement('button');
       page.append(...nodes);area.append(page);nav.append(button);button.textContent=name;
       button.onclick=()=>{
-        capture=null;refresh();
+        reading++;capture=null;refresh();
         for(const b of nav.children)b.setAttribute('aria-pressed',String(b===button));
         for(const other of area.querySelectorAll(':scope > div:not(.preferences)'))other.hidden=other!==page;
         if(name==='Guide')for(const el of page.querySelectorAll('[data-guide]'))el.textContent=hint(el.dataset.guide,el.hasAttribute('data-pad'));
@@ -347,7 +420,7 @@ export function playerSettings({storage,view,radio,surroundings,setVolume,reset,
     };
     nav.firstChild.click();
   }
-  return {apply,mount,listen};
+  return {apply,mount,listen,close};
 }
 
 // The map appears before the sandbox systems enter. Prefer a resumable
@@ -366,7 +439,7 @@ export function nextStory(story,saved){
 // A failed read must never turn into a fresh campaign overwriting a good
 // one. Keep the last known story in memory if site data disappears.
 export function browserStorage(access,notify){
-  let warned,story,unreadable=false,damaged=null,stale=false;
+  let warned,story,unreadable=false,damaged=null,stale=false,unsaved=null;
   function warn(message){
     if(stale||warned===message)return;
     warned=message;notify(message);
@@ -390,9 +463,27 @@ export function browserStorage(access,notify){
     return raw;
   }
   return {
+    get storyWarning(){
+      if(stale)return 'Another tab saved your story. Download this one before reloading.';
+      if(unsaved||unreadable)return 'Progress may be lost when you leave. Download your story to keep a copy.';
+      return '';
+    },
+    // A renderer switch rebuilds the world in this same tab. A live save
+    // that missed disk must survive that switch. A failed import must not.
+    saveStory(data){
+      if(this.set('sandbox',data))return true;
+      unsaved=data;
+      return false;
+    },
     get(key){
       let raw=null;
-      try{raw=read(key);return JSON.parse(raw)}
+      try{
+        raw=read(key);
+        if(key==='sandbox'&&unsaved)return unsaved;
+        const data=JSON.parse(raw);
+        if(key==='sandbox'&&data!==null&&!readable(data))throw Error('Invalid story');
+        return data;
+      }
       catch{
         if(key==='sandbox'){
           // Readable but broken text can move aside. Blocked storage may
@@ -405,8 +496,23 @@ export function browserStorage(access,notify){
           return null;
         }
         warn('Browser storage unavailable. Progress may be lost when you leave.');
-        return null;
+        return key==='sandbox'?unsaved:null;
       }
+    },
+    replaceStory(current,next){
+      if(!current)return this.set('sandbox',next);
+      try{
+        const db=access(),key='tmr.storyBackup',previous=db.getItem(key);
+        if(!this.set('storyBackup',current))return false;
+        if(this.set('sandbox',next))return true;
+        // A quota error can occur between the two writes. Roll back our
+        // own change only, never a newer backup made by a different tab.
+        if(db.getItem(key)===JSON.stringify(current)){
+          if(previous===null)db.removeItem(key);
+          else db.setItem(key,previous);
+        }
+      }catch{warn('Could not update the backup. Check browser storage before leaving.')}
+      return false;
     },
     set(key,value){
       try{
@@ -422,7 +528,7 @@ export function browserStorage(access,notify){
         }
         const raw=JSON.stringify(value);
         access().setItem('tmr.'+key,raw);
-        if(key==='sandbox'){story=raw;warned=null}
+        if(key==='sandbox'){story=raw;warned=null;unsaved=null}
         return true;
       }catch{
         warn('Could not save. Free up browser storage before leaving or new progress may be lost.');

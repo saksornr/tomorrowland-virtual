@@ -16,7 +16,7 @@ Open [the map](http://127.0.0.1:8586/) in a current browser. Choose **Start stor
 
 1. Record the current production commit and deployment ID. Verify a previous working deployment is available. See the rollback warning below before testing any real saves.
 2. Read [the asset inventory and owner questions](ASSETS.md). Resolve outstanding permissions and attribution questions before public distribution.
-3. Sprint 6 uses `/festival-r6/`. Pick a **new, unique release path** for every different set of published bytes. Change the matching prefix in [index.html](../dist/index.html) and [vercel.json](../vercel.json) together. Never reuse a path for different files, including a hotfix. Keep the old root asset URLs blocked with HTTP 410. Update the expected prefix in [the release test](../tools/tests/release.mjs). A byte-identical promotion can keep its tested path.
+3. This candidate uses `/festival-r7/` after Sprint 6’s `/festival-r6/`. Pick a **new, unique release path** for every different set of published bytes. Change the matching prefix in [index.html](../dist/index.html) and [vercel.json](../vercel.json) together. Never reuse a path for different files, including a hotfix. Keep the old root asset URLs blocked with HTTP 410. Update the expected prefix in [the release test](../tools/tests/release.mjs). A byte-identical promotion can keep its tested path.
 4. Test the final committed candidate. A clean working tree has no output from the status command. Store the evidence outside the repository. These shell commands require tar, cmp and mktemp.
 
 ```sh
@@ -42,8 +42,30 @@ npm install --prefix "$out/browser" playwright
 "$out/browser/node_modules/.bin/playwright" install chromium
 export NODE_PATH="$out/browser/node_modules"
 git rev-parse --verify b61fad0^{commit}
+git rev-parse --verify e5665c1^{commit}
 node tools/dev/opening.mjs load "$out/dist"
 node tools/dev/opening.mjs ui "$out"
+node tools/dev/opening.mjs ui "$out" --short
+mkdir -p "$out/readout" "$out/compact" "$out/map"
+node tools/dev/opening.mjs ui "$out/readout" --meter
+node tools/dev/opening.mjs ui "$out/readout" --short --meter
+node tools/dev/compact.mjs "$out/compact"
+node tools/dev/compact.mjs "$out/compact" --touch
+node tools/dev/map-layout.mjs "$out/map"
+node tools/dev/map-layout.mjs "$out/map" --touch
+node tools/dev/passport-layout.mjs
+node tools/dev/passport.mjs
+node tools/dev/passport.mjs --gpu
+node tools/dev/loader.mjs
+node tools/dev/lineup.mjs
+node tools/dev/shadow-filter.mjs
+node tools/dev/recovery.mjs "$out/recovery"
+node tools/dev/pause.mjs
+node tools/dev/pause.mjs --gpu
+node tools/tests/story-file.mjs --browser "$out/stories"
+node tools/tests/settings.mjs --browser "$out"
+node tools/tests/tidal.mjs --browser
+node tools/tests/tidal.mjs --quality
 node tools/dev/opening.mjs audio
 node tools/dev/encounters.mjs keys
 node tools/dev/encounters.mjs pad
@@ -59,12 +81,36 @@ node tools/dev/fairground.mjs portrait "$out/eyes" --first --small --large-text 
 node tools/dev/fairground.mjs landscape "$out/eyes" --first --small --large-text --full
 node tools/dev/settle.mjs
 node tools/dev/release.mjs platform "$out"
-node tools/dev/release.mjs update "$out"
+node tools/dev/release.mjs update "$out/legacy"
+node tools/dev/release.mjs update "$out/previous" --previous
+node tools/portable.mjs "$out/TMR-Lands.html"
+node tools/dev/offline.mjs "$out/TMR-Lands.html" --out "$out/offline"
+node tools/dev/offline.mjs "$out/TMR-Lands.html" --gpu --out "$out/offline"
 ```
 
-The browser launcher uses software graphics and shares two slots across runs. Allow several minutes per 3D check. Inspect the captures. Verify legible subtitles, choices, all endings and the five notice links in **Settings → Guide**. The encounter runs meet Kit in third person, make a friend and return from the Friends list. The [WebGPU cut test](RENDERING.md#settling-after-a-cut) checks the first image and the next few frames of movement. The platform run checks a delayed scene, failed downloads, retry, history navigation, save contention, storage failures, offline play after loading and suspended audio. Check the reported page-cache result. An ordinary history reload alone cannot prove a cached page resumed.
+The browser launcher shares two software 3D slots and a separate slot for lightweight layout, menu and audio checks across runs. Allow several minutes per 3D check. Inspect the captures. Verify legible subtitles, choices, all endings and the five notice links in **Settings → Guide**. The encounter runs meet Kit in third person, make a friend and return from the Friends list. The [WebGPU cut test](RENDERING.md#settling-after-a-cut) checks the first image and the next few frames of movement. The platform run checks a delayed scene, failed downloads, retry, history navigation, save contention, storage failures, offline play after loading and suspended audio. Check the reported page-cache result. An ordinary history reload alone cannot prove a cached page resumed.
 
-The layout audit tests 14 viewports at five text sizes. It checks caption clearance, choices, the recorder, all nine switchboards in both HUD modes, the phone, settings, credits and both story confirmations. Escape cancels both confirmations. At 320 × 568 and 568 × 320 with 200% text, it taps the visible controls with the full HUD and with **More** open. The fixture covers Friends, the last switch puzzle on backup power and Ring the Bell.
+The layout audit tests 14 viewports at five text sizes. The separate `--short` run adds 420 × 240 and 480 × 270 at the same sizes. Add `--meter` to reserve space for a two-line performance readout. It checks caption clearance, choices, the recorder, all nine switchboards in both HUD modes, the phone, settings and credits. It checks focus and cancels each story action with Escape, including loading a file. At 320 × 568 and 568 × 320 with 200% text, it taps the visible controls with the full HUD and with **More** open. The fixture covers Friends, the last switch puzzle on backup power and Ring the Bell.
+
+The map test projects all five pins with the opening camera. It checks the start, continue and missing-path prompts with the readout on and off, then uses the gallery coordinates for the 3D retry. Each action must remain reachable without covering a stage, another action or the music player. The shop and Crew room checks keep the current balance, item, price and Buy button in view together.
+
+In Free Roam, check that the passport button announces the current stamp count. The passport layout test uses a damaged layer preference and checks all nine controls at 17 viewport sizes. Repeat it with `firefox` and `webkit` as the first argument. The live test uses Phone → Map and the M key, changes a layer, pins a destination and checks the return from the album. On a short screen, the phone should cover the other controls completely so taps near the corners cannot activate them. With long credits, Tab and Shift+Tab move between the text and the exit button. Test scrolling the text with the keyboard and D-pad.
+
+The loader test holds the main module, checks both recovery actions at 320 px and opens the gallery without requesting a graphics context. **Try 3D** must remove the `gallery` query parameter and preserve the renderer choice and Free Roam address. Repeat the gallery check in the standalone file with networking disabled.
+
+The web build starts five scene downloads as the page loads. The loader test waits 15 seconds before reading their bodies, then checks the HTTP server for duplicate transfers. It also verifies that the 3D modules begin downloading before the main script finishes. A direct gallery visit skips both the scene files and the 3D modules. The desktop and single-file builds read the files on demand.
+
+The lineup check runs at desktop and short landscape sizes and at 320 × 480 with 200% text without contacting a media provider. It compares visible and accessible button names, changes an artist’s time slot, checks keyboard focus and verifies overlap warnings after saving and reloading My Plan.
+
+For broader compatibility checks, install Playwright’s matching Firefox and WebKit. Repeat the `compact.mjs`, `map-layout.mjs` and short UI runs with `--engine=firefox` or `--engine=webkit`. Run `node tools/dev/loader.mjs firefox`, `node tools/dev/lineup.mjs firefox` and `node tools/dev/compat.mjs firefox "$out"`, then repeat with `webkit`. Record whether the browser actually started WebGL 2 or used the gallery. A gallery pass alone cannot establish 3D support.
+
+If headless Firefox lacks a WebGL adapter, run `node tools/dev/compat.mjs firefox "$out" --headed --require-gl` on a display with WebGL 2. Linux hosts with Xvfb and Mesa can also run it under `xvfb-run -a` for a software rendering check. The 3D path tests movement, phone navigation and loading a downloaded story up to Cancel.
+
+Add `--file="$out/TMR-Lands.html"` to the same compatibility command to open the standalone file with the browser offline. Repeat with WebKit. The test fails if the game attempts any HTTP requests. A browser without WebGL 2 can exercise the embedded gallery by omitting `--require-gl`.
+
+To check contact shadows, run `node tools/dev/shadow-filter.mjs firefox --headed` or `node tools/dev/shadow-filter.mjs webkit`. The test renders 897 samples of a known depth pattern through the game’s shader and compares them with a CPU reference. Softpipe and the generic renderer label it can expose in Firefox use explicit texel weights. On the other tested adapters the hardware combines the weights in four lookups. Allow one level of rounding in the 8-bit result.
+
+The story test downloads live progress, rejects damaged and oversized files, checks cancellation, imports a checkpoint and restores the previous game. The loader test stalls the main script and exercises Reload before the game can start. The recovery test delays both lighting files, removes the walk mesh and forces WebGL context loss during a New Game confirmation. The pause tests count self-scheduled frames and check that taking a photo still works. The portable tests open the generated file with networking disabled and fail if any HTTP requests occur.
 
 The booth checks project the hoop and the crown of the bell through the actual camera. Inspect the release strip and score at 320 × 568 and 568 × 320. The entire gold zone should stay visible during a swing. The touch runs open and close **More** before a swing, finish the round and check that the replay button clears the medal. The `--full` runs enable the full HUD and toggle sprint.
 
@@ -84,7 +130,7 @@ For example, rerun `node tools/dev/release.mjs sound6 pad "$out"`. Add `--resume
 
 ## How updates work
 
-The rehearsal serves `b61fad0` from Git and then the local candidate on one loopback origin. It uses [Vercel’s default browser cache policy](https://vercel.com/docs/caching/cache-control-headers) of `public, max-age=0, must-revalidate`, content-based test ETags and the project’s [static routing rules](https://vercel.com/docs/project-configuration/vercel-json). The local test models browser revalidation and a deployment switch. It cannot validate account settings, real CDN propagation or the host’s routing implementation.
+The default rehearsal starts from the unversioned site at `b61fad0`. The `--previous` rehearsal starts from `e5665c1`, including its immutable release paths. Both switch to the local candidate on the same loopback origin and back again. A running older page may reuse an already cached worker. A request for a retired path that reaches the server must return HTTP 410. It uses [Vercel’s default browser cache policy](https://vercel.com/docs/caching/cache-control-headers) of `public, max-age=0, must-revalidate`, content-based test ETags and the project’s [static routing rules](https://vercel.com/docs/project-configuration/vercel-json). The local test models browser revalidation and a deployment switch. It cannot validate account settings, real CDN propagation or the host’s routing implementation.
 
 | Situation | Old unversioned paths | Candidate |
 | --- | --- | --- |
@@ -106,7 +152,7 @@ HTTP on loopback serves plain files. The update rehearsal opts into the hosted p
 
 **An old build can permanently discard newer progress on its next save.** For `b61fad0`, [Story’s round trip](CAMPAIGN.md) kept cash, completed story jobs, times, medals, unlocks, flags, statistics and seed. It dropped all 19 tested active checkpoints, contract records, route history, the explicit ending and newer crew, incident and island data. A backup choice recovered one solo ending on re-upgrade. Replaying in the old build can overwrite first choices. Do not count on recovering discarded data.
 
-1. Prefer a tested forward fix if the old writer would destroy progress. Before opening the old game, warn players to finish a step and close other tabs. For a private recovery copy, use the browser’s developer tools, Storage or Application, Local Storage for the exact production origin. Copy the full raw values of `tmr.sandbox` and, if present, `tmr.sandbox-before-ending` and `tmr.storyBackup` to private files. Never send them with a report. The server has no copy.
+1. Prefer a tested forward fix if the old writer would destroy progress. Before opening the old game, ask players to finish a step, use **Settings → Story → Download story** if available and close other tabs. A legacy build may have no import command. Keep the file for a compatible build. For a private recovery copy, use the browser’s developer tools, Storage or Application, Local Storage for the exact production origin. Copy the full raw values of `tmr.sandbox` and, if present, `tmr.sandbox-before-ending` and `tmr.storyBackup` to private files. Never send them with a report. The server has no copy.
 2. The authorized operator uses Vercel’s [Instant Rollback](https://vercel.com/docs/instant-rollback) to select the recorded working production deployment. Confirm its commit and domain. If the deployment is unavailable, prepare a reviewed revert restoring the known working site **and configuration** on `main`. Use a fresh path for any changed bytes.
 3. Verify that a clean visit and a normal reload run the old game. Retest the map, movement, audio and a disposable save. Notify players to reload stale tabs. Record what changed and when.
 4. Correct `main` through review. Instant Rollback pauses automatic production-domain assignment. Promote a verified replacement to resume it. After a compatible release is back, restore private copies only on the original origin with other tabs closed. Preserve the current values first, replace the saved values in browser storage and reload before playing. Verify the ledger and checkpoint.
@@ -114,7 +160,7 @@ HTTP on loopback serves plain files. The update rehearsal opts into the hosted p
 ## Known limits
 
 - **High** — A legacy tab cannot receive new save protection retroactively. Close old tabs before continuing. Two simultaneous writes can still race between reading and writing browser storage. Keep one active tab.
-- **High** — Blocked or full storage can prevent saving. Free space or allow site storage before leaving. Clearing site data can remove all local progress. A running tab may still save its in-memory story again.
+- **High** — Blocked or full storage can prevent saving. Use **Download story** while the tab is open. Free space or allow site storage before leaving. Clearing site data can remove all local progress. A running tab may still save its in-memory story again.
 - **Medium** — Offline play covers resources already loaded. Reloads, unseen areas, guest voice banks and optional external players may need a connection. A failed download can leave an old page waiting until a manual reload.
 - **Medium** — Software Chromium and simulated controls do not establish frame rate, audio quality, accessibility or compatibility on real hardware. Test supported browsers, mobile orientations, audio interruptions and a physical controller before sign-off.
 

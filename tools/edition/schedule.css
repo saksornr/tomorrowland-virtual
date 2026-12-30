@@ -1,7 +1,10 @@
 .island-slot{display:flex;align-items:center;gap:6px;border-bottom:1px solid #ffffff21;padding:9px 0}
-.island-slot button{min-width:42px;min-height:44px;display:grid;place-items:center;border-radius:12px}
-.island-slot button:first-child{flex:1;text-align:left;display:block;line-height:1.6;padding:6px 12px}
-.island-slot small{letter-spacing:.05em;color:#ffda9b}
-.island-slot strong{font-size:16px}
+.island-slot button{min-height:44px;display:grid;place-items:center;border-radius:12px}
+.island-slot button:not(:first-child){width:44px;flex:none}
+.island-slot button:first-child{flex:1;text-align:left;display:block;line-height:1.4;padding:6px 12px;white-space:normal;overflow-wrap:anywhere}
+.island-slot small{letter-spacing:.05em;color:#ffda9b;font-size:calc(13px * var(--text-scale,1))}
+.island-slot strong{font-size:calc(16px * var(--text-scale,1))}
+body:is([data-text="150"],[data-text="200"]) .island-slot{display:grid;grid-template-columns:1fr auto;justify-items:end}
+body:is([data-text="150"],[data-text="200"]) .island-slot button:first-child{grid-column:1/-1;width:100%}
 .island-slot button:is(:hover,:focus-visible){background:#ffffff1c}
 .island-slot [aria-pressed=true]{color:#ffca74;background:#ffca741e}

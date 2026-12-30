@@ -1,7 +1,8 @@
 // node tools/dev/opening.mjs [keys|portrait|landscape|pad|audio|ui|load] [/tmp]
+// For short phone screens use ui /tmp --short [--meter] [--engine=firefox|webkit].
 // The only writes to the game page are simulated controller hardware.
 // Route planning reads the same walk mesh as the minimap.
-import {open,connectPad} from '../browser.mjs';
+import {open,connectPad,fixtureHTML} from '../browser.mjs';
 import assert from 'node:assert/strict';
 const [device='keys',out='/tmp']=process.argv.slice(2);
 if(device==='load'){
@@ -36,12 +37,13 @@ if(device==='load'){
   process.exit(0);
 }
 if(device==='ui'){
-  const game=await open({page:'settings.js',touch:true});
+  const engine=process.argv.find(a=>a.startsWith('--engine='))?.slice(9);
+  const game=await open({page:'settings.js',uiOnly:true,touch:true,engine});
   try{await audit(game);assert.deepEqual(game.errors,[])}finally{await game.close()}
   process.exit(0);
 }
 if(device==='audio'){
-  const game=await open({page:'settings.js'});
+  const game=await open({page:'settings.js',uiOnly:true});
   try{
     await game.page.setContent('<main id="app"><div id="interact"><kbd></kbd></div><section id="panel"><div class="scroller"></div></section></main>');
     const report=await game.page.evaluate(measure);
@@ -229,7 +231,8 @@ async function measure(){
   let mix;
   const controls=playerSettings({storage:{get(){},set(){return true}},view:()=>null,radio,
     surroundings:{channels:v=>mix.channels(v)},setVolume(v){radio.volume=v;mix.level(v)}});
-  controls.mount(panel);
+  // The audio fixture has no renderer or canvas.
+  controls.mount(panel,null);
   function slider(key,value){
     const el=panel.querySelector('[data-mix="'+key+'"]');
     el.value=100*value;el.dispatchEvent(new Event('input'));
@@ -496,8 +499,7 @@ async function touchTargets(page,width,size){
 // Isolated, renderer-free panel fixtures for repeatable layout checks.
 // The credits fixture has its own event source, never the live game.
 async function audit({page,shot,key}){
-  const html=await page.evaluate(async()=>await (await fetch('./index.html')).text());
-  const fixture=html.replace(/<link rel="(?:module)?preload"[^>]*>/g,'').replace(/<script[^>]*>[\s\S]*?<\/script>/g,'');
+  const fixture=await fixtureHTML(page);
   // Only fine pointers get a vehicle name under the speedometer. Keep
   // that name clear of the buttons when they wrap onto two rows.
   const desktop=await page.context().browser().newPage();
@@ -520,11 +522,12 @@ async function audit({page,shot,key}){
     }
   }finally{await desktop.close()}
   await page.setContent(fixture);
-  await page.evaluate(async()=>{
+  await page.evaluate(async readout=>{
     const {intermission,notices}=await import('./credits.js');
     const {playerSettings,prefs}=await import('./settings.js');
     const {phoneUI}=await import('./phone.js');
     const {crewRoom}=await import('./crew-room.js');
+    const {Stalls}=await import('./soak-shop.js');
     const {renderSwitchboard}=await import('./hud.js');
     const {story,contracts}=await import('./missions.js');
     const {steps}=await import('./job-steps.js');
@@ -541,9 +544,15 @@ async function audit({page,shot,key}){
     w.journey={walking:true,x:2.78,z:10.72};w.distance=()=>0;w.player={down:false};
     w.byId.jobs.crewRoom=true;
     w.byId.crew=crewRoom(w);w.byId.crew.load();
+    const stalls=new Stalls({world:w,owned:new Set(),upgrades:{},refills:{add:spot=>spot}});
+    w.byId.soakers={shop:()=>stalls.list(),buy:()=>false};
     const overlay=intermission({view:()=>({world:w,pause(){}}),halt(){},resume(){},stats:()=>({evaded:10,stunts:3})});
     overlay.bind(w);
-    const settings=playerSettings({storage:{get:k=>k==='player'?{text:1.25,caption:1.5}:k==='storyBackup'?{cash:300}:null},view:()=>null,
+    const stats=()=>({fps:120,frameMs:8.3,width:1152,height:648,outputWidth:1920,outputHeight:1080,
+      renderer:'webgpu',auto:true,preset:'balanced'});
+    const settings=playerSettings({storage:{get:k=>k==='player'?{text:1.25,caption:1.5,performance:readout}:
+      k==='storyBackup'?{cash:300}:k==='sandbox'?{cash:350}:null},view:()=>({world:{field:{}},stats}),
+      config:{graphics:{detail:1},tracing:true},
       radio:{volume:1},surroundings:{channels(){}}});
     window.setText=(text,caption=1.5)=>{prefs.text=text;prefs.caption=caption;settings.apply()};
     window.scrollCredits=()=>overlay.pad(13);
@@ -560,7 +569,7 @@ async function audit({page,shot,key}){
     window.panelFor=name=>{
       document.body.dataset.panel=name;
       panel.hidden=false;
-      panel.innerHTML='<div class="headline"><div></div><button aria-label="Close">×</button></div>';
+      panel.innerHTML='<div class="headline"><div></div><button id="dismiss" aria-label="Close panel" class="dismiss">'+icon('close',19)+'</button></div>';
       if(name==='guide'){
         panel.insertAdjacentHTML('beforeend','<div class="scroller"><div class="about sect">'+notices()+'</div></div>');
         settings.mount(panel);
@@ -569,7 +578,7 @@ async function audit({page,shot,key}){
         phone.open(panel);phone.focus();
       }
     };
-  });
+  },process.argv.includes('--meter'));
   // Opacity preserves keyboard access. Also check that hidden controls
   // stay out of hit testing until the player asks for them.
   const controls=await page.evaluate(()=>{
@@ -597,7 +606,14 @@ async function audit({page,shot,key}){
     return {simple,more,single,full,quiet,inert,focus};
   });
   assert.deepEqual(controls,{simple:true,more:true,single:true,full:true,quiet:true,inert:true,focus:true});
-  const layouts=[[568,320],[320,568],[360,640],[375,667],[667,375],[740,360],[844,390],[390,844],
+  const passport=page.locator('#passport');
+  const count=await page.locator('#passportCount').textContent();
+  assert.equal(await page.getByRole('button',{name:'Festival passport and fast travel '+count,exact:true}).count(),1);
+  await page.locator('#passportCount').evaluate(e=>e.textContent='3 / 16');
+  assert.match(await passport.ariaSnapshot(),/fast travel 3 \/ 16/);
+  await page.locator('#passportCount').evaluate((e,s)=>e.textContent=s,count);
+  const layouts=process.argv.includes('--short')?[[420,240],[480,270]]:
+    [[568,320],[320,568],[360,640],[375,667],[667,375],[740,360],[844,390],[390,844],
     [414,896],[768,1024],[817,585],[1280,720],[2560,1080],[3840,2160]];
   for(const [width,height] of layouts)for(const size of [2,1.5,1.25,1.1,1]){
     await page.evaluate(size=>setText(size),size);
@@ -733,37 +749,65 @@ async function audit({page,shot,key}){
     }
     if(size===2)await capture('notices');
     await nav.getByText('Story',{exact:true}).click();
-    for(const [name,accept] of [['New game','New game'],['Restore backup','Restore']]){
-      await page.getByRole('button',{name,exact:true}).click();
+    for(const [name,accept] of [['New game','New game'],['Restore backup','Restore'],['Load story file','Load story']]){
+      if(accept==='Load story'){
+        const json=await page.evaluate(async()=>{
+          const {encodeStory}=await import('./story-file.js');
+          return encodeStory({cash:3675,jobs:{done:['sound1','style1','street1']}});
+        });
+        await page.locator('#storyFile').setInputFiles({name:'story.json',mimeType:'application/json',buffer:Buffer.from(json)});
+        await page.locator('#playerConfirm[open]').waitFor();
+      }else await page.getByRole('button',{name,exact:true}).click();
       assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Cancel');
       await key('Tab');
       assert.equal(await page.evaluate(()=>document.activeElement.textContent),accept);
       if(name==='New game')await capture('confirm');
+      if(accept==='Load story'&&size===2)await capture('load');
       const clipped=await page.locator('#playerConfirm').evaluate(node=>[node,...node.children].filter(el=>
         el.scrollHeight>el.clientHeight+1||el.scrollWidth>el.clientWidth+1)
         .map(el=>[el.id||el.textContent,el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight]));
       assert.deepEqual(clipped,[],name+' confirmation at '+width+' / '+size);
       await key('Escape');
     }
-    await page.evaluate(()=>panelFor('phone'));
+    await page.evaluate(()=>{document.body.dataset.view='roam';panelFor('phone')});
+    if(height<=450)assert.equal(await page.locator('#phoneButton:visible,#help:visible,#radio:visible').count(),0);
     await capture('phone');
     assert(await page.evaluate(()=>document.activeElement.closest('.phone')!==null&&document.activeElement.getBoundingClientRect().bottom<=innerHeight));
-    for(const name of ['Crew room','Messages','Ledger']){
+    for(const name of ['Crew room','Shop','Messages','Ledger']){
       await page.getByRole('button',{name,exact:true}).click();
       const check=await page.evaluate(()=>{
         const box=document.querySelector('.phone'),r=document.activeElement.getBoundingClientRect();
-        const price=document.activeElement.closest('.entry')?.querySelector('em')?.getBoundingClientRect();
-        const first=box.querySelector('.entry b')?.getBoundingClientRect();
+        const bounds=box.getBoundingClientRect(),head=document.querySelector('#panel .headline');
+        const wallet=head.querySelector('.wallet b');
+        const row=document.activeElement.closest('.entry');
+        const inView=node=>{
+          const b=node.getBoundingClientRect();
+          return b.width>0&&b.height>0&&node.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+        };
+        const balance=wallet?.getBoundingClientRect(),title=head.querySelector('h2').getBoundingClientRect();
+        const purchase=!box.matches('.crew,.shop')||wallet?.textContent==='350'&&row&&inView(wallet)&&
+          balance.height<parseFloat(getComputedStyle(wallet).fontSize)*1.5&&
+          balance.top>=head.getBoundingClientRect().top&&balance.bottom<=bounds.top&&balance.left>=title.right&&
+          balance.right<=document.getElementById('dismiss').getBoundingClientRect().left&&['b','em','button'].every(sel=>{
+          const node=row.querySelector(sel),b=node.getBoundingClientRect();
+          return b.top>=bounds.top-1&&b.bottom<=bounds.bottom+1&&inView(node);
+        });
         return [box.scrollWidth-box.clientWidth,box.contains(document.activeElement),
-          r.bottom<=innerHeight&&(!price||price.bottom<=box.getBoundingClientRect().bottom&&first.top>=box.getBoundingClientRect().top)];
+          r.bottom<=innerHeight&&purchase];
       });
       if(name==='Crew room')await capture('crew');
+      if(name==='Shop'&&size===2)await capture('shop');
       assert.deepEqual(check,[0,true,true],name+' at '+width+' / '+size);
       await page.locator('#phoneBack').click();
       assert.equal(await page.evaluate(()=>document.activeElement.dataset.app),name);
     }
-    await page.evaluate(()=>{document.getElementById('panel').hidden=true;credits()});
+    await page.evaluate(()=>{document.getElementById('panel').hidden=true;delete document.body.dataset.panel;credits()});
     await key('Tab');
+    assert(await page.evaluate(()=>{
+      const [section,button]=document.getElementById('intermission').children;
+      return document.activeElement===(section.scrollHeight>section.clientHeight?section:button);
+    }),'Scrollable credits should be reachable by keyboard');
+    await page.keyboard.press('Shift+Tab');
     await capture('credits');
     assert(await page.evaluate(()=>{
       const dialog=document.querySelector('#intermission');

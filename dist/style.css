@@ -101,7 +101,7 @@ nav button[aria-pressed=true]{font-weight:730}
 .pin:before{height:14px;width:1.5px;background:linear-gradient(var(--c),#fff)}
 .pin:after{margin-top:12px;background:#fff5d7;width:6px;height:6px;border:1px solid var(--c);box-shadow:0 0 7px 2px var(--c),0 0 3px #180e2f;border-radius:50%}
 .pin.rest{font-size:0;height:30px;width:30px;padding:0;gap:0}
-.pin.rest:before,.pin.rest:after{display:none}
+.pin.rest:before,.pin.rest:after,.pin.rest span{display:none}
 .pin>*{pointer-events:none}
 #hint{
   position:absolute;pointer-events:none;display:flex;align-items:center;gap:14px;left:50%;bottom:calc(var(--bottom) + 3px);
@@ -162,6 +162,8 @@ input[type=range]::-moz-range-thumb{width:11px;height:11px;border-radius:50%;bor
 #loading,#toast{position:absolute;pointer-events:none;z-index:14;left:50%;display:flex;gap:10px;align-items:center;padding:11px 18px;border-radius:36px;font-size:14px;background:#101329e8;border:1px solid var(--edge);box-shadow:var(--shadow)}
 #loading{bottom:calc(var(--bottom) + 7px);transform:translateX(-50%);color:#ffebbf;font-weight:580;opacity:0;animation:appear .32s .5s forwards;font-size:13px;white-space:nowrap}
 [data-panel] #loading{visibility:hidden}
+#retryLoad,#openGallery{min-height:44px;padding:0 12px;background:var(--gold);color:#211f2b;border-radius:24px;pointer-events:auto}
+#openGallery{background:var(--light);border:1px solid var(--edge);color:inherit}
 @container game (max-width:980px){#loading{left:auto;right:var(--gutter);transform:none}}
 @container game (max-width:760px) or (max-height:570px){#loading{font-size:11px;gap:7px;top:calc(var(--top) + 56px);left:50%;right:auto;bottom:auto;transform:translateX(-50%);padding:7px 12px}#loading span{width:12px;height:12px}}
 #toast{bottom:var(--bottom);opacity:0;translate:-50% 6px;transition:opacity .2s,translate .2s;font-weight:590;white-space:nowrap}
@@ -679,7 +681,8 @@ body[data-travel=light] #eyes{display:none}
 @container game (max-height:570px) and (orientation:landscape) and (max-width:667px){
   nav:has(#roam:not([hidden])) button i,[data-view=roam] #radio .track{display:none}
   nav:has(#roam:not([hidden])){left:44%}
-  [data-view=roam] #radio .album{display:none}
+  /* Keep a visible target for the station when its name is hidden. */
+  [data-view=roam] #scene #radio{left:calc(50% + 60px)}
 }
 @container game (max-width:362px){
   .roam-head .capsule{padding:0 9px;font-size:12px}
@@ -1034,7 +1037,7 @@ body:has(#pop:not([hidden])) #nearby{display:none!important}
 #djSets svg:last-child{margin-left:auto}
 #duetSong{min-width:0;max-width:55%}
 #listBody{display:flex;flex:1;min-height:0;flex-direction:column}
-#listBody .filters{gap:8px;padding-bottom:9px}
+#listBody .filters{grid-template-columns:minmax(0,1fr);gap:8px;padding-bottom:9px}
 :is([data-panel=lineup],[data-panel=plan]) .headline{padding-bottom:4px}
 .edition{padding:0 23px 10px;display:flex;align-items:center;justify-content:space-between;gap:4px;color:var(--muted);font-size:12.5px}
 .edition button,#backToSets,#forgetLink,.subline button{color:var(--gold);gap:5px;min-height:31px}
@@ -1046,7 +1049,7 @@ body:has(#pop:not([hidden])) #nearby{display:none!important}
 .feature>span{display:grid;gap:5px;text-shadow:0 1px 6px #050617dd;white-space:normal}
 .feature>span>span{font-size:12px;font-weight:530}
 .feature small{display:flex;align-items:center;color:var(--gold);letter-spacing:.105em;text-transform:uppercase;gap:6px;font-size:10.5px}
-.feature strong{font-size:25px;line-height:1.06;letter-spacing:-.031em;font-weight:730}
+.feature strong{font-size:25px;line-height:1.22;letter-spacing:-.031em;font-weight:730}
 .feature>i{background:var(--amber);border-radius:50%;width:43px;height:43px;display:grid;place-items:center;color:#171327;box-shadow:0 3px 25px #20102166}
 .feature:hover{border-color:var(--gold)}
 #results .subline{gap:6px;flex:none;margin-bottom:9px;font-size:12px}
@@ -1105,7 +1108,7 @@ body:has(#pop:not([hidden])) #nearby{display:none!important}
   #panel:has(#listBody) .headline{padding:9px 16px 0}
 }
 @container game (max-height:400px){
-  #panel:has(#listBody){display:block;overflow:auto}
+  #panel:has(#listBody){display:block;overflow:auto;scroll-padding-top:56px}
   #listBody,#listBody .scroller{display:block;overflow:visible}
   #panel:has(#listBody) .headline{position:sticky;top:0;background:#181932;z-index:1;padding-bottom:5px}
   #results{padding-bottom:15px}
@@ -1324,18 +1327,69 @@ body:has(#pop:not([hidden])) #nearby{display:none!important}
   .sourceChoice time{font-size:11.5px}
 }
 
+/* A scaled timetable scrolls as a single sheet. Base the row layout on
+   how many characters fit in the panel, including in split-screen mode. */
+body[data-text]:not([data-text="100"]) #panel:has(#listBody){
+  width:min(640px,420px * var(--text-scale),100% - 2 * var(--gutter));max-width:none;
+  display:block;overflow:auto;scroll-padding-top:76px;
+}
+body[data-text]:not([data-text="100"]) #panel:has(#listBody) .headline{
+  position:sticky;top:0;background:#181932;z-index:1;padding-bottom:6px;
+}
+body[data-text]:not([data-text="100"]) #listBody{
+  display:block;container:lineup / inline-size;font-size:calc(13px * var(--text-scale));
+  overflow-wrap:anywhere;--detail:calc(12px * var(--text-scale));--artist:calc(15px * var(--text-scale));
+}
+@container lineup (min-width:0px){
+  #listBody .scroller{display:block;overflow:visible}
+  #listBody :is(.edition,.subline,.days){flex-wrap:wrap}
+  #listBody :is(.edition,.edition button,.feature small,.feature span span,.set-link small,.set-link em,
+    .set-time small,.artistRow small,.sourceChoice small,.sourceChoice time,.rememberSource,.mix-note){font-size:var(--detail)}
+  #listBody :is(.find input,.set-time,.set-link b,.artistRow b,.sourceChoice b,.result-label,.sourceForm h4){font-size:var(--artist)}
+  #listBody :is(.days button,.subline,.sourceForm select,.sourceForm p,.sourceForm a,.sourceForm form span,
+    .saved-empty p,.schedule-note){font-size:calc(13px * var(--text-scale))}
+  #listBody :is(.feature strong,.sourceForm h3,.saved-empty h3){font-size:calc(19px * var(--text-scale))}
+  #listBody :is(.days button,.find,.primary,.sourceForm input){height:auto;min-height:max(44px,1.9em)}
+  #listBody :is(.feature>span,.sourceChoices){min-width:0;grid-template-columns:minmax(0,1fr)}
+  #listBody .feature>i{flex:none}
+  #listBody .subline select{font-size:inherit;flex:1 1 10em;max-width:100%;height:auto;min-height:2.1em}
+  #listBody .set-time{width:auto;line-height:1.3;flex:none}
+  #listBody :is(.quickPlay,.star){width:44px;height:44px}
+  #listBody :is(.set-link,.primary,.subline button,.chip){white-space:normal}
+  #listBody .sourceForm input{font-size:var(--artist)}
+  #listBody .primary{padding:8px 16px}
+}
+@container lineup (max-width:25em){
+  #listBody .days button{flex-basis:45%}
+  #results .set{display:grid;grid-template-columns:minmax(0,1fr) auto auto;padding-block:10px}
+  #results .set-link{grid-column:1/-1;grid-row:2}
+  #results .set-time{flex-flow:row wrap;align-items:center;justify-content:start;gap:.2em}
+  #results .set-time small{border-left:1px solid var(--edge);padding-left:.2em}
+  #listBody .sourceChoice{display:grid;grid-template-columns:auto minmax(0,1fr);row-gap:4px}
+  #listBody .sourceChoice time{grid-column:2}
+}
+
 /* Settings share the festival panel and its scrolling region. */
-.preferences{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0 14px}
+/* Let a category take another row before a label has to break mid-word. */
+.preferences{
+  display:grid;gap:4px;margin:4px 0 14px;font-size:calc(15px * var(--text-scale,1));
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(31%,5.35em)),1fr))
+}
 .preferences button,.preferencesBody button,.preferencesBody select,#defaults{
   min-height:42px;padding:6px 9px;border-radius:13px;background:var(--light);white-space:normal;
   font:620 calc(14px * var(--text-scale,1))/1.2 DM,sans-serif;
 }
+.preferences button{padding-inline:5px;min-height:44px}
 .preferences button[aria-pressed=true]{background:var(--amber);color:#211f2b}
 .preferencesBody{display:grid;gap:10px;font-size:calc(15px * var(--text-scale,1));margin-bottom:14px}
 .preferencesBody label,.binding{display:flex;align-items:center;justify-content:space-between;gap:7px}
 .preferencesBody select{min-width:100px;background:#34354c}
 .preferencesBody input{width:54%;accent-color:var(--gold)}
 .preferencesBody p,#saveNote{color:var(--muted);line-height:1.45;text-wrap:pretty}
+.storyActions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9em),1fr));gap:7px}
+.storyActions button{min-height:44px}
+#panel #storyNote{color:var(--gold)}
+#storyNote:empty{display:none}
 .binding{display:grid;grid-template-columns:minmax(0,1fr) 25% 32%;overflow-wrap:anywhere}
 .binding button{padding:4px}
 #defaults{width:100%;margin-top:12px;color:var(--gold)}
@@ -1356,6 +1410,11 @@ body:has(#pop:not([hidden])) #nearby{display:none!important}
 #intermission button{margin-top:16px}
 .noCaptions :is(#spoken,#subtitle){display:none!important}
 #conversation #subtitle{background:#0c0e20ed;padding:8px 14px;border-radius:16px;font-size:calc(17px * var(--caption-scale,1))}
+@container game (max-height:315px) and (orientation:landscape){
+  #conversation #replies{max-height:calc(100cqh - var(--top) - 58px);overflow:auto;gap:4px}
+  #conversation #subtitle{font-size:calc(14px * var(--caption-scale,1));line-height:1.12;padding:4px 8px}
+  #conversation .speaker{line-height:1.1;margin-bottom:2px}
+}
 .reduced :is(#panel,#panel *,#pop,#intermission){animation:none!important;transition:none!important}
 @media(max-height:450px){
   #intermission{width:min(700px,94vw);padding:13px 22px;line-height:1.24;font-size:calc(15px * var(--text-scale,1))}
@@ -1370,20 +1429,25 @@ body:has(#pop:not([hidden])) #nearby{display:none!important}
 #playerConfirm button{margin:18px 5px 0}
 #playerConfirm button:focus{outline:2px solid var(--gold);outline-offset:3px}
 
-#storyStart{
+.storyLink{
   position:absolute;z-index:7;top:calc(var(--top) + 66px);left:var(--gutter);
   gap:10px;padding:9px 16px 10px 11px;border-radius:21px;text-align:left;
   color:#fff8ec;background:#12152bf5;border-color:#ffd786ab;max-width:min(310px,68%);white-space:normal;
 }
-#storyStart i{padding:9px;background:var(--amber);color:#211a1c;border-radius:50%}
-#storyStart span{display:grid;gap:2px}
-#storyStart strong{font-size:calc(15px * var(--text-scale,1));color:var(--gold)}
-#storyStart small{font-size:calc(12px * var(--text-scale,1));line-height:1.3}
-#storyStart:hover{background:#322a42}
-.clean #storyStart,[data-panel] #storyStart,body:not(.ready) #storyStart{display:none}
+.storyLink i{padding:9px;background:var(--amber);color:#211a1c;border-radius:50%}
+.storyLink span{display:grid;gap:2px}
+.storyLink strong{font-size:calc(15px * var(--text-scale,1));color:var(--gold)}
+/* The objective is repeated in full in Free Roam. On the map leave the
+   stage pins room even when resuming a checkpoint with a long prompt. */
+.storyLink small{
+  font-size:calc(12px * var(--text-scale,1));line-height:1.3;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden
+}
+.storyLink:hover{background:#322a42}
+.clean .storyLink,[data-panel] .storyLink,body:not(.ready) #storyStart{display:none}
 @media(max-height:450px),(max-width:600px){
-  #storyStart{top:calc(var(--top) + 48px);padding:6px 12px 6px 7px;gap:7px;max-width:min(245px,68%)}
-  #storyStart i{padding:6px}
+  .storyLink{top:calc(var(--top) + 48px);padding:6px 12px 6px 7px;gap:7px;max-width:min(245px,68%)}
+  .storyLink i{padding:6px}
 }
 #saveWarning{
   position:absolute;z-index:100;left:50%;top:48%;translate:-50% -50%;pointer-events:none;
@@ -1392,7 +1456,7 @@ body:has(#pop:not([hidden])) #nearby{display:none!important}
 }
 #panel :is(button,input,select,a),#pop :is(button,input,select,a){scroll-margin:6px}
 :is(#intermission,#playerConfirm,#panel,#pop) :focus-visible,
-.gamepad :is(#intermission,#panel,#pop) :focus,#storyStart:focus-visible{
+.gamepad :is(#intermission,#panel,#pop) :focus,.storyLink:focus-visible{
   outline:3px solid #fff3bd;outline-offset:2px;box-shadow:0 0 0 3px #17132a
 }
 #panel .preferences button{overflow-wrap:anywhere}
@@ -1423,11 +1487,11 @@ body:not(.ready,.still) #backdrop{
 #panel .preferencesBody label{flex-wrap:wrap}
 #panel .preferencesBody select{max-width:100%}
 #panel .preferencesBody input{min-width:120px}
-#panel :is(.legend button,.character button,.mapPin,.entry em,.nowPlaying p,.travel,.primary,.story,.phone h3,.wallet span,.character small,.waypoint b,.waypoint small,.journal p,.moment small),
+#panel :is(.legend button,.character button,.mapPin,.entry em,.nowPlaying p,.travel,.primary,.story,.phone h3,.character small,.waypoint b,.waypoint small,.journal p,.moment small),
 #intermission button,#playerConfirm button{
   font-size:calc(13px * var(--text-scale,1));line-height:1.32;white-space:normal;overflow-wrap:anywhere;
 }
-#panel :is(.nowPlaying b,.wallet,.phoneTop span,.moment b,.passportText b){font-size:calc(15px * var(--text-scale,1))}
+#panel :is(.nowPlaying b,.phoneTop span,.moment b,.passportText b){font-size:calc(15px * var(--text-scale,1))}
 #panel .mapPin{
   width:100%;margin-top:12px;border:1px solid var(--edge);border-radius:16px;background:#ffffff0a;
   justify-content:flex-start;text-align:left;padding:12px;color:#93f8da;
@@ -1453,8 +1517,7 @@ body:is([data-text="150"],[data-text="200"]) #panel .waypoint{flex-basis:60%}
 body:is([data-text="150"],[data-text="200"]) #panel .segmented button{flex-basis:44%}
 body:is([data-text="150"],[data-text="200"]) #panel .tally dd{flex-shrink:0}
 @media(max-width:630px){
-  body:is([data-text="150"],[data-text="200"]) #panel :is(.apps,.preferences){grid-template-columns:repeat(2,minmax(0,1fr))}
-  body[data-text="200"] #panel .preferences{grid-template-columns:1fr}
+  body:is([data-text="150"],[data-text="200"]) #panel .apps{grid-template-columns:repeat(2,minmax(0,1fr))}
   body[data-text="200"] #panel .binding{display:flex;flex-wrap:wrap}
   body[data-text="200"] #panel .binding button{flex:auto}
   body:is([data-text="150"],[data-text="200"]) #panel .character button{grid-column:1/-1}
@@ -1465,16 +1528,38 @@ body:is([data-text="150"],[data-text="200"]) #panel .tally dd{flex-shrink:0}
 #intermission button{flex:none}
 #panel .preferencesBody small{overflow-wrap:anywhere}
 @media(max-height:450px){
-  body[data-text="200"] #storyStart{max-width:200px}
-  body[data-text="200"] #storyStart i{display:none}
+  .storyLink strong{font-size:min(24px,15px * var(--text-scale,1))}
+  body[data-text="200"] .storyLink i{display:none}
   #playerConfirm,#intermission{width:min(790px,94vw);padding:12px 18px;line-height:1.2}
   #playerConfirm button{margin-top:10px}
   #panel:not(:has(#listBody)){top:var(--top);bottom:var(--bottom)}
+  /* The panel fills the height here. Avoid leaving slivers of controls
+     behind the rounded corners that can take a tap meant for the phone. */
+  [data-view=roam][data-panel] #scene>:is(header,#roamHud,#radio){display:none!important}
   #panel .scroller{padding-bottom:30px}
   #panel .phone.crew .entry{padding-block:6px}
-  #panel .phone.crew .wallet{padding-bottom:4px}
   #panel :is(.legend button,.mapPin){scroll-margin:8px}
-  #panel .passport canvas{max-height:calc(100dvh - 158px);width:auto;max-width:100%;margin-inline:auto}
+}
+
+/* Use the space left after the heading and performance readout. The
+   first layer has focus when the passport opens. */
+#panel .passport{container:passport / size;flex:1;padding-bottom:0}
+.passport .place:last-child{margin-bottom:24px}
+#panel .passport canvas{max-height:max(80px,100cqh - 76px);width:auto;max-width:100%;margin-inline:auto}
+#panel .legend button{min-height:44px}
+@container game (max-width:600px) and (max-height:600px){
+  [data-view=roam][data-panel=destinations] #scene>:is(header,#roamHud,#radio){display:none!important}
+  [data-panel=destinations] #panel{top:var(--top);bottom:var(--bottom)}
+}
+@container passport (min-aspect-ratio:5/4){
+  .mapLayers{display:grid;grid-template-columns:min(46%,125cqh) minmax(0,1fr);gap:10px;align-items:start}
+  #panel .passport canvas{width:100%;max-height:none;position:sticky;top:0}
+  .mapLayers .legend{padding:3px 0}
+  .mapLayers .legend button{max-width:100%;justify-content:start}
+}
+@container passport (aspect-ratio < 5/4) and (max-height:450px){
+  .mapLayers .legend{flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;scroll-padding-inline:5px;padding:10px 5px 6px}
+  .mapLayers .legend button{flex:none}
 }
 
 @media(max-width:440px),(max-height:450px){
@@ -1483,8 +1568,11 @@ body:is([data-text="150"],[data-text="200"]) #panel .tally dd{flex-shrink:0}
     width:min(740px,94vw);max-width:94vw;max-block-size:calc(100dvh - 20px);
     padding:10px 12px;gap:8px;line-height:1.2
   }
-  #playerConfirm p{grid-column:1/-1;padding-block:2px;overflow:auto;overscroll-behavior:contain}
+  #playerConfirm p{grid-column:1/-1;min-height:0;padding-block:2px;overflow:auto;overscroll-behavior:contain}
   #playerConfirm button{margin:0;min-width:0;padding:8px 7px}
+}
+@media(max-height:300px){
+  #playerConfirm[open]{font-size:max(16px,calc(12px * var(--text-scale,1)));line-height:1.16}
 }
 #saveWarning.persistent{top:auto;bottom:var(--bottom);translate:-50% 0}
 #loadProblem{
@@ -1519,3 +1607,36 @@ body.ready:not(.clean,.still) main:has(#performanceMeter:not([hidden])){padding-
 #panel .graphics .segmented button{height:auto;min-height:44px;min-width:max-content;flex:1 0 auto;padding-inline:6px}
 #panel .preferencesBody select{min-height:44px}
 #panel .graphics p,.preferencesBody:has(.graphics)>p{font-size:.9em}
+/* Leave space below the header to read and scroll the phone. */
+@container game (max-width:600px) and (orientation:landscape){
+  #panel:not(:has(#listBody)){width:calc(100% - 2 * var(--gutter));max-width:430px;left:var(--gutter);margin-inline:auto}
+  #panel .headline{padding:9px 16px 5px}
+  #panel .headline h2{font-size:21px}
+  #panel .phoneTop{padding-bottom:8px}
+  #panel .phoneTop strong{font-size:24px}
+  #panel .nowPlaying{gap:2px;padding:9px 11px}
+  #panel .nowPlaying div{margin-top:4px}
+}
+@container game (max-height:320px) and (orientation:landscape){
+  [data-view=map] #radio{padding:3px 7px;gap:5px}
+  [data-view=map] #radio .album{width:35px;height:35px}
+  /* Fit the price and description in the same scroll area as Buy. */
+  #panel .phone:is(.crew,.shop) .entry[data-id]:has(button:enabled){
+    display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;padding-block:5px
+  }
+  #panel .phone:is(.crew,.shop) .entry[data-id]:has(button:enabled)>i{display:none}
+  #panel .phone:is(.crew,.shop) .entry[data-id]:has(button:enabled)>div{display:contents}
+  #panel .phone:is(.crew,.shop) .entry[data-id]:has(button:enabled) :is(b,em,small){line-height:1.15}
+  #panel .phone:is(.crew,.shop) .entry[data-id]:has(button:enabled) em{grid-area:1/2;justify-self:end}
+  #panel .phone:is(.crew,.shop) .entry[data-id] button:enabled{grid-area:2/2;justify-self:end}
+}
+@container game (max-width:600px) and (max-height:320px) and (orientation:landscape){
+  #panel .phone:is(.crew,.shop) .entry[data-id]:has(button:enabled) small{font-size:min(20px,13px * var(--text-scale,1))}
+  body:is([data-text="150"],[data-text="200"]) .storyLink small{
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)
+  }
+}
+@container game (max-height:239px) and (orientation:landscape){
+  .storyLink{padding:5px 9px;border-radius:14px}
+  .storyLink small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}

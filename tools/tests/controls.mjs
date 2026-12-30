@@ -3,7 +3,7 @@
 import {assert,createWorld} from './harness.mjs';
 import {readFileSync} from 'node:fs';
 import {actions,buttonName} from '../../dist/actions.js';
-import {keyOf,firstPersonControls} from '../../dist/controls.js';
+import {keyOf,firstPersonControls,gestures,markerLayout} from '../../dist/controls.js';
 import {gamepad,sticks} from '../../dist/gamepad.js';
 
 class Node extends EventTarget{
@@ -32,6 +32,59 @@ const fire=(target,type,detail={})=>{
   target.dispatchEvent(e);
   return e;
 };
+
+// The FPS readout reserves space above the playfield. A window can also
+// move the canvas sideways. Hover, picking a stage and tapping a guest
+// must all use the picture's origin, not the browser's.
+{
+  const surface=new Node(),picks=[];
+  surface.style={};
+  let top=40,stage=-1;
+  surface.getBoundingClientRect=()=>({left:12,top});
+  const view={touch(){},ground(x,y){picks.push([x,y]);return 3}};
+  gestures(surface,{renderer:()=>view,stage:()=>stage,visit:i=>picks.push(i),
+    hover:p=>picks.push([p.x,p.y]),tap:p=>picks.push([p.x,p.y])});
+  const click=()=>{
+    for(const type of ['pointermove','pointerdown','pointerup'])
+      fire(surface,type,{clientX:112,clientY:90,pointerId:1,pointerType:'mouse',button:0});
+  };
+  click();
+  top=20;stage=0;click();
+  assert.deepEqual(picks,[[100,50],[100,50],3,[100,70],[100,70]]);
+}
+
+// Short landscape, with the map inset below the performance readout.
+// Check both the gate camera and the still gallery, then stack all five
+// projected points to exercise the small, icon-only fallbacks.
+{
+  document.fonts={ready:Promise.resolve()};
+  const area={clientWidth:420,clientHeight:240,getClientRects:()=>[1],
+    getBoundingClientRect:()=>({left:10,top:25})};
+  const markers=[97,96,64,72,93].map(offsetWidth=>Object.assign(new Node(),
+    {style:{},parentElement:area,offsetWidth,offsetHeight:26}));
+  const reserved=[[16,58,139,52],[16,186,209,44],[326,193,77,37]];
+  const controls=reserved.map(([left,top,width,height])=>({
+    getBoundingClientRect:()=>({left:left+10,top:top+25,width,height})
+  }));
+  const place=markerLayout(markers,{style:{}},controls);
+  function check(p,icons=false){
+    place(p.map(([x,y])=>[x,y,true]),0,1);
+    const boxes=reserved.slice();
+    for(const m of markers){
+      const small=m.classList.contains('rest');
+      assert(!m.hidden&&(icons||!small));
+      const w=small?30:m.offsetWidth,h=small?30:m.offsetHeight;
+      const left=parseFloat(m.style.left)-w/2,top=parseFloat(m.style.top)-h*.75;
+      assert(left>=0&&left+w<=420&&top>=53&&top+h<=240);
+      for(const [x,y,width,height] of boxes)assert(
+        left+w<=x||left>=x+width||top+h<=y||top>=y+height,'Covered stage marker');
+      boxes.push([left,top,w,h]);
+    }
+  }
+  check([[210,108],[121,148],[309,142],[133,174],[273,179]]);
+  check([[210,107],[113,117],[318,142],[125,170],[279,178]]);
+  check(Array(5).fill([210,100]),true);
+}
 
 const {world,journey}=createWorld({only:[]});
 const log=[],turns=[];
@@ -242,8 +295,8 @@ const make=()=>({connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.
 {
   const pad=make(),moves=[],pressed=[],samples=[];
   pads=[pad];
-  let lost=0;
-  gamepad({disconnect:()=>lost++,move:m=>moves.push(m&&{...m}),active:()=>true,mode:()=>'walk',press:i=>pressed.push(i),sample:p=>{samples.push(p);return false}});
+  let lost=0,free=true;
+  gamepad({disconnect:()=>lost++,move:m=>moves.push(m&&{...m}),active:()=>free,remap:()=>free,mode:()=>'walk',press:i=>pressed.push(i),sample:p=>{samples.push(p);return false}});
   const poll=()=>{const f=frame;frame=null;f();return moves.at(-1)};
   pad.axes=[0,-1,0,0];assert(!poll().sprint);
   pad.buttons[10]=button(1);assert(poll().sprint);
@@ -260,6 +313,21 @@ const make=()=>({connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.
   fire(window,'gamepadconnected');poll();
   pad.buttons[0]=button(1);poll();
   assert.equal(pressed.at(-1),0);
+  pad.buttons[0]=button(0);
+  // Close the phone from the keyboard with an analog trigger held below
+  // its digital click, then tab back to a still-deflected stick.
+  free=false;pad.buttons[7]=button(.4);poll();
+  free=true;poll();
+  assert.equal(samples.at(-1),null,'A trigger held in a menu must not fire on resume');
+  pad.buttons[7]=button(0);poll();
+  assert(samples.at(-1));
+  document.hidden=true;fire(document,'visibilitychange');
+  pad.axes[0]=.15;pad.axes[1]=.15;
+  document.hidden=false;fire(document,'visibilitychange');
+  assert.equal(poll(),null,'Tabbing back waits for the radial dead zone');
+  pad.axes.fill(0);poll();
+  pad.axes[1]=-1;
+  assert.equal(poll().z,1);
   fire(window,'gamepaddisconnected',{gamepad:pad});
   assert.equal(lost,2);
   assert.equal(samples.at(-1),null);
@@ -296,17 +364,36 @@ const make=()=>({connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.
 }
 // Physical releases follow a rebound movement key, including a sprint switch.
 {
+  frame=null; // This fixture owns the RAF slot, independent of gamepad polling.
   const pad=new Node(),moves=[];
   pad.firstElementChild={style:{}};
-  const view={input:(x,z,fast)=>moves.push({x,z,fast}),action:()=>moves.push({x:0,z:0,fast:false})};
+  const view={journey:{walking:true},input:(x,z,fast)=>moves.push({x,z,fast}),action:()=>moves.push({x:0,z:0,fast:false})};
   let toggle=true;
   const used=new Set();
   const walk=firstPersonControls(pad,()=>true,()=>view,()=>true,()=>toggle,action=>used.add(action));
   const shift=key('i','KeyI'),forward=key('o','KeyO');
   walk.press('shift',shift);fire(window,'keyup',shift);
+  assert.equal(frame,null,'A latched sprint alone should not start walking frames');
   walk.press('w',forward);frame(performance.now());
   assert.deepEqual(moves.at(-1),{x:0,z:1,fast:true});
   assert.deepEqual([...used],['move']);
+  fire(window,'keyup',forward);
+  assert.equal(frame,null,'Standing still lets the renderer rest');
+  assert.equal(moves.at(-1).z,0);
+  walk.press('w',forward);
+  assert.equal(moves.at(-1).fast,true,'Sprint survives a stop');
+  const sprint=document.getElementById('runSwitch');
+  assert.equal(sprint.attributes['aria-pressed'],'true');
+  sprint.onclick();frame(performance.now());
+  assert.equal(moves.at(-1).fast,false,'Touch releases the keyboard toggle');
+  walk.toggleSprint();frame(performance.now());
+  assert.equal(sprint.attributes['aria-pressed'],'true','Controller and touch share the same switch');
+  pad.getBoundingClientRect=()=>({width:100,height:100,left:0,top:0});
+  fire(pad,'pointerdown',{pointerId:7,clientX:90,clientY:50});
+  frame(performance.now());
+  assert.equal(moves.at(-1).x,1);
+  fire(pad,'pointerup',{pointerId:7});
+  assert.deepEqual(moves.at(-1),{x:0,z:1,fast:true},'Releasing the stick keeps keyboard movement');
   walk.gamepad({yaw:.2});frame(performance.now());
   assert(used.has('look'));
   walk.press('shift',shift);fire(window,'keyup',shift);frame(performance.now());
@@ -314,9 +401,19 @@ const make=()=>({connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.
   toggle=false;
   walk.press('shift',shift);frame(performance.now());
   assert(moves.at(-1).fast);
+  const other=key('shift','ShiftRight');
+  walk.press('shift',other);
+  fire(window,'keyup',other);frame(performance.now());
+  assert(moves.at(-1).fast,'A second physical key must not release the first one');
   fire(window,'keyup',shift);
   assert(!moves.at(-1).fast);
   fire(window,'blur');
   assert.equal(moves.at(-1).z,0);
+  walk.press('shift',shift);
+  assert.equal(frame,null);
+  walk.gamepad({x:0,z:1});walk.gamepad(null);
+  assert.equal(frame,null);
+  assert.equal(moves.at(-1).z,0,'A held Shift must not latch a gamepad direction');
+  fire(window,'keyup',shift);
 }
 console.log('Controls passed.');

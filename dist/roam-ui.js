@@ -284,7 +284,8 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
   const tips=$('freeTips');
   const trial=$('trial'),arrow=trial.querySelector('i'),split=$('split'),gate=$('gate');
   let map,last=0,hideTips,mode,waypoint=null,objective=null;
-  const hidden=new Set((storage?.get('mapLayers')||[]).filter?.(id=>layerOf.has(id)));
+  const storedLayers=storage?.get('mapLayers');
+  const hidden=new Set(Array.isArray(storedLayers)?storedLayers.filter(id=>layerOf.has(id)):[]);
   let previousX,previousZ,previousYaw,previousGate,previousCount,arrival;
   const nearby=$('nearby'),talk=$('talk'),lesson=$('firstStep');
   const tour=()=>renderer()?.journey;
@@ -344,6 +345,11 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
     clearTimeout(hideTips);tips.textContent='';
     prompt.hidden=true;
     nearby.classList.remove('jobFirst','follow');
+  }
+  function dispose(){
+    end();hud.dispose();
+    $('leap').onpointerdown=null;
+    for(const id of ['leap','dance','interact','eyes','passport','radar'])$(id).onclick=null;
   }
   function updatePrompt(j){
     const pad=document.body.classList.contains('gamepad'),job=j.world.byId.jobs?.current;
@@ -451,9 +457,9 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
     const body=tour();
     const node=document.createElement('div');
     node.className='scroller passport';
-    node.innerHTML='<canvas aria-label="Island map" width="800" height="620"></canvas>'+
+    node.innerHTML='<div class="mapLayers"><canvas aria-label="Island map" width="800" height="620"></canvas>'+
       '<div class="legend" role="group" aria-label="Show on the map">'+layers.map(l=>
-        '<button type="button" data-layer="'+l.id+'" style="--c:'+l.color+'" aria-pressed="'+!hidden.has(l.id)+'">'+icon(l.icon,15)+l.name+'</button>').join('')+'</div>'+
+        '<button type="button" data-layer="'+l.id+'" style="--c:'+l.color+'" aria-pressed="'+!hidden.has(l.id)+'">'+icon(l.icon,15)+l.name+'</button>').join('')+'</div></div>'+
       '<div class="passportText"><b>'+body.seen.size+' of '+stops.length+' stamps</b><p>'+
       (body.complete?'Headliner outfit unlocked. Visit a market to change.':'Use each activity to fill your passport and unlock the Headliner outfit.')+'</p>'+
       '<p>Tap the map or pin a stop to follow the gold route on foot, by road or by boat. Travel takes you there now.</p></div>';
@@ -519,9 +525,10 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
     open.innerHTML=icon('camera',22)+'<span><b>Island album</b><small>'+album().label()+'</small></span><strong>Open '+icon('right',15)+'</strong>';
     open.onclick=()=>tab('album');
     node.append(open);
+    const canvas=node.querySelector('canvas');
     const redraw=()=>{
       const goal=objective??waypoint;
-      return diagram(node.firstChild.getContext('2d'),map,body,goal,false,guide(body,goal),hidden);
+      return diagram(canvas.getContext('2d'),map,body,goal,false,guide(body,goal),hidden);
     };
     for(const b of node.querySelectorAll('[data-layer]'))b.onclick=()=>{
       const id=b.dataset.layer,off=!hidden.has(id);
@@ -556,8 +563,8 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
       node.querySelector('.passportText').before(b);
     }
     const scale=redraw();
-    node.firstChild.onclick=e=>{
-      const rect=node.firstChild.getBoundingClientRect();
+    canvas.onclick=e=>{
+      const rect=canvas.getBoundingClientRect();
       const target={x:((e.clientX-rect.left)/rect.width-.5)*800/scale,
         z:((e.clientY-rect.top)/rect.height-.5)*620/scale};
       let nearest=null,d=1.419;
@@ -574,8 +581,8 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
       row.className='place';
       const done=body.seen.has(s.id);
       row.style.setProperty('--spot',s.color||(s.type==='boat'?'#80dcfd':ink));
-      row.innerHTML='<button class="waypoint" aria-label="Pin '+s.name+'" aria-pressed="'+(s===waypoint)+'">'+
-        icon(done?'checkCircle':symbols[s.type],19)+'<span><b>'+s.name+'</b><small>'+
+      row.innerHTML='<button class="waypoint" aria-pressed="'+(s===waypoint)+'">'+
+        icon(done?'checkCircle':symbols[s.type],19)+'<span><b><span class="unseen">Pin </span>'+s.name+'</b><small>'+
         (done?'Stamped · ':titles[s.type]+' · ')+Math.round(distance(body,s)*8)+' m</small></span>'+icon('pin',16)+'</button>'+
         '<button class="travel" aria-label="Travel to '+s.name+'">Travel '+icon('right',15)+'</button>';
       row.firstChild.onclick=()=>pin(s);
@@ -592,5 +599,5 @@ export function roamUI({renderer,dismiss,tab,toast,viewChange,runDesk,storage,on
     else return false;
     return true;
   }
-  return {hud,start,end,status,destinations,memories,remember:(id,blob)=>album().remember(id,blob),command};
+  return {hud,start,end,dispose,status,destinations,memories,remember:(id,blob)=>album().remember(id,blob),command};
 }

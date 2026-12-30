@@ -1,4 +1,4 @@
-import {labelFor,mappedPad,padIndex,prefs} from './settings.js';
+import {labelFor,mappedPad,padIndex} from './settings.js';
 
 // Radial dead zones preserve diagonals, with a finer response near the
 // centre for small course corrections and looking around a crowd.
@@ -28,7 +28,7 @@ export function sticks(pad,drive=false,mode=''){
 export function gamepad({move,active,mode,press,sample,disconnect=()=>{},remap=()=>false,toggle}){
   if(!navigator.getGamepads)return;
   let frame,previous=0,using=false,sprint=false;
-  let current=null,neutral=false,wasFree=false;
+  let current=null,neutral=false,wasFree=false,wasDeflected=false;
   const body=document.body;
   function mark(value){
     if(value===using)return;
@@ -40,6 +40,9 @@ export function gamepad({move,active,mode,press,sample,disconnect=()=>{},remap=(
     if(talk)talk.textContent=labelFor(value?'z':'t',value);
   }
   const clear=()=>mark(false);
+  function suspend(){
+    neutral=true;sprint=false;move(null);sample(null);
+  }
   function poll(){
     frame=null;
     let pad;
@@ -55,24 +58,26 @@ export function gamepad({move,active,mode,press,sample,disconnect=()=>{},remap=(
     for(let i=0;i<16;i++)if(pad.buttons[i].pressed)buttons|=1<<i;
     const changes=buttons&~previous,held=buttons&previous;
     previous=buttons;
-    if(!document.hasFocus()||document.hidden){neutral=true;sprint=false;move(null);sample(null);return}
+    if(!document.hasFocus()||document.hidden)return suspend();
     const free=remap();
-    if(free&&!wasFree&&held)neutral=true;
-    wasFree=free;
+    // A keyboard can close a menu while the pad is still moving. The
+    // triggers can already fire or accelerate below their digital click.
+    const deflected=Math.hypot(pad.axes[0],pad.axes[1])>.17||Math.hypot(pad.axes[2],pad.axes[3])>.17||
+      pad.buttons[6].value>.059||pad.buttons[7].value>.059;
+    if(free&&!wasFree&&(held||wasDeflected&&deflected))suspend();
+    wasFree=free;wasDeflected=deflected;
     if(neutral){
-      if(buttons||pad.axes.some(a=>Math.abs(a)>.2)||pad.buttons.some(b=>b.value>.17))return;
+      if(buttons||deflected||pad.buttons.some(b=>b.value>.17))return;
       neutral=false;
     }
     if(free)pad=mappedPad(pad);
     const way=mode(),driving=way==='boat'||way==='ride';
     const state=active()?sticks(pad,driving,way):null;
-    // Free Roam offers a persistent switch or a held sprint button.
+    // The remapped press below flips the shared on-foot sprint switch.
+    // Suppress the digital hold while the player is using that switch.
     if(toggle&&way==='walk'){
-      if(!active()||!toggle())sprint=false;
-      else{
-        if(changes&(1<<prefs[2].shift))sprint=!sprint;
-        if(state)state.sprint=sprint;
-      }
+      sprint=false;
+      if(state&&toggle())state.sprint=false;
     }else{
       if(!state||driving||Math.hypot(state.x,state.z)<.2)sprint=false;
       else if(state.sprint)sprint=true;
@@ -84,7 +89,7 @@ export function gamepad({move,active,mode,press,sample,disconnect=()=>{},remap=(
       press(free?padIndex(i):i);
       if(free!==remap())break;
     }
-    if(free!==remap()){neutral=true;sample(null);return}
+    if(free!==remap())return suspend();
     if(sample(pad))mark(true);
   }
   function lost(){
@@ -94,6 +99,7 @@ export function gamepad({move,active,mode,press,sample,disconnect=()=>{},remap=(
   }
   function stop(){
     current=null;
+    wasFree=wasDeflected=false;
     if(frame)cancelAnimationFrame(frame);
     previous=0;frame=null;sprint=false;move(null);sample(null);clear();
   }
@@ -102,8 +108,10 @@ export function gamepad({move,active,mode,press,sample,disconnect=()=>{},remap=(
   window.addEventListener('gamepaddisconnected',e=>{
     if(current!==null&&current===e.gamepad?.index){lost();start()}
   });
-  window.addEventListener('blur',()=>{neutral=true;sprint=false;move(null);sample(null)});
-  document.addEventListener('visibilitychange',()=>document.hidden?stop():start());
+  window.addEventListener('blur',suspend);
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){neutral=true;stop()}else start();
+  });
   document.addEventListener('pointerdown',clear,{passive:true});
   document.addEventListener('keydown',clear);
   start();

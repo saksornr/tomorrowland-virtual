@@ -34,7 +34,7 @@ export function intermission({view,halt,resume,stats}){
     focus=document.activeElement;
     halt();view().pause(true);
     const [title,story]=endings[ending]??['Free Roam paused',reason];
-    dialog.innerHTML='<section><small></small><h2 id="finalTitle"></h2><p></p><p></p></section><button class="primary capsule" autofocus></button>';
+    dialog.innerHTML='<section tabindex="0" aria-labelledby="finalTitle"><small></small><h2 id="finalTitle"></h2><p></p><p></p></section><button class="primary capsule" autofocus></button>';
     const [storyText,button]=dialog.children;
     const [brand,head,line,recap]=storyText.children;
     brand.textContent=ending?'TMR Lands · An independent project':'TMR Lands';
@@ -70,7 +70,13 @@ export function intermission({view,halt,resume,stats}){
         const section=dialog.firstChild;
         section.scrollBy(0,(e.key.endsWith('Down')?1:-1)*(e.key.startsWith('Page')?section.clientHeight*.8:70));
       }
-      if(e.key==='Tab'){e.preventDefault();dialog.querySelector('button').focus()}
+      if(e.key==='Tab'){
+        e.preventDefault();
+        const [section,button]=dialog.children;
+        // The text can start overflowing when a phone is rotated.
+        if(document.activeElement===button&&section.scrollHeight>section.clientHeight)section.focus();
+        else button.focus();
+      }
       if(!e.repeat&&['Escape','Enter',' '].includes(e.key)){e.preventDefault();close()}
       return true;
     },

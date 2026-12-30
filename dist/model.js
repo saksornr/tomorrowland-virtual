@@ -1,17 +1,9 @@
 // A small mesh builder for the festival's architecture. A batch contains indexed
 // triangles in world space, plus its practical lights and optical glints.
 import * as T from './vendor/three.js';
-export {T};
-export const PI=Math.PI, TAU=2*PI, sides=[-1,1], {sin,cos,sqrt}=Math;
-export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
-export const mix=(a,b,f)=>a+(b-a)*f;
+import {PI,TAU,sides,sin,cos,sqrt,clamp,mix,random} from './math.js';
+export {T,PI,TAU,sides,sin,cos,sqrt,clamp,mix,random};
 export const vec=a=>new T.Vector3(...a);
-export function random(seed=124345){
-  return (a=0,b=1)=>{
-    seed=(Math.imul(1664525,seed)+1013904223)>>>0;
-    return a+(b-a)*seed/4294967296;
-  };
-}
 export const pick=(list,rand)=>list[Math.floor(rand()*list.length)];
 export function rgb(c){return [(c>>16&255)/255,(c>>8&255)/255,(c&255)/255]}
 export function tint(c,k){

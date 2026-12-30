@@ -370,6 +370,19 @@ async function platform(){
     assert.match(await el.textContent(),re);
   };
   const save=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('tmr.sandbox')));
+  async function download(){
+    const cash=await p.evaluate(()=>tmr.world.cash);
+    await p.locator('#help').focus();
+    await key('Enter');
+    await p.getByRole('button',{name:'Story',exact:true}).click();
+    const pending=p.waitForEvent('download');
+    await p.locator('#downloadStory').click();
+    const content=readFileSync(await (await pending).path(),'utf8');
+    const {decodeStory}=await import('../../dist/story-file.js');
+    assert.equal(decodeStory(content)?.cash,cash,'Download must contain the current story');
+    await key('Escape');
+    assert(await p.locator('#panel').isHidden());
+  }
   const walk=async()=>{
     const pos=await p.evaluate(()=>[tmr.journey.x,tmr.journey.z]);
     await p.keyboard.down('w');
@@ -467,13 +480,14 @@ async function platform(){
     // a setting to force a write even before the next autosave.
     await key('v');await check(/free up browser storage/i);
     await key('k');await p.waitForSelector('.phone');
+    await key('Escape');await download();
     await p.evaluate(()=>{for(const k of Object.keys(localStorage))if(k.startsWith('fill-'))localStorage.removeItem(k)});
-    await key('Escape');await key('Escape');
+    await key('Escape');
     assert.deepEqual((await save()).jobs.done,changed.jobs.done);
     await p.goto(base+'&blocked#roam/sunset');
     await check(/unavailable/);
-    await ready();await walk();
-    console.log('Quota and blocked storage passed');
+    await ready();await walk();await download();
+    console.log('Quota, blocked storage and live story downloads passed');
 
     await p.goto(roam);await ready();
     await key('v');
@@ -489,9 +503,9 @@ async function platform(){
     await context.setOffline(true);
     await walk();await key('k');
     await p.waitForSelector('.phone');
-    await key('Escape');await walk();
+    await key('Escape');await walk();await download();
     assert.deepEqual(log,[]);
-    console.log('Suspended island and radio clocks, offline movement and phone passed');
+    console.log('Suspended island and radio clocks, offline movement, phone and story download passed');
   }catch(e){await g.shot(file('failure.png'));throw e}
   finally{await g.close()}
 }
@@ -503,22 +517,29 @@ async function update(){
   const rules=process.argv.includes('--baseline')?[]:config.routes??[];
   const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'};
   const git=(...args)=>execFileSync('git',args,{cwd:root,maxBuffer:32*1024*1024});
-  const paths=new Set(git('ls-tree','-r','--name-only','b61fad0','dist').toString().trim().split('\n'));
+  const previous=process.argv.includes('--previous');
+  const oldCommit=previous?'e5665c1':'b61fad0';
+  const liveRules=previous?JSON.parse(git('show',oldCommit+':vercel.json')).routes:[];
+  const paths=new Set(git('ls-tree','-r','--name-only',oldCommit,'dist').toString().trim().split('\n'));
+  const prefix=routes=>routes[0]?.src.split('(')[0]??'/';
+  console.log('Switching from',oldCommit,prefix(liveRules),'to',prefix(rules));
+  if(previous)assert.notEqual(prefix(liveRules),prefix(rules),'New releases need new asset URLs');
   const store=new Map(),requests=[];
   let release='live',switchAfter;
   const server=createServer((req,res)=>{
     const uri=new URL(req.url,'http://localhost').pathname;
     const entry={uri,release};requests.push(entry);
-    let path=uri;
+    let path=uri,policy=cache;
     const reply=(status,body,headers={})=>{
       entry.status=status;
       res.writeHead(status,{'cache-control':cache,...headers});res.end(body);
     };
-    if(release==='current')for(const rule of rules){
+    for(const rule of release==='current'?rules:liveRules){
       const re=new RegExp('^'+rule.src+'$');
       if(!re.test(uri))continue;
       if(rule.status)return reply(rule.status);
       path=uri.replace(re,rule.dest);
+      policy=rule.headers?.['Cache-Control']??cache;
       break;
     }
     const name='dist'+(path==='/'?'/index.html':path);
@@ -527,12 +548,12 @@ async function update(){
     if(!store.has(key)){
       const old=release==='live';
       if(old?!paths.has(name):!existsSync(join(root,name)))return reply(404);
-      const body=old?git('show','b61fad0:'+name):readFileSync(join(root,name));
+      const body=old?git('show',oldCommit+':'+name):readFileSync(join(root,name));
       store.set(key,{body,etag:'"'+sha(body)+'"'});
     }
     const {body,etag}=store.get(key);
     const same=req.headers['if-none-match']===etag;
-    reply(same?304:200,same?undefined:body,{etag,'content-type':types[extname(name)]??'application/octet-stream'});
+    reply(same?304:200,same?undefined:body,{etag,'cache-control':policy,'content-type':types[extname(name)]??'application/octet-stream'});
     if(uri===switchAfter){release=release==='live'?'current':'live';switchAfter=null}
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -544,9 +565,13 @@ async function update(){
     p.setDefaultNavigationTimeout(120000);
     const ready=async(page,version)=>{
       await page.waitForFunction(()=>window.tmr&&document.body.classList.contains('ready'),null,{timeout:120000});
-      const current=await page.locator('#storyStart').count();
+      const current=await page.locator('#retryScene').count();
       assert.equal(!!current,version==='current');
       assert.equal(new URL(page.url()).pathname,'/');
+      const base=prefix(version==='current'?rules:liveRules);
+      assert.equal(await page.evaluate(()=>new URL(document.baseURI).pathname),base);
+      assert(await page.evaluate(path=>performance.getEntriesByType('resource')
+        .some(e=>new URL(e.name).pathname===path+'view.js'),base),'The selected module graph never loaded');
     };
     const records=label=>{
       const list=requests.splice(0);
@@ -569,7 +594,8 @@ async function update(){
     await p.locator('#toggle').click();
     await p.waitForFunction(()=>!document.body.classList.contains('playing'));
     const late=records('open');
-    console.log('Late worker:',late.find(r=>r.uri==='/radio.js'));
+    const worker=late.find(r=>r.uri===prefix(liveRules)+'radio.js');
+    console.log('Late worker:',worker??'immutable cache');
     // Return with only the old page in cache, while the original tab is open.
     const fresh=await p.context().newPage();
     fresh.setDefaultNavigationTimeout(120000);
@@ -584,26 +610,31 @@ async function update(){
     const reload=records('reload');
     assert(reload.some(r=>r.status===304),'No conditional hits');
     // Flip the host after the old document, while its module graph loads.
+    // Use a cold HTTP cache for each interruption. Otherwise a visitor
+    // could already have an entire matching graph cached for a year.
+    const cdp=await p.context().newCDPSession(p);
+    await cdp.send('Network.clearBrowserCache');
     release='live';switchAfter='/';
     await p.goto(url);
     const split=records('split');
     const mixed=split.filter(r=>r.release==='current'&&r.uri.endsWith('.js')&&r.status<400);
     console.log('New scripts delivered to old document:',mixed.map(r=>r.uri).slice(0,6));
     assert.equal(mixed.length,0,'An interrupted load mixed releases');
-    assert.equal(late.find(r=>r.uri==='/radio.js')?.status,410);
+    if(worker||!previous)assert.equal(worker?.status,410);
     for(const group of [reload,returning]){
       assert.deepEqual(group.filter(r=>r.status>=400),[],'Unexpected speculative fetch');
-      assert(group.some(r=>r.uri.endsWith('/view.js')&&r.status<400));
+      if(group===returning)assert(group.some(r=>r.uri.endsWith('/view.js')&&r.status<400));
       assert(!group.some(r=>r.uri.endsWith('.js')&&r.status<400&&r.uri.split('/').length<3));
     }
     // Normal reload recovers the old document. Also race a rollback
     // after the new HTML is sent, before any new scripts are requested.
     await p.reload();await ready(p,'current');records('recovered');
+    await cdp.send('Network.clearBrowserCache');
     switchAfter='/';
     await p.reload();
     await p.waitForSelector('#loadProblem[open]');
     const rollback=records('rollback');
-    assert(rollback.some(r=>r.uri.endsWith('/app.js')&&r.status===404));
+    assert(rollback.some(r=>r.uri.endsWith('/app.js')&&[404,410].includes(r.status)));
     await p.locator('#loadProblem button').click();
     await ready(p,'live');
     records('rolled-back');

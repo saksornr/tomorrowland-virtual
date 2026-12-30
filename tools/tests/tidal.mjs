@@ -2,6 +2,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {assert,field,createWorld} from './harness.mjs';
 import {stages} from '../../dist/data.js';
+import {sceneFiles} from '../../dist/scene-files.js';
 import {acousticPath} from '../../dist/stage-audio.js';
 import {environmentMix,landmarkLevels} from '../../dist/soundscape.js';
 import {venue} from '../../dist/venues.js';
@@ -128,20 +129,18 @@ async function renderChecks(){
   };
   const boot=async(query,expected)=>{
     console.log('Load',query);
-    const first=g.errors.length;
     requests.clear();
     await page.goto(g.url+'?debug&'+query+'#roam/sunset',{timeout:90000});
     await wait(expected);
     if(expected==='gallery')return;
-    // Adapter selection after context loss can outlast Chromium's preload
-    // warning timer. Verify actual consumption and transfers on this boot.
-    const files=await page.evaluate(()=>Array.from(document.querySelectorAll('link[rel=preload][as=fetch]'),
-      link=>[link.href,window.fetched.has(link.href)]));
+    // Verify both the fetch calls and the actual transfers on this boot.
+    const files=await page.evaluate(names=>names.map(name=>{
+      const url=new URL('assets/'+name,document.baseURI).href;
+      return [url,window.fetched.has(url)];
+    }),sceneFiles);
     for(const [url,used] of files){
-      assert(used,'Unused preload '+url);
+      assert(used,'Missing scene file '+url);
       assert.equal(requests.get(url),1,'Expected one transfer for '+url);
-      const i=g.errors.findIndex((s,i)=>i>=first&&s.startsWith('The resource '+url+' was preloaded using link preload but not used within a few seconds'));
-      if(i>=0)g.errors.splice(i,1);
     }
   };
   async function walk(){
@@ -310,13 +309,49 @@ async function renderChecks(){
     assert.deepEqual(seen[0],seen[1]);
     await loseDevice();await wait('gallery');
     await boot('autoGPU','webgpu');
+    // Swapping the canvas should leave just one set of HUD handlers.
+    const cdp=await page.context().newCDPSession(page);
+    const listeners=async()=>{
+      const {result}=await cdp.send('Runtime.evaluate',{includeCommandLineAPI:true,returnByValue:true,
+        expression:'[getEventListeners(window).pagehide.length,getEventListeners(document.getElementById("roamTools")).click.length]'});
+      assert(Array.isArray(result.value)&&result.value.every(n=>n>0));
+      return result.value;
+    };
+    const before=await listeners();
     await g.key('k');
     assert.equal(await page.evaluate(()=>document.body.dataset.panel),'phone');
+    await g.run(t=>{
+      t.world.cash=483;
+      Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Storage blocked','SecurityError')}});
+    });
     await loseDevice();
     assert(await page.locator('#panel').isHidden(),'The old phone must close before the HUD is replaced');
     await wait('webgl');
+    assert.deepEqual(await listeners(),before);
+    await cdp.detach();
+    assert.equal(await g.run(t=>t.world.cash),483,'Keep the last live story even when storage fails');
     await g.key('k');await g.key('Escape');
     assert(await page.locator('#panel').isHidden());
+    // Both the pointer and social UI must follow the replacement canvas.
+    // A detached canvas reports a zero-sized picking surface.
+    await page.setViewportSize({width:640,height:360});
+    await g.run(t=>{
+      t.journey.reset({x:-1.25,z:11.035,yaw:.63});
+      t.journey.pitch=-.02;t.journey.refresh();t.refresh();
+    });
+    await page.waitForFunction(()=>tmr.social.chosen?.name==='Kit'&&island.clientWidth===640);
+    const point=await g.run(t=>{
+      const r=document.querySelector('#island').getBoundingClientRect();
+      const {u,v}=t.social.chosen;
+      const x=r.left+u*r.width,y=r.top+v*r.height;
+      return {x,y,target:document.elementFromPoint(x,y)?.id};
+    });
+    assert.equal(point.target,'island');
+    await page.mouse.click(point.x,point.y);
+    await page.waitForFunction(()=>tmr.social.current?.name==='Kit'&&!document.getElementById('conversation').hidden);
+    await g.key('Escape');
+    await page.waitForFunction(()=>!tmr.social.current);
+    await walk();
     assert.deepEqual(errors,[]);
     assert.deepEqual(g.errors.filter(s=>!/^(WebGPU:|Falling back to WebGL 2:)/.test(s)),[]);
     console.log('Renderer fault and finale checks passed');

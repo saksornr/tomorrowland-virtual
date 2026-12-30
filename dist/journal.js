@@ -23,7 +23,12 @@ export function subject(journey,hands,inFrame){
   return null;
 }
 
-function download(blob,name){
+export function storyProgress(data){
+  const count=data.jobs?.done?.length??0;
+  return count+(count===1?' job':' jobs')+' complete · '+data.cash+(data.cash===1?' coin':' coins');
+}
+
+export function download(blob,name){
   const link=document.createElement('a');
   link.href=URL.createObjectURL(blob);
   link.download=name;
@@ -148,11 +153,14 @@ export function journal(storage,toast){
       const grid=list.querySelector('.filmstrip');
       for(const [n,m] of moments.entries()){
         const entry=document.createElement('button');
+        const collected=photos.has(m.id),number=String(n+1).padStart(2,'0');
         entry.className='moment';entry.dataset.moment=m.id;
-        entry.innerHTML='<span class="albumShot">'+(photos.has(m.id)?'<img alt="">':String(n+1).padStart(2,'0'))+
-          '</span><span><b>'+m.title+'</b><small>'+m.hint+'</small></span>'+icon(photos.has(m.id)?'checkCircle':'right',18);
-        if(photos.has(m.id))entry.querySelector('img').src=photos.get(m.id);
-        entry.setAttribute('aria-label','Travel to '+m.title+'. '+m.hint+(photos.has(m.id)?' Photo collected.':''));
+        entry.innerHTML='<span class="unseen">Travel to </span><span class="albumShot">'+(collected?'<img alt="">':number)+
+          '</span><span><b>'+m.title+'</b><small>'+m.hint+'</small></span>'+icon(collected?'checkCircle':'right',18);
+        if(collected){
+          entry.querySelector('img').src=photos.get(m.id);
+          entry.insertAdjacentHTML('beforeend','<span class="unseen">Photo collected.</span>');
+        }
         entry.onclick=()=>travel(m);
         grid.append(entry);
       }

@@ -1,6 +1,6 @@
 // Nearby voices for Island sounds. Work from stable people and places,
 // never the draw-order indices of the shared crowd meshes.
-import {clamp,mix,sin,cos} from './model.js';
+import {clamp,mix,sin,cos} from './math.js';
 import {articulate,readBank} from './speech.js';
 import {calls,exchanges,sideKey,sideLines} from './sidecast.js';
 import {media} from './media.js';

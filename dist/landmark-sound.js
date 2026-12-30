@@ -1,5 +1,5 @@
 // The handheld meters and the optional audio mix use the same sources.
-import {clamp} from './model.js';
+import {clamp} from './math.js';
 import {stops,wheel} from './routes.js';
 import {cascadePoint} from './swell.js';
 

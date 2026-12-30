@@ -1,6 +1,6 @@
 // All distances are in scene units (8 m). Share the physical treads,
 // boardwalks and coastlines with the walk mesh, navigation and radar.
-import {PI,sin,cos} from './model.js';
+import {PI,sin,cos} from './math.js';
 import {stages} from './data.js';
 
 // The two ground sheets also mark where the lawn stops. Yaw faces

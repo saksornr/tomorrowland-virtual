@@ -19,8 +19,12 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
   const stored=storage.get('plan26');
   const saves=new Set((Array.isArray(stored)?stored:[]).filter(id=>byId.has(id)));
   const count=document.querySelector('#count');
-  let day=0,filter=-1,stage=-1,plan=false,directory=false,query='',kind='all',selection=[],scroll=0;
+  let day=0,filter=-1,stage=-1,plan=false,directory=false,query='',kind='all',selection=[];
   const find=id=>panel.querySelector('#'+id);
+  function reveal(button){
+    button?.focus({preventScroll:true});
+    button?.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
   const acrossDays=()=>directory||!!query.trim()||kind==='picks'||kind==='mixes';
   const sourceFor=s=>catalogue.get(s,kind);
   const saved=s=>saves.has(s.id);
@@ -45,8 +49,8 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
     const title=escape(s.artist+' · '+venue+' · '+dateLabel(s.day)+' at '+time(s.start));
     const label=(clip?'Play ':'Find a video for ')+title+' · '+escape(second);
     return `<article class="set" data-slot="${s.id}" style="--c:${st.hue}">
-      <button class="set-time" data-visit="${s.stage}" title="Visit ${st.name}" aria-label="Visit ${st.name} at ${time(s.start)}">${time(s.start)}<small>${time(s.end)}</small></button>
-      <button class="set-link" data-choose="${s.id}" aria-label="Choose a recording for ${title}" title="Choose a recording">
+      <button class="set-time" data-visit="${s.stage}" title="Visit ${st.name}">${time(s.start)}<small>${time(s.end)}</small></button>
+      <button class="set-link" data-choose="${s.id}" title="Choose a recording · ${dateLabel(s.day)} at ${time(s.start)}">
         <span><b>${escape(s.artist)} ${icon('right',12)}</b><small>${venue} · ${escape(second)}</small>${warning}</span>
       </button>
       <button class="quickPlay ${clip?'video-play':'video-link'}" data-show="${s.id}" aria-label="${label}" title="${label}">
@@ -71,7 +75,7 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
     const s=rows.includes(show)&&sourceFor(show)?show:rows.find(s=>sourceFor(s)?.local)??rows.find(sourceFor);
     if(!s)return '';
     const clip=sourceFor(s);
-    return `<button class="feature" data-show="${s.id}" aria-label="Play ${escape(s.artist)} · ${escape(videoLabel(clip))} on ${clip.audio?'SoundCloud':'YouTube'}">
+    return `<button class="feature" data-show="${s.id}" title="Play on ${clip.audio?'SoundCloud':'YouTube'}">
       <img src="${setArtwork(s)}" alt="">
       <span><small>${icon('pulse',15)}${escape(videoLabel(clip))}</small><strong>${escape(s.artist)}</strong>
       <span>${venues[s.venue].name} · ${time(s.start)} ICT</span></span>
@@ -158,7 +162,8 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
   function paint(){
     const content=find('listBody');
     const source=stage>=0?'<button id="stageRadio"></button>':'<button id="original">'+icon('lineup',13)+'Island Radio</button>';
-    const search='<div class="find">'+icon('search',18)+'<input type="text" autocomplete="off" spellcheck="false" placeholder="Search artists or stages" aria-label="Search artists, stages or genres"><button id="clear" aria-label="Clear search">'+icon('close',17)+'</button></div>';
+    const placeholder=Number(document.body.dataset.text)>100?'Search':'Search artists or stages';
+    const search='<div class="find">'+icon('search',18)+'<input type="text" autocomplete="off" spellcheck="false" placeholder="'+placeholder+'" aria-label="Search artists, stages or genres"><button id="clear" aria-label="Clear search">'+icon('close',17)+'</button></div>';
     content.innerHTML='<div class="edition"><span>Thailand 2026 · ICT</span>'+source+'</div>'+
       (!plan?'<div class="filters">'+search+dateTabs(day,directory)+'</div>':'')+
       '<div class="scroller" id="results"></div>';
@@ -175,6 +180,7 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
     if(plan||stage>=0||focusSet||directory){filter=-1;kind='all'}
     panel.insertAdjacentHTML('beforeend','<div id="listBody"></div>');
     paint();
+    panel.scrollTop=0;
   }
   function search(value){
     const input=panel.querySelector('.find input');
@@ -187,7 +193,10 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
   function playVideo(s){
     playSet(s,selection,plan?'plan':kind==='all'?'lineup':kind);
   }
-  function edit(s){
+  function edit(s,previous){
+    // Short windows scroll the whole panel. On taller ones only the list
+    // scrolls. Keep the original row even when switching an artist's slot.
+    const origin=previous??{id:s.id,list:find('results').scrollTop,panel:panel.scrollTop};
     const choices=catalogue.choices(s);
     const remembered=catalogue.get(s);
     const selected=radio.show?.current===s?radio.show.recording:remembered;
@@ -197,15 +206,13 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
       const label=clip.custom?'Your YouTube link':videoLabel(clip);
       const playing=clip.id===radio.show?.recording?.id&&radio.show.current===s;
       const detail=clip.custom?clip.id:provider+' · '+clip.channel;
-      return `<button class="sourceChoice" data-source="${index}" aria-current="${selected?.id===clip.id}"
-          aria-label="Play ${escape(label)} · ${escape(detail)} · ${runtime(clip)}">
+      return `<button class="sourceChoice" data-source="${index}" aria-current="${selected?.id===clip.id}" title="Play recording">
         <i>${icon(playing&&radio.show.playing?'pulse':clip.audio?'headphones':'play',16)}</i>
         <span><b>${escape(label)}</b><small>${escape(detail)}</small></span>
         <time>${runtime(clip)}</time></button>`;
     }).join('');
     const multiple=slots.length>1;
     const where=slot=>dateLabel(slot.day)+' · '+time(slot.start)+' ICT · '+venues[slot.venue].name;
-    scroll=find('results').scrollTop;
     const content=find('listBody');
     content.innerHTML=`<div class="scroller sourceForm" data-slot="${s.id}">
       <button id="backToSets">${icon('left',16)}Back to ${directory?'artists':plan?'My Plan':'sets'}</button>
@@ -222,15 +229,13 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
       ${choices.some(o=>o.custom)?'<button id="forgetLink">Remove my link</button>':''}
       <button class="chip" data-visit="${s.stage}">${icon('pin',16)}Visit ${stages[s.stage].name}${icon('right',16)}</button></div>`;
     const back=()=>{
-      paint();find('results').scrollTop=scroll;
-      panel.querySelector('[data-choose="'+s.id+'"]')?.focus({preventScroll:true});
+      paint();
+      find('results').scrollTop=origin.list;
+      panel.scrollTop=origin.panel;
+      reveal(panel.querySelector('[data-choose="'+origin.id+'"]'));
     };
     find('backToSets').onclick=back;
-    if(multiple)find('whichSlot').onchange=e=>{
-      const other=byId.get(e.target.value);
-      const y=scroll;
-      paint();find('results').scrollTop=y;edit(other);
-    };
+    if(multiple)find('whichSlot').onchange=e=>edit(byId.get(e.target.value),origin);
     for(const button of content.querySelectorAll('[data-source]')){
       button.onclick=()=>{
         const choice=choices[Number(button.dataset.source)];
@@ -259,7 +264,10 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
       playSet(s,selection,plan?'plan':'lineup');
       if(!persisted)toast('Link saved for this visit only');
     };
-    (content.querySelector('.sourceChoice')??find('videoLink')).focus({preventScroll:true});
+    panel.scrollTop=0;
+    const first=content.querySelector('.sourceChoice')??find('videoLink');
+    const fits=first.getBoundingClientRect().bottom<=panel.getBoundingClientRect().bottom;
+    reveal(previous?find('whichSlot'):fits?first:find('backToSets'));
   }
   panel.addEventListener('input',e=>{
     if(e.target.matches('.find input'))search(e.target.value);
@@ -301,7 +309,7 @@ export function schedule({panel,storage,toast,visit,tab,radio,play,playSet,catal
         button.closest('.set').previousElementSibling?.querySelector('[data-save]');
       toggle(byId.get(d.save));
       const focus=panel.querySelector('[data-save="'+d.save+'"]')??panel.querySelector('[data-save="'+sibling?.dataset.save+'"]')??find('explore');
-      focus?.focus({preventScroll:true});
+      reveal(focus);
     }
     if(d.show){
       const s=byId.get(d.show);

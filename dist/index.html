@@ -13,9 +13,33 @@
 // workers and artwork all follow it. Plain HTTP still serves dist directly.
 if(location.protocol==='https:'||new URLSearchParams(location.search).has('hosted')){
   const base=document.createElement('base');
-  base.href='/festival-r6/';
+  base.href='/festival-r7/';
   document.head.append(base);
 }
+// The document becomes interactive before deferred modules finish.
+// A stalled import must not keep Reload from appearing.
+document.addEventListener('readystatechange',()=>{
+  const loader=document.getElementById('loading'),reload=document.getElementById('retryLoad'),gallery=document.getElementById('openGallery');
+  if(!loader||!reload||!gallery)return;
+  reload.onclick=()=>location.reload();
+  const offerGallery=!new URLSearchParams(location.search).has('gallery')&&!window.islandDesktop;
+  gallery.onclick=()=>{
+    const target=new URL(location.href);
+    target.searchParams.set('gallery','1');
+    location.replace(target);
+  };
+  let timer;
+  function watch(){
+    clearTimeout(timer);
+    reload.hidden=gallery.hidden=true;
+    if(!loader.hidden)timer=setTimeout(()=>{
+      reload.hidden=false;
+      gallery.hidden=!offerGallery;
+    },15000);
+  }
+  new MutationObserver(watch).observe(loader,{attributeFilter:['hidden']});
+  watch();
+},{once:true});
 // A failed module graph never reaches app.js. Keep retry in the document.
 addEventListener('error',event=>{
   if(!event.target.matches?.('script[type=module],link[rel=stylesheet]'))return;
@@ -23,6 +47,7 @@ addEventListener('error',event=>{
     const dialog=document.getElementById('loadProblem');
     document.getElementById('loading').hidden=true;
     dialog.oncancel=e=>e.preventDefault();
+    dialog.querySelector('button').onclick=()=>location.reload();
     if(!dialog.open)dialog.showModal();
   }
   if(document.readyState==='loading')addEventListener('DOMContentLoaded',retry,{once:true});
@@ -33,37 +58,36 @@ addEventListener('error',event=>{
 <link rel="preload" href="vendor/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/cinzel.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="app.js">
-<link rel="modulepreload" href="vendor/three.js">
-<link rel="modulepreload" href="view.js">
-<link rel="modulepreload" href="roam-ui.js">
-<link rel="modulepreload" href="systems.js">
-<link rel="modulepreload" href="crowd.js">
-<link rel="modulepreload" href="ensemble.js">
-<link rel="modulepreload" href="job-steps.js">
-<link rel="modulepreload" href="game-stalls.js">
-<link rel="modulepreload" href="soak-zone.js">
-<link rel="modulepreload" href="heat.js">
-<link rel="modulepreload" href="lighting.js">
+<script id="streamScene">
+// A gallery visit should never fetch or compile the 3D module graph.
+if(!new URLSearchParams(location.search).has('gallery')){
+  for(const name of ['vendor/three','view','roam-ui','systems','crowd','ensemble','job-steps',
+    'game-stalls','soak-zone','heat','lighting','story-file']){
+    const link=document.createElement('link');
+    link.rel='modulepreload';
+    link.href=name+'.js';
+    if(name==='story-file')link.fetchPriority='low';
+    document.head.append(link);
+  }
+  // The app imports this module too and reports a failed load with Reload.
+  import('./scene-files.js').then(files=>files.preloadScene(),()=>{});
+}
+</script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="hud.css">
-<!-- Stream large shared assets while the module graph resolves. -->
-<link rel="preload" href="assets/reliefs.bin" as="fetch" crossorigin>
-<link rel="preload" href="assets/island.walk" as="fetch" crossorigin>
-<link rel="preload" href="assets/visibility.bin" as="fetch" crossorigin>
-<link rel="preload" href="assets/bounce.bin" as="fetch" crossorigin fetchpriority="low">
-<link rel="preload" href="assets/people.bin" as="fetch" crossorigin fetchpriority="low">
 </head>
 <body data-view="map">
 <dialog id="loadProblem">
   <p>Couldn’t load the game. Check your connection and try again.</p>
-  <button class="primary capsule" onclick="location.reload()">Reload</button>
+  <button class="primary capsule">Reload</button>
 </dialog>
 <main id="app">
 <div id="performanceMeter" hidden></div>
 <div id="saveWarning" role="alert" hidden></div>
 <div id="playfield"><div id="scene">
   <div id="backdrop" aria-hidden="true"></div>
-  <button id="storyStart" class="on-map surface" hidden><i data-i="jobs"></i><span><strong></strong><small></small></span></button>
+  <button id="storyStart" class="on-map surface storyLink" hidden><i data-i="jobs"></i><span><strong></strong><small></small></span></button>
+  <button id="retryScene" class="on-map surface storyLink" hidden><i data-i="loop"></i><span><strong></strong><small></small></span></button>
   <canvas id="island" tabindex="0" aria-label="Interactive festival island. Drag to rotate, scroll to zoom, or select a stage. Use the arrow keys to orbit."></canvas>
   <div class="vignette" aria-hidden="true"></div>
   <div id="markers" class="on-map" aria-label="Festival stages" role="group"></div>
@@ -84,7 +108,7 @@ addEventListener('error',event=>{
       <button id="phoneButton" class="surface circle" aria-label="Phone" title="Phone: jobs, games and vehicles (K)"><i data-i="phone"></i></button>
       <button id="musicButton" class="surface circle" aria-label="Music and DJ sets" title="Music and DJ sets (Y)"><i data-i="lineup"></i></button>
       <button id="exitRoam" class="surface capsule" title="Return to the island map"><i data-i="map"></i>Map</button>
-      <button id="passport" class="surface capsule" aria-label="Festival passport and fast travel" title="Passport and fast travel (M)"><i data-i="passport"></i><span id="passportCount">0 / 16</span></button>
+      <button id="passport" class="surface capsule" aria-label="Festival passport and fast travel" aria-labelledby="passport passportCount" title="Passport and fast travel (M)"><i data-i="passport"></i><span id="passportCount">0 / 16</span></button>
     </div>
     <div class="actions">
       <button id="theme" class="circle surface" aria-label="Switch to daylight" title="Switch to daylight"><i data-i="sun"></i></button>
@@ -200,7 +224,7 @@ addEventListener('error',event=>{
     <button id="cheer" class="surface circle" aria-pressed="false" aria-label="Raise hands" title="Raise hands (G)"><i data-i="dance"></i></button>
   </div>
   <div id="radio" class="surface" role="group" aria-label="Island Radio">
-    <button id="tune" title="Island Radio tracks" aria-label="Island Radio tracks" aria-expanded="false">
+    <button id="tune" title="Island Radio tracks" aria-expanded="false">
       <div class="album"><img id="cover" alt=""></div>
       <span class="track"><span class="station"><i id="bars" aria-hidden="true"><b></b><b></b><b></b><b></b></i><span id="station">Island Radio</span></span><strong id="song" aria-live="polite">Golden Hour</strong></span>
     </button>
@@ -269,7 +293,7 @@ addEventListener('error',event=>{
     </div>
   </section>
   <div id="toast" role="status"></div>
-  <div id="loading" role="status" aria-live="polite"><span></span>Loading 3D view</div>
+  <div id="loading" role="status" aria-live="polite"><span></span>Loading 3D view<button id="retryLoad" hidden>Reload</button><button id="openGallery" hidden>Gallery</button></div>
   <noscript>This experience needs JavaScript to render the festival.</noscript>
 </div></div>
 <aside id="concert" aria-label="DJ set player" hidden>

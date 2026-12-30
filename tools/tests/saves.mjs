@@ -3,6 +3,7 @@ import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {saveSlots} from '../edition/saves.js';
+import {changeStory} from '../../dist/settings.js';
 import {saves} from '../../desktop/shell/storage.cjs';
 
 const directory=mkdtempSync(join(tmpdir(),'island-saves-'));
@@ -33,6 +34,16 @@ try{
   assert.equal(second.get('sandbox'),null);
   assert.equal(second.get('album.hands'),null);
   second.set('sandbox',{cash:7});
+  second.set('firstSteps',['move']);
+  assert(changeStory(second,null,false));
+  assert.equal(slots.open(2).get('sandbox'),null);
+  assert.equal(slots.open(2).get('storyBackup').cash,7);
+  assert.deepEqual(slots.open(2).get('firstSteps'),[]);
+  assert.equal(slots.open(1).get('firstSteps'),null);
+  assert.equal(slots.open(1).get('storyBackup'),null);
+  assert.equal(local.getItem('tmr.storyBackup'),null);
+  assert(changeStory(second,null,true));
+  assert.equal(slots.open(2).get('sandbox').cash,7);
   assert.throws(()=>slots.open(4));
   // The temporary file left by termination during a write is never loaded.
   writeFileSync(join(directory,'lastset-1.json.pending'),'{');
@@ -42,6 +53,11 @@ try{
   assert.equal(stale.set('sandbox',{cash:999}),false);
   assert.equal(stale.get('sandbox').cash,430);
   assert.equal(errors.length,3);
+  assert(!stale.saveStory({cash:510}));
+  assert.match(stale.storyWarning,/Download/);
+  assert(!stale.replaceStory({cash:510},{cash:100}));
+  assert.equal(stale.get('sandbox').cash,510);
+  assert.equal(slots.open(1).get('sandbox').cash,430);
   disk.writeSave('lastset-1',disk.readSave('lastset-1').replace('430','431'));
   assert(slots.slots()[0].recovered);
   assert.equal(slots.open(1).get('sandbox').cash,430);

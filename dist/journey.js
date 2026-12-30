@@ -79,7 +79,8 @@ export class Journey {
   constructor(field,events=()=>{},saved={}){
     this.field=field;
     this.events=events;
-    this.seen=new Set(stops.filter(p=>saved.seen?.includes?.(p.id)).map(p=>p.id));
+    const seen=Array.isArray(saved.seen)?saved.seen:[];
+    this.seen=new Set(stops.filter(p=>seen.includes(p.id)).map(p=>p.id));
     this.lead=savedLead(saved);
     this.outfit=Number.isInteger(saved.outfit)?clamp(saved.outfit,0,this.complete?4:3):0;
     this.best=Number.isFinite(saved.best)&&saved.best>30?saved.best:null;

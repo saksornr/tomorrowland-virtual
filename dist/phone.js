@@ -47,6 +47,10 @@ export function phoneUI({world,tab,dismiss,toast,pin,stats,relearn}){
     const head=panel.querySelector('.headline>div');
     head.innerHTML=(name==='home'?icon('phone',23):'<button class="dismiss" id="phoneBack" aria-label="Back to all apps">'+icon('left',19)+'</button>')+'<h2>'+title+'</h2>';
     if(name!=='home')head.firstChild.onclick=()=>go('home');
+    // Keep the balance in sight when a purchase further down the list
+    // receives focus. The header is rebuilt after each purchase.
+    if(name==='crew'||name==='shop')add(head,'<div class="wallet">'+icon('token',18)+
+      '<b>'+number(world().cash)+'</b><span class="unseen"> coins</span></div>');
     panel.setAttribute('aria-label',name==='home'?'Phone':'Phone, '+title);
     let body=panel.querySelector('.phone');
     if(!body){body=document.createElement('div');panel.append(body)}
@@ -248,12 +252,10 @@ export function phoneUI({world,tab,dismiss,toast,pin,stats,relearn}){
     crew(body){
       const c=systems().crew,here=c.near();
       // At the counter the first thing to see is what you can afford.
-      // Directions would push the wallet and the price above the screen.
       if(!here||!c.open)row(body,{symbol:c.open?'friends':'lock',title:c.open?'Crew room open':'Crew room closed',color:'#74ffda',
         detail:c.open?'Visit the counter on foot to buy upgrades.':c.locked,
         note:'Green tent east of the gate · '+metres(journey(),c.place),
         buttons:here?[]:[['Pin',()=>guide(c.place.name,c.place),true]]});
-      add(body,'<div class="wallet">'+icon('token',18)+'<b>'+number(world().cash)+'</b><span>coins</span></div>');
       for(const o of c.list()){
         const poor=world().cash<o.price;
         const node=row(body,{symbol:o.owned?'checkCircle':'shop',title:o.title,color:'#74ffda',detail:o.detail,
@@ -284,7 +286,6 @@ export function phoneUI({world,tab,dismiss,toast,pin,stats,relearn}){
     },
     shop(body){
       const symbols={paint:'flower',property:'landscape',upgrade:'refill',water:'drop',toy:'soaker'};
-      const cash=add(body,'<div class="wallet">'+icon('token',18)+'<b>'+number(world().cash)+'</b><span>to spend</span></div>');
       if(systems().crew?.perk?.('discount'))add(body,'<p class="hint">Market pass · Prices include your discount.</p>');
       for(const s of shops()){
         for(const o of s.shop()){
@@ -300,7 +301,6 @@ export function phoneUI({world,tab,dismiss,toast,pin,stats,relearn}){
           if(poor)node.querySelector('button').disabled=true;
         }
       }
-      return cash;
     },
     stats(body){
       const j=journey(),own=systems().jobs?.stats?.();

@@ -32,7 +32,7 @@ export class Mind{
     this.fighter=fighter;
     this.style=styles[fighter.style]??styles.brawler;
     this.drift=0;this.turning=0;
-    this.plan=null;       // null, 'attack', 'rest', 'taunt', 'retreat'
+    this.plan=null;       // null, 'attack', 'recover', 'rest', 'gloat'
     this.time=0;
     this.cool=fighter.scene.random(.35,1.1);
     this.left=0;this.follow=0;
@@ -76,11 +76,17 @@ export class Mind{
       f.blockHeld-=dt;
       if(f.blockHeld<=0)f.wantBlock(false);
     }
-    if(!foe){this.stand(dt);return}
-    if(f.stun>0||f.down){this.plan=null;this.quit();this.stand(dt);return}
+    if(!foe){this.interrupt();this.stand(dt);return}
+    if(f.stun>0||f.down){this.stand(dt);return}
     const d=f.distance(foe),turn=angle(bearing(f,foe)-body.heading);
     if(!f.move)body.heading=body.yaw=angle(body.heading+clamp(turn,-8.5*dt,8.5*dt));
-    if(f.move||stance.track&&!stance.track.hit&&stance.track.name!=='settle'){this.stand(dt);if(!f.move)return}
+    if(f.move||stance.track&&!stance.track.hit&&stance.track.name!=='settle'){
+      this.stand(dt);
+      // Keep the turn until contact or a miss, even if the target falls
+      // during the wind-up. Only a finished blow can chain into another.
+      if(!f.move?.done)return;
+    }
+    if(this.plan==='recover')this.interrupt();
     if(foe.down){
       this.quit();
       if(this.plan!=='gloat'){this.plan='gloat';this.left=scene.random(.2,.9)}
@@ -145,12 +151,20 @@ export class Mind{
     this.first=false;this.follow--;
     f.strike(name,{slow:Math.max(1,slow),charge});
   }
+  // A brief stagger cancels the combination but keeps the turn until
+  // the flinch ends. Otherwise a new opponent can jump in on every hit.
+  get hasTurn(){return this.plan==='attack'||this.plan==='recover'}
+  stagger(){this.plan=this.hasTurn?'recover':null}
+  // A stun or fall already imposes recovery time.
+  interrupt(){
+    if(!this.hasTurn)return;
+    this.plan=null;
+    this.fighter.scene.yield(this.fighter);
+  }
   quit(){
-    if(this.plan==='attack'){
-      this.plan=null;
-      this.fighter.scene.yield(this.fighter);
-      this.cool=this.style.tempo*this.fighter.scene.random(.7,1.7)*(1.5-.8*this.fighter.skill);
-    }
+    if(this.plan!=='attack')return;
+    this.interrupt();
+    this.cool=this.style.tempo*this.fighter.scene.random(.7,1.7)*(1.5-.8*this.fighter.skill);
   }
   stand(dt){this.fighter.body.strafe(0,0,0,dt)}
   // Stay at about a distance.

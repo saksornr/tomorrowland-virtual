@@ -1,14 +1,17 @@
 // Each save is one snapshot. The desktop bridge atomically replaces files.
 // A localStorage adapter exercises the same protocol in the browser harness.
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
-const fields={sandbox:object,passport:object,friends:Array.isArray,hints:Array.isArray,tally:object,mapLayers:Array.isArray,localPlan:Array.isArray};
+const fields={sandbox:story,storyBackup:story,'sandbox-before-ending':story,firstSteps:Array.isArray,
+  passport:object,friends:Array.isArray,hints:Array.isArray,tally:object,mapLayers:Array.isArray,localPlan:Array.isArray};
 function valid(data){
   if(!object(data))return false;
   for(const [key,value] of Object.entries(data)){
     if(!Object.hasOwn(fields,key)||!fields[key](value))return false;
   }
-  const world=data.sandbox;
-  if(!world)return true;
+  return true;
+}
+function story(world){
+  if(!object(world))return false;
   if(world.cash!==undefined&&(!Number.isSafeInteger(world.cash)||world.cash<0))return false;
   for(const type of ['jobs','games','vehicles','soakers','heat','brawl']){
     if(world[type]!==undefined&&!object(world[type]))return false;
@@ -77,10 +80,41 @@ export function saveSlots(local,bridge,onError=()=>{}){
       raw=blank;save=decode(raw);
     }
     if(!save)return null;
-    let data=save.data;
+    let data=save.data,unsaved;
+    function commit(next){
+      try{
+        if(!valid(next))throw Error('Invalid progress');
+        const text=encode(next,save.album);
+        if(!write(key+'-backup',raw)||!write(key,text))throw Error('Save failed');
+        data=decode(text).data;raw=text;
+        return true;
+      }catch(error){onError(error);return false}
+    }
     return {
+      // A failed write must leave the slot intact, while a renderer
+      // recovery in this session can still resume the latest live state.
+      get storyWarning(){
+        return unsaved?'Could not save to disk. Download your story before leaving.':'';
+      },
+      saveStory(current){
+        if(this.set('sandbox',current))return true;
+        unsaved=structuredClone(current);
+        return false;
+      },
+      // The old story and its replacement belong to this slot. Commit
+      // both in the same snapshot, including a reset to a blank story.
+      replaceStory(current,replacement){
+        const next={...data};
+        if(current)next.storyBackup=current;
+        if(replacement)next.sandbox=replacement;
+        else delete next.sandbox;
+        if(!commit(next))return false;
+        unsaved=null;
+        return true;
+      },
       get(name){
         if(name==='station')return 'radio';
+        if(name==='sandbox'&&unsaved)return structuredClone(unsaved);
         if(Object.hasOwn(fields,name))return structuredClone(data[name]??null);
         if(name.startsWith('album.'))return legacy(key+'.'+save.album+'.'+name);
         return legacy(name);
@@ -92,11 +126,8 @@ export function saveSlots(local,bridge,onError=()=>{}){
             local.setItem('tmr.'+target,JSON.stringify(value));
             return true;
           }
-          const next={...data,[name]:value};
-          if(!valid(next))throw Error('Invalid progress');
-          const text=encode(next,save.album);
-          if(!write(key+'-backup',raw)||!write(key,text))throw Error('Save failed');
-          data=decode(text).data;raw=text;
+          if(!commit({...data,[name]:value}))return false;
+          if(name==='sandbox')unsaved=null;
           return true;
         }catch(error){onError(error);return false}
       }

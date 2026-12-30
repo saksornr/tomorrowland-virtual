@@ -34,7 +34,7 @@ assert.equal(padIndex(7),7);
 
 const data={sandbox:{cash:80},album:[1],player:custom,plans:[5],friends:['a']};
 const storage={get:k=>data[k],set(k,v){data[k]=v;return true}};
-const world={enabled:true,storage,save(){this.saved={cash:99,jobs:{done:['one']}};this.storage?.set('sandbox',this.saved)}};
+const world={enabled:true,storage,snapshot(){return {cash:99,jobs:{done:['one']}}},save(){this.storage?.set('sandbox',this.snapshot())}};
 assert(!changeStory(storage,world,true));
 assert(changeStory(storage,world,false));
 world.save();
@@ -43,6 +43,7 @@ assert.equal(data.storyBackup.cash,99);
 data.sandbox={cash:5};
 assert(changeStory(storage,null,true));
 assert.deepEqual(data.sandbox,{cash:99,jobs:{done:['one']}});
+assert.equal(data.storyBackup.cash,5,'Restoring a backup should itself be reversible');
 assert.deepEqual([data.album,data.player,data.plans,data.friends],[[1],custom,[5],['a']]);
 assert(!changeStory({...storage,set:()=>false},null,false));
 assert.equal(data.sandbox.cash,99);
@@ -50,6 +51,52 @@ console.log('Player preferences, swaps and story recovery passed.');
 
 import {firstSteps,nextStory,browserStorage} from '../../dist/settings.js';
 import {story,contracts} from '../../dist/missions.js';
+// Fail the second write, after the replacement backup has succeeded.
+// The player must still have both of the original stories.
+for(const old of [null,'{"cash":11}']){
+  const db=new Map([['tmr.sandbox','{"cash":40}']]);
+  if(old)db.set('tmr.storyBackup',old);
+  const before=new Map(db),warnings=[];
+  const api=browserStorage(()=>({getItem:k=>db.get(k)??null,removeItem:k=>db.delete(k),
+    setItem(k,v){if(k==='tmr.sandbox')throw Error('full');db.set(k,v)}}),msg=>warnings.push(msg));
+  assert(!changeStory(api,null,false));
+  assert.deepEqual(db,before);
+  assert.equal(warnings.length,1);
+}
+// If even a temporary tab cannot save, a WebGPU to WebGL switch still
+// needs its latest live checkpoint. Never activate a failed file import.
+for(const blocked of [false,true]){
+  let full=true;
+  const db=new Map(),api=browserStorage(()=>({
+    getItem(k){if(blocked)throw Error('blocked');return db.get(k)??null},
+    setItem(k,v){if(full)throw Error('full');db.set(k,v)}
+  }),()=>{});
+  api.get('sandbox');
+  assert(!api.saveStory({cash:37}));
+  assert.match(api.storyWarning,/Download/);
+  assert(!api.replaceStory(null,{cash:999}));
+  assert.deepEqual(api.get('sandbox'),{cash:37});
+  full=false;
+  assert.equal(api.saveStory({cash:43}),!blocked);
+  assert.deepEqual(api.get('sandbox'),{cash:43});
+  if(!blocked)assert.equal(api.storyWarning,'');
+}
+for(const bad of [[],false,7,{}, {unknown:true},{cash:-2},{cash:1,jobs:{done:'bad'}},{cash:3,soakers:[]}]){
+  const raw=JSON.stringify(bad),db=new Map([['tmr.sandbox',raw]]);
+  const api=browserStorage(()=>({getItem:k=>db.get(k)??null,setItem:(k,v)=>db.set(k,v)}),()=>{});
+  assert.equal(api.get('sandbox'),null);
+  assert(api.set('sandbox',{cash:11}));
+  assert.equal(db.get('tmr.damagedStory'),raw);
+}
+{
+  const legacy={jobs:{done:['sound1']}};
+  const db=new Map([['tmr.sandbox',JSON.stringify(legacy)]]);
+  const api=browserStorage(()=>({getItem:k=>db.get(k)??null,setItem:(k,v)=>db.set(k,v)}),()=>{});
+  assert(changeStory(api,null,false));
+  assert.deepEqual(api.get('storyBackup'),{...legacy,cash:250});
+  assert(changeStory(api,null,true));
+  assert.deepEqual(api.get('sandbox'),{...legacy,cash:250});
+}
 assert.equal(nextStory(story).job.id,'sound1');
 assert.equal(nextStory(story).talk,'cj');
 assert.equal(nextStory(story,{done:['sound1']}).job.id,'style1');
@@ -182,7 +229,19 @@ import {Radio} from '../../dist/radio.js';
 }
 
 import {graphicsPrefs,performanceText} from '../../dist/settings.js';
-import {cleanGraphics,presetIds,resolveGraphics} from '../../dist/graphics.js';
+import {cleanGraphics,presetIds,resolveGraphics,softwareGL} from '../../dist/graphics.js';
+for(const [label,driver,expected] of [
+  ['llvmpipe, or similar',undefined,true],['Apple M2',undefined,false],
+  ['Generic Renderer',undefined,false],['Mesa softpipe',undefined,true],
+  ['WebKit WebGL','ANGLE (Google, Vulkan SwiftShader)',true],
+  ['WebKit WebGL','ANGLE (Intel)',false],['WebKit WebGL',null,false]
+]){
+  assert.equal(softwareGL({RENDERER:1,getParameter:key=>key===1?label:driver,getExtension:name=>{
+    assert.equal(name,'WEBGL_debug_renderer_info');
+    assert.notEqual(driver,undefined,'The standard renderer name was sufficient');
+    return driver&&{UNMASKED_RENDERER_WEBGL:2};
+  }}),expected);
+}
 for(const scale of [1,.85,.75,.5])for(const fps of [0,30,60,120]){
   assert.equal(validate({fps}).fps,fps);
   assert.equal(validate({scale}).scale,scale);
@@ -203,6 +262,10 @@ assert.equal(resolveGraphics('balanced',{shadows:2}).shadows,2);
 assert.equal(resolveGraphics('balanced').shadows,0);
 assert.equal(resolveGraphics('auto').dynamic,true);
 const sample={fps:59.9,frameMs:16.66,width:640,height:360,outputWidth:1280,outputHeight:720,renderer:'webgpu',auto:true,preset:'1'};
+assert.match(performanceText({...sample,paused:true},{graphics:{},tracing:true}),/^Paused +640×360/);
+assert.match(performanceText({...sample,idle:true},{graphics:{},tracing:true}),/^Idle +640×360/);
+assert.match(performanceText({...sample,frameMs:0,fps:0},{graphics:{},tracing:true}),/^Starting +640×360/);
+assert.match(performanceText({...sample,frameMs:2400,fps:1/2.4},{graphics:{},tracing:true}),/^<1 fps · 2400.0 ms/);
 assert.match(performanceText(sample,{graphics:{focus:false},tracing:true}),/60 fps · 16.7 ms +640×360 → 1280×720 +Custom · Auto \/ High · WebGPU/);
 console.log('Graphics defaults, validation and performance readout passed');
 
@@ -256,7 +319,7 @@ async function browser(){
     if(gpu)assert.equal(current.wet,true);
     await game.frames(2);
     assert(await run(t=>t.stats().draws>0&&t.uniforms.fx.value===.42));
-    await page.waitForFunction(()=>performanceMeter.innerText.includes('fps')&&
+    await page.waitForFunction(()=>performanceMeter.innerText.startsWith(tmr.stats().paused?'Paused':'Idle')&&
       performanceMeter.getBoundingClientRect().bottom<=playfield.getBoundingClientRect().top);
     await page.evaluate(()=>document.getElementById('dismiss').click());
     await game.key('h');assert(await page.locator('#performanceMeter').isHidden());await game.key('h');

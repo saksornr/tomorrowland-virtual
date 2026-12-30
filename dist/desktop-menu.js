@@ -73,7 +73,7 @@ export function desktopMenu({slots,pause,resume,start,quit,playing=false}){
       const name='Slot '+s.id;
       const date=s.updated?new Date(s.updated).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'';
       const detail=s.damaged?'Damaged save':!s.occupied?'Empty':
-        [s.recovered?'Recovered from backup':'',date,s.jobs+' / 12 jobs',s.cash+' coins'].filter(Boolean).join(' · ');
+        [s.recovered?'Recovered from backup':'',date,s.jobs+(s.jobs===1?' job':' jobs'),s.cash+(s.cash===1?' coin':' coins')].filter(Boolean).join(' · ');
       const el=button(name,()=>{
         if(!fresh||!s.occupied&&!s.damaged)return launch(s.id,fresh);
         const keep=()=>choose(true,s.id);

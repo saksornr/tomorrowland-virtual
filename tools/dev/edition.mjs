@@ -25,12 +25,21 @@ function compile(file){
   let text=readFileSync(join(base,file),'utf8');
   function replace(needle,replacement){
     const changed=text.replace(needle,replacement);
-    assert.notEqual(changed,text,'Update edition adapter for '+file+' '+needle);
+    assert(changed!==text,'Update edition adapter for '+file+' '+needle);
     text=changed;
   }
   if(file==='index.html'){
+    // Electron only permits scripts from the local protocol. Keep the
+    // retry handler available even if the main module fails to load.
+    replace(/<script>([\s\S]*?)<\/script>/,(_,source)=>{
+      put('bootstrap.js',source);
+      return '<script src="bootstrap.js"></script>';
+    });
     replace(/<meta name="description".*?>/,'<meta name="description" content="Explore five venues and keep the last song playing.">');
     replace(/<aside id="concert"[\s\S]*?<\/aside>/,'');
+    // The client opens a slot picker before starting the world. Load
+    // the local files on demand and never request the web-only reliefs.
+    replace(/<script id="streamScene">[\s\S]*?<\/script>\n/,'');
     replace('src="app.js"','src="start.js"');
     replace('</head>','<link rel="stylesheet" href="desktop-menu.css"></head>');
   }
@@ -47,9 +56,11 @@ function compile(file){
   if(file==='view.js'){
     replace("import {reliefs} from './reliefs.js';",'');
     replace(/  const depth=asset\('reliefs.bin'\).*;/,'');
-    replace('reliefs(await depth),','');
+    replace('const [images,batches,relief]=await Promise.all([loadImages,island(),depth]);',
+      'const [images,batches]=await Promise.all([loadImages,island()]);');
+    replace('reliefs(relief),','');
     replace("'fragment','sculptures'","'limestone','limestone'");
-    replace("media('monitors.webp')","media('album-2.webp')");
+    replace("image('monitors')","image('album-2')");
     // Browser voxel grids contain the old building. WebGPU builds its BVH
     // from live geometry. WebGL falls back to the environment probe.
     replace(/  function streamGrid\(index\)\{[\s\S]*?\n  \}/,`  function streamGrid(index){

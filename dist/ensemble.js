@@ -2,7 +2,7 @@ import {tidalGuests} from './tidal.js';
 import {T} from './model.js';
 import {head} from './lighting.js';
 import {brdf} from './materials.js';
-import {castLayer,castShader} from './castlight.js';
+import {castLayer,castShader,castDefines} from './castlight.js';
 import {solarShader} from './sunlight.js';
 import {faces,sculptShader,faceShader} from './faces.js';
 import {groom} from './groom.js';
@@ -697,7 +697,7 @@ export function participant(U){
   // Only hair cards use alpha testing. Keep discard out of both opaque
   // passes so covered skin and clothing can fail the early depth test.
   const material=(headwear,shadow)=>{
-    const params={uniforms,vertexShader:vertex,side:T.DoubleSide,defines:headwear?{HEADWEAR:1}:{}};
+    const params={uniforms,vertexShader:vertex,side:T.DoubleSide,defines:castDefines(U,headwear?{HEADWEAR:1}:{})};
     if(!shadow)return new T.ShaderMaterial({...params,alphaToCoverage:headwear,fragmentShader:fragment});
     return new T.ShaderMaterial({...params,colorWrite:false,
       polygonOffset:true,polygonOffsetFactor:.78,polygonOffsetUnits:1,

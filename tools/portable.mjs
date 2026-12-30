@@ -2,7 +2,8 @@
 // package manager or network requests. The deployed app stays unchanged.
 import {readFileSync,readdirSync,statSync,writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {resolve,posix} from 'node:path';
+import {resolve} from 'node:path';
+import {portableGraph} from './portable-graph.mjs';
 import './check.mjs';
 
 const output=resolve(process.argv[2]||'TMR-Lands.html');
@@ -32,27 +33,8 @@ function offlineMedia(){
   };
 }
 
-// Keep actual ES module boundaries and import.meta.url for the radio worker.
-// Order the local, acyclic graph so each import can refer to a single URL.
-const entries=new Map(),visiting=new Set(),bundle=[];
-function visit(file){
-  if(entries.has(file))return entries.get(file);
-  if(visiting.has(file))throw Error('Circular reference in '+file);
-  visiting.add(file);
-  const code=file==='media.js'?'export const media=('+offlineMedia.toString()+')();':source(file);
-  const pieces=[];
-  let start=0;
-  for(const match of code.matchAll(/['"](\.\.?\/[a-zA-Z0-9_./-]+\.js)['"]/g)){
-    pieces.push(code.slice(start,match.index+1),visit(posix.join(posix.dirname(file),match[1])));
-    start=match.index+match[0].length-1;
-  }
-  pieces.push(code.slice(start));
-  const index=bundle.push(pieces)-1;
-  entries.set(file,index);
-  visiting.delete(file);
-  return index;
-}
-const main=visit('app.js');
+const {bundle,main}=portableGraph(file=>file==='media.js'?
+  'export const media=('+offlineMedia.toString()+')();':source(file));
 function openEdition(modules,entry){
   const urls=[];
   for(const parts of modules){
@@ -68,6 +50,7 @@ const style=file=>'<style>'+source(file).replace(/vendor\/[\w-]+\.woff2/g,name=>
 const icon=data('mark.svg','image/svg+xml');
 const html=source('index.html')
   .replace(/<link rel="(?:module)?preload".*?>\s*/g,'')
+  .replace(/<script id="streamScene">[\s\S]*?<\/script>\s*/,'')
   .replace(/<script type="module" src="preview.js"><\/script>\s*/,'')
   .replace(/<link rel="stylesheet" href="([\w-]+\.css)">/g,(_,file)=>style(file))
   .replaceAll('mark.svg',icon)

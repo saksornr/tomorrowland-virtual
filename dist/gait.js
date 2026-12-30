@@ -1,4 +1,4 @@
-import {PI,TAU,clamp,cos,sin,mix} from './model.js';
+import {PI,TAU,clamp,cos,sin,mix} from './math.js';
 import {stairs} from './routes.js';
 
 export const stature=.224,walkSpeed=.222,runSpeed=.652;

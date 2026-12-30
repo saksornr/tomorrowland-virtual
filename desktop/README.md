@@ -19,7 +19,7 @@ npm run test:edition
 - `npm run smoke` runs a small sandbox fixture against a temporary user profile, including the module worker, preload bridge, local storage and Quit.
 - `npm run build` stages the shell and invokes [the edition generator](../tools/dev/edition.mjs). It replaces the previous staging folder and Windows build. Distribute the entire `build/The Last Set-win32-x64/` directory. Its launch executable is `The Last Set.exe`.
 - `npm run verify` checks every depot file against `build/manifest.json` using byte counts and SHA-256. Retain the manifest separately with the build revision.
-- `npm run test:edition` loads the packaged ASAR in the build host's Electron using a temporary profile, selects New game and checks Free Roam, character loading and the first on-disk save. It requires a working graphical runtime. On a headless Linux host with Electron system libraries, use `node_modules/.bin/electron --ozone-platform=headless --use-angle=swiftshader --ignore-gpu-blocklist test/edition.cjs` for software WebGL.
+- `npm run test:edition` loads the packaged ASAR in the build host's Electron using a temporary profile, selects New game and checks Free Roam, character loading, the first on-disk save and a story download in that profile. It requires a working graphical runtime. On a headless Linux host with Electron system libraries, use `node_modules/.bin/electron --ozone-platform=headless --use-angle=swiftshader --ignore-gpu-blocklist test/edition.cjs` for software WebGL.
 - `npm start` stages and runs the client locally without rebuilding the Windows depot. Use a test OS account to keep development saves separate from playthroughs.
 
 ## Runtime
@@ -36,11 +36,14 @@ Extract the entire x64 package into a writable folder and launch The Last Set.ex
 
 The browser release still has its existing launch flow. Legacy progress is copied once from the same origin when slot one is empty. The installed application cannot read the public site's browser profile. Graphics and audio preferences are shared across slots. Photo albums live separately in local storage.
 
+Use **Settings → Story → Download story** to carry a campaign between the browser and desktop editions. Open a destination slot, choose **Load story file**, check the progress and confirm. From the title screen choose **Continue** and the same slot. **Restore backup** swaps that slot’s previous story with the current one. The other slots, photos, friends and settings stay in place.
+
 For the following checks, make Playwright available to Node and run from the repository root after building.
 
 ```sh
 node tools/dev/desktop-menu.mjs
 node tools/dev/desktop-smoke.mjs desktop/build/app/client
+node tools/dev/desktop-smoke.mjs desktop/build/app/client --gpu
 node tools/dev/desktop-profile.mjs desktop/build/app/client --software
 ```
 

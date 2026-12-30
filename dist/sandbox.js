@@ -70,14 +70,19 @@ export class Sandbox{
     this.save();
     return true;
   }
-  save(){
+  // Backups can be downloaded even if this tab cannot write to storage.
+  snapshot(){
     const data={cash:this.cash};
     for(const s of this.systems){
       const value=s.save?.();
       if(value!==undefined)data[s.id]=value;
     }
-    this.saved=data;
-    this.storage?.set('sandbox',data);
+    return data;
+  }
+  save(){
+    this.saved=this.snapshot();
+    if(this.storage?.saveStory)return this.storage.saveStory(this.saved);
+    return this.storage?.set('sandbox',this.saved);
   }
   enter(){
     if(this.enabled)return;

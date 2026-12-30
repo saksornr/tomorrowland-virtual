@@ -391,7 +391,7 @@ export const soakers=world=>{
     id:'soakers',kit,gun,refills,people,upgrades:kit.upgrades,
     load(saved){
       if(!saved||typeof saved!=='object')return;
-      const own=Array.isArray(saved.owned)?saved.owned.filter(id=>arsenal[id]):[];
+      const own=Array.isArray(saved.owned)?saved.owned.filter(id=>typeof id==='string'&&Object.hasOwn(arsenal,id)):[];
       for(const id of own)owned.add(id);
       for(const id of Array.isArray(saved.found)?saved.found:[])if(typeof id==='string')found.add(id);
       for(const k of Object.keys(upgrades)){

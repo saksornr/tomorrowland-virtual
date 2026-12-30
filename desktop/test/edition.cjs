@@ -46,6 +46,26 @@ app.on('web-contents-created', (_, tab) => {
       assert.equal(status.people,'ready');
       assert(fs.statSync(path.join(profile,'saves','lastset-1.json')).size>0);
       console.log('Packaged client started a new game:',status);
+      // The packaged shell only accepts local requests. Exercise a real
+      // Blob download without touching the user's Downloads directory.
+      const destination = path.join(profile,'exported-story.json');
+      const download = new Promise(resolve => {
+        tab.session.once('will-download', (_, item) => {
+          item.setSavePath(destination);
+          item.once('done', (_, state) => resolve(state));
+        });
+      });
+      await tab.executeJavaScript(`(() => {
+        document.getElementById('help').click();
+        [...document.querySelectorAll('.preferences button')].find(b => b.textContent === 'Story').click();
+        document.getElementById('downloadStory').click();
+      })()`, true);
+      assert.equal(await download,'completed');
+      const exported = JSON.parse(fs.readFileSync(destination,'utf8'));
+      assert.equal(exported.format,'tmr-lands-story');
+      assert.equal(exported.version,1);
+      assert.equal(exported.story.cash,250);
+      console.log('Packaged story download passed');
       complete = true;
       clearTimeout(timeout);
       await tab.executeJavaScript('islandDesktop.quit()');
